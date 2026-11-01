@@ -285,6 +285,11 @@ export function Statements({
           breaks: s.breaks,
           alerts: s.file_label === ALERTS_FILE,
           uploadedAt: s.uploaded_at,
+          source: /^E-mailed /.test(s.file_label ?? '')
+            ? 'emailed'
+            : /^Pasted /.test(s.file_label ?? '')
+              ? 'pasted'
+              : 'uploaded',
         }))}
         coverage={shelfCoverage}
         lastFinished={lastFinished}

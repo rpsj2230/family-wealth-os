@@ -108,6 +108,52 @@ describe('statementCoverage', () => {
   });
 });
 
+describe('statementCoverage: days with no transaction are not missing', () => {
+  it('a gap where the next statement opens at the last closing balance is quiet, and counts as covered', () => {
+    const r = statementCoverage(
+      [{ assetId: 'a', from: '2025-01-01', to: '2025-06-30' }],
+      [
+        { assetId: 'a', from: '2025-01-03', to: '2025-02-20', opening: 0, closing: 100 },
+        { assetId: 'a', from: '2025-05-04', to: '2025-06-30', opening: 100, closing: 400 },
+      ],
+    )[0]!;
+    expect(r.quiet).toEqual([{ from: '2025-02-21', to: '2025-05-03' }]);
+    expect(r.months.map((m) => m.state)).toEqual(['part', 'full', 'full', 'full', 'full', 'full']);
+    expect(r.breaks).toEqual([]);
+    expect(r.provenTo).toBe('2025-06-30');
+  });
+  it('after the last statement, a later balance typed or alerted that is still the closing one makes the days quiet up to it', () => {
+    const r = statementCoverage(
+      [{ assetId: 'a', from: '2025-01-01', to: '2025-06-30' }],
+      [{ assetId: 'a', from: '2025-01-01', to: '2025-02-10', opening: 0, closing: 100 }],
+      [
+        { assetId: 'a', date: '2025-03-31', amount: 100, kind: 'typed' },
+        { assetId: 'a', date: '2025-04-15', amount: 100.4, kind: 'alert' },
+        // the balance moved: from here the months are missing
+        { assetId: 'a', date: '2025-05-31', amount: 900, kind: 'typed' },
+        { assetId: 'a', date: '2025-06-30', amount: 100, kind: 'typed' },
+      ],
+    )[0]!;
+    expect(r.quiet).toEqual([{ from: '2025-02-11', to: '2025-04-15' }]);
+    expect(r.provenTo).toBe('2025-04-15');
+    expect(r.missing).toEqual([{ from: '2025-04', to: '2025-06' }]);
+    // May and June have only a balance typed by hand
+    expect(r.typedOnly).toEqual([{ from: '2025-05', to: '2025-06' }]);
+  });
+  it('a gap where the balance moved stays missing, and is a break in the chain', () => {
+    const r = statementCoverage(
+      [{ assetId: 'a', from: '2025-01-01', to: '2025-04-30' }],
+      [
+        { assetId: 'a', from: '2025-01-01', to: '2025-01-31', opening: 0, closing: 100 },
+        { assetId: 'a', from: '2025-04-01', to: '2025-04-30', opening: 300, closing: 400 },
+      ],
+    )[0]!;
+    expect(r.quiet).toEqual([]);
+    expect(r.missing).toEqual([{ from: '2025-02', to: '2025-03' }]);
+    expect(r.breaks).toEqual([{ kind: 'gap', from: '2025-02-01', to: '2025-03-31' }]);
+  });
+});
+
 describe('a typed balance is kept unless the bank gives one that month', () => {
   it('outside any statement, or in a covered month with no bank balance, the typed balance stays', () => {
     const typed = [

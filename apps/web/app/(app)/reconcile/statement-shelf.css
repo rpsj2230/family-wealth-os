@@ -188,3 +188,10 @@ details.rc-fold > summary h2 {
 details.rc-fold[open] > summary {
   margin-bottom: 10px;
 }
+.shelf .shelf-quiet-to {
+  flex-basis: 100%;
+  color: var(--ok-fg);
+}
+.shelf .shelf-missing > div + div {
+  margin-top: 2px;
+}

@@ -101,7 +101,8 @@ async function read(
   const password = String(f.get('password') ?? '') || undefined;
   try {
     const s = await readBankStatement(new Uint8Array(await file.arrayBuffer()), password);
-    if (s.lines.length === 0)
+    // a statement with no line still counts when it prints its period: nothing moved in it
+    if (s.lines.length === 0 && !s.from)
       return { error: s.warnings[0] ?? 'No transaction lines were found in that file.' };
     return { s, assetId, name: file.name, db, householdId };
   } catch (e) {

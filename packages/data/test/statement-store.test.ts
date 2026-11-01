@@ -37,6 +37,27 @@ describe('saving a statement', () => {
   });
 });
 
+describe('a statement covers its printed period, the quiet months too', () => {
+  // Invented figures. Nothing moved in May; the statement runs to 30 June although its last line is on 10 June.
+  const q = readStatementGrid([
+    ['Statement Period : 01-Apr-2024 to 30-Jun-2024'],
+    ['Date', 'Narration', 'Withdrawal', 'Deposit', 'Balance'],
+    ['05/04/2024', 'NEFT CR', '', '10,000.00', '60,000.00'],
+    ['10/06/2024', 'UPI', '2,000.00', '', '58,000.00'],
+  ]);
+  it('dates the statement by its period, not its first and last lines', () => {
+    expect([q.from, q.to]).toEqual(['2024-04-01', '2024-06-30']);
+  });
+  it('proves a balance at the end of every month, May included, and on the last day of the period', () => {
+    expect(monthBalances(q)).toEqual([
+      { date: '2024-03-31', amount: 50000 },
+      { date: '2024-04-30', amount: 60000 },
+      { date: '2024-05-31', amount: 60000 },
+      { date: '2024-06-30', amount: 58000 },
+    ]);
+  });
+});
+
 describe('the order of one day’s lines', () => {
   it('follows the running balance, so a credit and the debit after it read the right way round', async () => {
     const { chainOrder } = await import('../src/trail-store');

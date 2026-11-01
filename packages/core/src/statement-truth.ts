@@ -235,21 +235,105 @@ export interface StatementCoverageRow {
     | { kind: 'gap'; from: string; to: string }
     | { kind: 'balance'; on: string; closed: number; opened: number }
   )[];
+  /**
+   * days between statements on which nothing moved: the balance after them is the balance before (the next statement opens where
+   * the last closed, or a balance typed or alerted later is still the closing one). They count as covered.
+   */
+  quiet: { from: string; to: string }[];
+  /** of the missing months, those with a balance typed by hand (no statement or lines for them) */
+  typedOnly: { from: string; to: string }[];
+  /** the last day the statements, and the quiet days after them, account for; null with no statement */
+  provenTo: string | null;
 }
+
+/** A balance known on a day outside the statements: typed by hand, or the end of a day in the bank's alert e-mails. */
+export interface BalanceEvidence {
+  assetId: string;
+  date: string;
+  amount: number;
+  kind: 'typed' | 'alert';
+}
+
+/**
+ * The balances known outside the statements, for the coverage map: the balances typed by hand (not those a statement proved) and the
+ * end of each day in the bank's alert e-mails.
+ */
+export function balanceEvidence(
+  observations: readonly {
+    asset_id: string;
+    kind: string;
+    as_of: string;
+    amount: number;
+    source: string;
+  }[],
+  alerts: BankTruth['alerts'] = {},
+): BalanceEvidence[] {
+  return [
+    ...observations
+      .filter((o) => o.kind === 'balance' && o.source !== 'statement')
+      .map((o) => ({
+        assetId: o.asset_id,
+        date: o.as_of,
+        amount: Number(o.amount),
+        kind: 'typed' as const,
+      })),
+    ...Object.entries(alerts).flatMap(([assetId, ps]) =>
+      ps.map((p) => ({ assetId, date: p.date, amount: p.amount, kind: 'alert' as const })),
+    ),
+  ];
+}
+
+const ranges = (keys: string[]) => {
+  const out: { from: string; to: string }[] = [];
+  for (const k of [...keys].sort()) {
+    const last = out[out.length - 1];
+    if (last && nextMonth(last.to) === k) last.to = k;
+    else out.push({ from: k, to: k });
+  }
+  return out;
+};
 
 /**
  * The coverage map: for each account, the months from `from` (its first record or first statement, whichever is earlier) to `to`
  * (today, or its last record when no longer held), and how much of each its statements cover; and the breaks between statements.
+ * A statement covers the period printed on it (when the reader found it), not only the days of its first and last lines, and days
+ * with no transaction are not missing: where the next statement opens at the balance the last one closed at, or a balance typed or
+ * alerted after it is still that closing balance, nothing moved in between and those days count as covered ("quiet").
  */
 export function statementCoverage(
   accounts: readonly { assetId: string; from: string; to: string }[],
   statements: readonly TruthStatement[],
+  evidence: readonly BalanceEvidence[] = [],
 ): StatementCoverageRow[] {
   return accounts.map((a) => {
     const own = statements
       .filter((s) => s.assetId === a.assetId)
-      .sort((x, y) => x.from.localeCompare(y.from));
-    const spans = merge(own.map((s) => ({ from: s.from, to: s.to })));
+      .sort((x, y) => x.from.localeCompare(y.from) || x.to.localeCompare(y.to));
+    const known = evidence
+      .filter((e) => e.assetId === a.assetId)
+      .sort((x, y) => x.date.localeCompare(y.date));
+    const covered = merge(own.map((s) => ({ from: s.from, to: s.to })));
+    // quiet days after each stretch of statements: up to the next statement when it opens at the closing balance, else up to the
+    // last balance after it that is still the closing one (stopping at the first that differs)
+    const quiet: { from: string; to: string }[] = [];
+    for (const span of covered) {
+      const closing = [...own].filter((s) => s.to === span.to).pop()?.closing ?? null;
+      if (closing === null) continue;
+      const start = addDay(span.to);
+      const next = own.find((s) => s.from > span.to);
+      let end: string | null = null;
+      if (next && next.opening !== null && near(next.opening, closing)) end = addDay(next.from, -1);
+      else {
+        const limit = next ? addDay(next.from, -1) : a.to;
+        for (const e of known) {
+          if (e.date < start || e.date > limit) continue;
+          if (!near(e.amount, closing)) break;
+          end = e.date;
+        }
+      }
+      if (end && end >= start) quiet.push({ from: start, to: end });
+    }
+    const spans = merge([...covered, ...quiet]);
     const months: StatementCoverageRow['months'] = [];
     for (let m = a.from.slice(0, 7); m <= a.to.slice(0, 7); m = nextMonth(m)) {
       const start = m === a.from.slice(0, 7) ? a.from : `${m}-01`;
@@ -258,19 +342,20 @@ export function statementCoverage(
       const part = !full && spans.some((s) => s.from <= end && s.to >= start);
       months.push({ key: m, state: full ? 'full' : part ? 'part' : 'none' });
     }
-    const missing: StatementCoverageRow['missing'] = [];
-    for (const m of months) {
-      if (m.state === 'full') continue;
-      const last = missing[missing.length - 1];
-      if (last && nextMonth(last.to) === m.key) last.to = m.key;
-      else missing.push({ from: m.key, to: m.key });
-    }
+    const gaps = months.filter((m) => m.state !== 'full').map((m) => m.key);
+    const typedMonths = new Set(
+      known.filter((e) => e.kind === 'typed').map((e) => e.date.slice(0, 7)),
+    );
     const breaks: StatementCoverageRow['breaks'] = [];
     for (let i = 1; i < own.length; i++) {
       const p = own[i - 1]!;
       const n = own[i]!;
-      if (n.from > addDay(p.to))
-        breaks.push({ kind: 'gap', from: addDay(p.to), to: addDay(n.from, -1) });
+      if (n.from > addDay(p.to)) {
+        const from = addDay(p.to);
+        const to = addDay(n.from, -1);
+        if (!quiet.some((q) => q.from <= from && q.to >= to))
+          breaks.push({ kind: 'gap', from, to });
+      }
       if (
         n.from <= addDay(p.to) &&
         n.from >= p.to &&
@@ -280,12 +365,16 @@ export function statementCoverage(
       )
         breaks.push({ kind: 'balance', on: n.from, closed: p.closing, opened: n.opening });
     }
+    const last = spans.length ? spans[spans.length - 1]!.to : null;
     return {
       assetId: a.assetId,
       months,
       full: months.filter((m) => m.state === 'full').length,
-      missing,
+      missing: ranges(gaps),
       breaks,
+      quiet,
+      typedOnly: ranges(gaps.filter((k) => typedMonths.has(k))),
+      provenTo: own.length ? (last && last > a.to ? a.to : last) : null,
     };
   });
 }

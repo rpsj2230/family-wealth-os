@@ -116,13 +116,17 @@ export function monthBalances(s: BankStatement): { date: string; amount: number 
   const out: { date: string; amount: number }[] = [];
   if (!s.from || !s.to || s.lines.some((l) => l.balance === null)) return out;
   if (s.opening !== null) out.push({ date: addDaysIso(s.from, -1), amount: s.opening });
-  const byMonth = new Map<string, number>();
-  for (const l of s.lines) byMonth.set(l.date.slice(0, 7), l.balance!);
-  for (const [month, amount] of byMonth) {
-    const y = Number(month.slice(0, 4));
-    const m = Number(month.slice(5, 7));
-    const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
-    out.push({ date: last < s.to ? last : s.to, amount });
+  // every month of the statement's period, those with no line too (nothing moved: the balance carries on)
+  let b = s.opening;
+  let i = 0;
+  for (let m = s.from.slice(0, 7); m <= s.to.slice(0, 7);) {
+    const y = Number(m.slice(0, 4));
+    const mo = Number(m.slice(5, 7));
+    const monthEnd = new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10);
+    const end = monthEnd < s.to ? monthEnd : s.to;
+    while (i < s.lines.length && s.lines[i]!.date <= end) b = s.lines[i++]!.balance;
+    if (b !== null) out.push({ date: end, amount: b });
+    m = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`;
   }
   return out;
 }

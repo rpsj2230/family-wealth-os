@@ -245,8 +245,10 @@ export async function saveBankStatement(
       .eq('household_id', householdId);
     opened = !error;
   }
-  // an account cannot have opened after its first statement line: the recorded day moves back to it
-  if (!s.openedOn && s.from) {
+  // an account cannot have opened after its first statement line: the recorded day moves back to it (the line, not the printed
+  // period, which may start before the account was opened)
+  const firstLine = s.lines[0]?.date ?? null;
+  if (!s.openedOn && firstLine) {
     const { data: a } = await db
       .from('assets')
       .select('opened_on')
@@ -254,11 +256,11 @@ export async function saveBankStatement(
       .eq('household_id', householdId)
       .maybeSingle();
     const on = (a as { opened_on: string | null } | null)?.opened_on ?? null;
-    if (on && on > s.from) {
+    if (on && on > firstLine) {
       const { error } = await db
         .from('assets')
         .update({
-          opened_on: s.from,
+          opened_on: firstLine,
           opened_after: null,
           opened_note: 'Its bank statement has lines from this day, before the day on record',
         })

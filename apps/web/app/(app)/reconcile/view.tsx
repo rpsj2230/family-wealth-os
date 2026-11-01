@@ -3,6 +3,7 @@ import {
   categoryLabel,
   interestCheck,
   LINE_CLASS_LABEL,
+  balanceEvidence,
   disagreements,
   positionInputFrom,
   reconcileQueue,
@@ -413,6 +414,7 @@ function coverageOf(
           opening: s.opening === null ? null : Number(s.opening),
           closing: s.closing === null ? null : Number(s.closing),
         })),
+      balanceEvidence(loaded.obsRows, bank.alerts),
     ),
     untrusted: bank.untrusted ?? [],
     disagreements: disagreements(

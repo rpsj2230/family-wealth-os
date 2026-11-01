@@ -122,7 +122,8 @@ describe('a locked statement PDF, end to end', () => {
       expect(r.ownerId).toBe('r');
       expect(r.stmt).toMatchObject({
         last4: '5678',
-        from: '2026-09-03',
+        // the period printed on the statement (1 to 30 September), not its first line (3 September)
+        from: '2026-09-01',
         to: '2026-09-30',
         opening: 100_000,
         closing: 137_912,

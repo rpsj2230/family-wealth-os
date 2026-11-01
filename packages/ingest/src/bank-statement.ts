@@ -106,6 +106,65 @@ export function statementDate(v: Cell): string | null {
   return null;
 }
 
+const PERIOD_DATE =
+  '(\\d{4}-\\d{1,2}-\\d{1,2}|\\d{1,2}[/\\-. ](?:\\d{1,2}|[A-Za-z]{3,9})[/\\-. ,]*(?:\\d{4}|\\d{2})(?!\\d)|[A-Za-z]{3,9}\\.? \\d{1,2},? \\d{4})';
+const PERIOD = new RegExp(
+  `(?:period|from|between|statement\\s+(?:of\\s+account\\s+)?for|for\\s+the\\s+period)\\b(?:\\s*date)?\\s*(?:of|from)?\\s*[:\\-]?\\s*${PERIOD_DATE}\\s*(?:to|till|until|upto|up\\s+to|and|-|–|—)\\s*(?:date)?\\s*[:\\-]?\\s*${PERIOD_DATE}`,
+  'i',
+);
+
+/** "April 1, 2024" as well as the day-first forms statementDate reads. */
+function periodDate(t: string): string | null {
+  const m = /^([A-Za-z]{3,9})\.? (\d{1,2}),? (\d{4})$/.exec(t.trim());
+  if (m) {
+    const mon = MONTHS[m[1]!.toLowerCase().slice(0, 3)];
+    return mon ? validIso(Number(m[3]), mon, Number(m[2])) : null;
+  }
+  return statementDate(t);
+}
+
+/**
+ * The period a statement says it covers, from its heading ("Statement period: 01-Apr-2024 to 31-Mar-2025", "From : 01/04/2024 To :
+ * 31/03/2025", "for the period April 1, 2024 - March 31, 2025"). A statement covers every day of its period, including the days with
+ * no transaction, so the period, not the first and last lines, says which days it accounts for. Null when no period is printed.
+ */
+export function statementPeriod(header: string): { from: string; to: string } | null {
+  const flat = header.replace(/\s+/g, ' ');
+  const m = PERIOD.exec(flat);
+  if (!m) return null;
+  const from = periodDate(m[1]!);
+  const to = periodDate(m[2]!);
+  if (!from || !to || from > to) return null;
+  return { from, to };
+}
+
+/**
+ * The statement's dates are its printed period when it has one that holds every line (a period that leaves lines outside it is not
+ * the statement's period and is ignored); otherwise its first and last lines. With no lines, the balance printed in the heading is
+ * both its opening and its closing: nothing moved in the period.
+ */
+function withPeriod(s: BankStatement, header: string): BankStatement {
+  const p = statementPeriod(header);
+  if (!p) return s;
+  if (s.from && (p.from > s.from || p.to < s.to!)) return s;
+  if (s.lines.length > 0) return { ...s, from: p.from, to: p.to };
+  const bal =
+    /(?:opening|closing|available|ledger)\s+balance[^0-9\-(]{0,20}([-(]?(?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{2}\)?(?:\s*(?:cr|dr)\.?)?)/i.exec(
+      header.replace(/\s+/g, ' '),
+    );
+  const amount = bal ? statementAmount(bal[1]!) : null;
+  return {
+    ...s,
+    from: p.from,
+    to: p.to,
+    opening: amount,
+    closing: amount,
+    warnings: s.warnings
+      .filter((w) => !/^No transaction lines/.test(w))
+      .concat('No transaction in the period: the statement shows the account did not move.'),
+  };
+}
+
 /**
  * An amount as a statement writes it: "1,23,456.78", "₹ 500", "500.00 Cr", "(250.00)", "-". Returns the number (negative for
  * "Dr" or brackets) or null when the cell holds no amount.
@@ -398,14 +457,18 @@ export function readStatementGrid(grid: Cell[][]): BankStatement {
   if (skipped > 0)
     warnings.push(`${skipped} dated line${skipped === 1 ? '' : 's'} with no amount left out.`);
   for (const l of lines) l.narration = cleanNarration(l.narration);
+  const header = grid
+    .slice(0, at)
+    .map((r) => r.map(text).join(' '))
+    .join('\n')
+    .slice(0, 4000);
   return {
-    ...finish(lines, c.amount !== null ? 'amount-drcr' : 'debit-credit', last4, warnings),
+    ...withPeriod(
+      finish(lines, c.amount !== null ? 'amount-drcr' : 'debit-credit', last4, warnings),
+      header,
+    ),
     openedOn,
-    header: grid
-      .slice(0, at)
-      .map((r) => r.map(text).join(' '))
-      .join('\n')
-      .slice(0, 4000),
+    header,
   };
 }
 
@@ -513,10 +576,8 @@ export function readStatementText(textLines: string[]): BankStatement {
     warnings.push(
       `${unsure} line${unsure === 1 ? '' : 's'} where the amount printed does not match how far the balance moved: a line may be missing.`,
     );
-  return {
-    ...finish(lines, 'balance-moves', last4, warnings),
-    header: textLines.slice(0, 40).join('\n').slice(0, 4000),
-  };
+  const header = textLines.slice(0, 40).join('\n').slice(0, 4000);
+  return { ...withPeriod(finish(lines, 'balance-moves', last4, warnings), header), header };
 }
 
 /** One line of CSV into cells, honouring "quoted, cells" and doubled quotes. */

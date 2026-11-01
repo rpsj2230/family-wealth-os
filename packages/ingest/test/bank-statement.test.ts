@@ -10,6 +10,7 @@ import {
   statementAmount,
   statementDate,
   statementFileKind,
+  statementPeriod,
 } from '../src/bank-statement';
 
 // Every name, number and amount below is invented.
@@ -316,6 +317,49 @@ describe('a line printed with no amount', () => {
     expect(s.breaks).toBe(0);
     expect(s.lines.map((l) => Math.round((l.credit - l.debit) * 100) / 100)).toEqual([
       331.15, 2, 2, -0.62,
+    ]);
+  });
+});
+
+describe('the period a statement says it covers', () => {
+  it('reads the common headings', () => {
+    const p = { from: '2024-04-01', to: '2025-03-31' };
+    expect(statementPeriod('Statement Period : 01-Apr-2024 to 31-Mar-2025')).toEqual(p);
+    expect(statementPeriod('Statement From : 01/04/2024 To : 31/03/2025')).toEqual(p);
+    expect(statementPeriod('From Date 01-Apr-2024 To Date 31-Mar-2025')).toEqual(p);
+    expect(statementPeriod('Account Statement from 1 Apr 2024 to 31 Mar 2025')).toEqual(p);
+    expect(statementPeriod('Period: 01/04/2024 - 31/03/2025')).toEqual(p);
+    expect(statementPeriod('for the period April 1, 2024 - March 31, 2025')).toEqual(p);
+    expect(
+      statementPeriod('Name SAMPLE PERSON\nStatement period\n01-04-2024 to 31-03-2025'),
+    ).toEqual(p);
+  });
+  it('finds none where none is printed, or where the dates run backwards', () => {
+    expect(statementPeriod('Account No XXXX1234 Branch SAMPLE')).toBeNull();
+    expect(statementPeriod('Period: 31/03/2025 to 01/04/2024')).toBeNull();
+  });
+  it('ignores a "period" that leaves lines outside it', () => {
+    const s = readStatementGrid([
+      ['Statement Period : 01-Apr-2024 to 30-Apr-2024'],
+      ['Date', 'Narration', 'Withdrawal', 'Deposit', 'Balance'],
+      ['05/04/2024', 'NEFT CR', '', '10,000.00', '60,000.00'],
+      ['10/05/2024', 'UPI', '2,000.00', '', '58,000.00'],
+    ]);
+    expect([s.from, s.to]).toEqual(['2024-04-05', '2024-05-10']);
+  });
+  it('keeps a statement with no line when it prints its period: the balance did not move', () => {
+    const s = readStatementText([
+      'SAMPLE BANK',
+      'Statement Period : 01-May-2024 to 31-May-2024',
+      'Opening Balance 60,000.00',
+      'Date Narration Withdrawal Deposit Balance',
+    ]);
+    expect(s.lines).toHaveLength(0);
+    expect([s.from, s.to, s.opening, s.closing]).toEqual([
+      '2024-05-01',
+      '2024-05-31',
+      60000,
+      60000,
     ]);
   });
 });

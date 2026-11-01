@@ -74,7 +74,8 @@ export async function importBankStatementMail(
       problems.push(`${label(a.filename)}: ${opened.reason}`);
       continue;
     }
-    if (opened.stmt.lines.length === 0) {
+    // a statement with no line still counts when it prints its period: nothing moved in it
+    if (opened.stmt.lines.length === 0 && !opened.stmt.from) {
       problems.push(`${label(a.filename)}: no transaction lines were found in it.`);
       continue;
     }

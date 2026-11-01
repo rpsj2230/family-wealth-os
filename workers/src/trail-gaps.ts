@@ -16,6 +16,7 @@ import {
   monthChanges,
   ORIGIN_LABEL,
   REAL_STARTS,
+  balanceEvidence,
   statementCoverage,
   lastFinishedMonthEnd,
   twoWayPeople,
@@ -441,6 +442,15 @@ async function afterRules(household: string) {
       opening: x.opening === null ? null : Number(x.opening),
       closing: x.closing === null ? null : Number(x.closing),
     })),
+    balanceEvidence(loaded.obsRows, loaded.bank?.alerts),
+  );
+  const quietDays = cov.reduce(
+    (a, r) =>
+      a + r.quiet.reduce((d, q) => d + (Date.parse(q.to) - Date.parse(q.from)) / 86400000 + 1, 0),
+    0,
+  );
+  console.log(
+    `   quiet days (no transaction, balance unchanged) counted as covered: ${Math.round(quietDays)}; months with a typed balance only: ${cov.reduce((a, r) => a + r.typedOnly.reduce((n, t) => n + 1 + (Number(t.to.slice(0, 4)) - Number(t.from.slice(0, 4))) * 12 + Number(t.to.slice(5)) - Number(t.from.slice(5)), 0), 0)}`,
   );
   const months = cov.reduce((a, r) => a + r.months.length, 0);
   const full = cov.reduce((a, r) => a + r.full, 0);

@@ -7,6 +7,33 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 const month = (k: string) => `${MON[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`;
 const range = (r: { from: string; to: string }) =>
   r.from === r.to ? month(r.from) : `${month(r.from)} – ${month(r.to)}`;
+const expand = (rs: { from: string; to: string }[]) => {
+  const out: string[] = [];
+  for (const r of rs)
+    for (let m = r.from; m <= r.to;) {
+      out.push(m);
+      const y = Number(m.slice(0, 4));
+      const mo = Number(m.slice(5, 7));
+      m = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`;
+    }
+  return out;
+};
+const toRanges = (keys: string[]) => {
+  const out: { from: string; to: string }[] = [];
+  for (const k of [...keys].sort()) {
+    const last = out[out.length - 1];
+    if (last && expand([{ from: last.to, to: k }]).length === 2) last.to = k;
+    else out.push({ from: k, to: k });
+  }
+  return out;
+};
+const days = (q: { from: string; to: string }) =>
+  q.from === q.to ? niceDate(q.from) : `${niceDate(q.from)} – ${niceDate(q.to)}`;
+const SOURCE: Record<ShelfStatement['source'], string> = {
+  emailed: 'e-mailed by the bank',
+  pasted: 'rows you pasted',
+  uploaded: 'file you added',
+};
 const monthsBetween = (a: string, b: string) =>
   (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 +
   (Number(b.slice(5, 7)) - Number(a.slice(5, 7)));
@@ -21,6 +48,8 @@ export interface ShelfStatement {
   /** the bank's alert e-mails, kept as one running file (not a statement covering a period) */
   alerts: boolean;
   uploadedAt: string;
+  /** how it came: e-mailed by the bank and read by itself, rows pasted from net banking, or a file added on Import */
+  source: 'emailed' | 'pasted' | 'uploaded';
 }
 
 export interface ShelfAccount {
@@ -69,13 +98,29 @@ export function StatementShelf({
       .filter((s) => s.assetId === a.assetId && !s.alerts)
       .sort((x, y) => x.from.localeCompare(y.from));
     const alerts = statements.filter((s) => s.assetId === a.assetId && s.alerts);
+    const c = cov.get(a.assetId);
     const upTo = own.length ? own.reduce((m, s) => (s.to > m ? s.to : m), own[0]!.to) : null;
+    // the statements and the quiet days after them (no transaction: the balance stayed the closing one)
+    const proven = upTo && c?.provenTo && c.provenTo > upTo ? c.provenTo : upTo;
     const alertTo = alerts.length ? alerts.reduce((m, s) => (s.to > m ? s.to : m), '') : null;
-    const behind = upTo
-      ? Math.max(0, monthsBetween(upTo.slice(0, 7), lastFinished.slice(0, 7)))
+    const behind = proven
+      ? Math.max(0, monthsBetween(proven.slice(0, 7), lastFinished.slice(0, 7)))
       : null;
-    const status: Status = !upTo ? 'none' : upTo >= lastFinished ? 'current' : 'behind';
-    return { a, own, upTo, alertTo, behind, status, c: cov.get(a.assetId) };
+    const status: Status = !proven ? 'none' : proven >= lastFinished ? 'current' : 'behind';
+    const typed = new Set(expand(c?.typedOnly ?? []));
+    const missing = expand(c?.missing ?? []);
+    return {
+      a,
+      own,
+      upTo,
+      proven,
+      alertTo,
+      behind,
+      status,
+      c,
+      nothing: toRanges(missing.filter((m) => !typed.has(m))),
+      typedOnly: c?.typedOnly ?? [],
+    };
   });
   const count = (s: Status) => rows.filter((r) => r.status === s).length;
   const lastImport = statements
@@ -93,9 +138,15 @@ export function StatementShelf({
       <h2 id="sh-h">Bank statements by bank: up to which day</h2>
       <p className="muted small">
         Every account, grouped by bank: up to which day its statements run, and the months still
-        missing. Statements the banks e-mail are read by themselves; a missing one can be added on{' '}
-        <Link href={sample ? '/demo/import' : '/import'}>Import</Link>. Up to date means the
-        statements reach {niceDate(lastFinished)}, the end of the last finished month.
+        missing. A statement counts for the whole period printed on it, not only the days with a
+        transaction; and days with no transaction between two statements are not missing when the
+        balance did not move (the next statement opens at the last closing balance, or a balance you
+        typed or a bank alert later is still that balance). A month with only a balance you typed is
+        shown apart: the balance is used, but which payments made it is not known until its
+        statement or pasted rows arrive. Statements the banks e-mail are read by themselves; a
+        missing one can be added on <Link href={sample ? '/demo/import' : '/import'}>Import</Link>.
+        Up to date means the statements reach {niceDate(lastFinished)}, the end of the last finished
+        month.
       </p>
 
       <dl className="shelf-kpis" data-testid="sh-kpis">
@@ -186,6 +237,11 @@ export function StatementShelf({
                             ? `${r.behind} month${r.behind === 1 ? '' : 's'} behind`
                             : STATUS[r.status]}
                         </span>
+                        {r.proven && r.upTo && r.proven > r.upTo && (
+                          <span className="small shelf-quiet-to">
+                            no transaction after it, to {niceDate(r.proven)}
+                          </span>
+                        )}
                         {r.alertTo && (
                           <span className="muted small">latest alert {niceDate(r.alertTo)}</span>
                         )}
@@ -205,14 +261,28 @@ export function StatementShelf({
                         )}
                       </div>
                       <div className="shelf-missing small">
-                        {r.c && r.c.missing.length ? (
-                          <>
+                        {r.nothing.length > 0 && (
+                          <div>
                             <span className="muted">Missing: </span>
-                            {r.c.missing.map(range).join(', ')}
-                          </>
-                        ) : r.c ? (
+                            {r.nothing.map(range).join(', ')}
+                          </div>
+                        )}
+                        {r.typedOnly.length > 0 && (
+                          <div data-testid="sh-typed">
+                            <span className="muted">Only a balance typed by you: </span>
+                            {r.typedOnly.map(range).join(', ')}
+                          </div>
+                        )}
+                        {r.c && r.nothing.length === 0 && r.typedOnly.length === 0 && (
                           <span className="muted">Nothing missing</span>
-                        ) : null}
+                        )}
+                        {r.c && r.c.quiet.length > 0 && (
+                          <div className="muted" data-testid="sh-quiet">
+                            No transaction (balance unchanged, so not missing):{' '}
+                            {r.c.quiet.slice(-3).map(days).join(', ')}
+                            {r.c.quiet.length > 3 ? ` and ${r.c.quiet.length - 3} more` : ''}
+                          </div>
+                        )}
                         {r.c?.breaks.some((b) => b.kind === 'balance') && (
                           <div className="fail">
                             A statement does not open where the one before closed: a page or a
@@ -228,7 +298,9 @@ export function StatementShelf({
                           <ul className="list">
                             {[...r.own].reverse().map((s) => (
                               <li key={s.id}>
-                                {niceDate(s.from)} – {niceDate(s.to)} · {s.lines} lines
+                                {niceDate(s.from)} – {niceDate(s.to)} ·{' '}
+                                {s.lines === 0 ? 'no transaction' : `${s.lines} lines`} ·{' '}
+                                <span className="muted">{SOURCE[s.source]}</span>
                                 {s.breaks > 0 && (
                                   <span className="fail">
                                     {' '}
