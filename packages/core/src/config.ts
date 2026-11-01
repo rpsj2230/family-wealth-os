@@ -83,6 +83,11 @@ export interface AppConfig {
      * (a fall is money spent abroad), instead of "not yet explained"; those accounts have balances but no statements
      */
     abroadIsIncome: boolean;
+    /**
+     * a rise in the Singapore accounts (the salary paid there) counts as earnings, on its own line ("Salary"), in Earned and
+     * lifetime profit; every return (XIRR, the time-weighted return, the % figures) still treats it as money arriving
+     */
+    abroadRiseIsSalary: boolean;
     /** two months this many months apart or less whose unexplained amounts cancel out are one transfer recorded in two months */
     reviewPairMonths: number;
     /**
@@ -418,6 +423,7 @@ export const DEFAULT_CONFIG: AppConfig = {
     reviewMinimum: 25_000,
     reviewMinimumPct: 0.0025,
     abroadIsIncome: true,
+    abroadRiseIsSalary: true,
     reviewPairMonths: 2,
     ownershipFrom: '',
     countProperty: false,
@@ -837,6 +843,10 @@ export function configFromJson(raw: unknown): AppConfig {
         typeof obj(r.capital).abroadIsIncome === 'boolean'
           ? (obj(r.capital).abroadIsIncome as boolean)
           : d.capital.abroadIsIncome,
+      abroadRiseIsSalary:
+        typeof obj(r.capital).abroadRiseIsSalary === 'boolean'
+          ? (obj(r.capital).abroadRiseIsSalary as boolean)
+          : d.capital.abroadRiseIsSalary,
       reviewPairMonths: Math.round(
         num(obj(r.capital).reviewPairMonths, d.capital.reviewPairMonths, 0, 12),
       ),

@@ -843,6 +843,8 @@ export interface HomeExtras {
     deposits: number;
     funds: number;
     savings: number;
+    /** salary (pay earned in Singapore, Settings): counted in the total, never in `pct` */
+    salary: number;
     other: number;
   } | null;
   /**

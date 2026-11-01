@@ -257,5 +257,7 @@ export const ledgerMovesFor = (
   config: Pick<AppConfig, 'capital'>,
 ): LedgerMove[] => [
   ...ledgerMovesOf(moves),
-  ...(config.capital.abroadIsIncome ? abroadIncomeMoves(position, moves) : []),
+  ...(config.capital.abroadIsIncome
+    ? abroadIncomeMoves(position, moves, 1, config.capital.abroadRiseIsSalary)
+    : []),
 ];

@@ -215,6 +215,17 @@ export function Movement({
               },
             ]
           : []),
+        ...(Math.abs(f.earnings.salary) >= 1
+          ? [
+              {
+                key: 'sal',
+                label: 'Salary (paid in Singapore)',
+                amount: f.earnings.salary,
+                signed: true,
+                earn: true,
+              },
+            ]
+          : []),
         ...(Math.abs(f.earnings.income) >= 1
           ? [
               {

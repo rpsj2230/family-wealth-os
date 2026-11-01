@@ -81,12 +81,13 @@ export function EarnedSavedView({
       <section className="card es" aria-labelledby="es-years-h" data-testid="es-years">
         <h2 id="es-years-h">Year by year</h2>
         <p className="muted small">
-          <strong>{TERMS.earnedFy.label.replace(' this FY', '')}</strong>: what the holdings earned
-          (interest, fund profit and loss, exchange-rate moves, earnings less costs).{' '}
-          <strong>Saved</strong>: money that came in less money that went out (salary, transfers
-          from abroad, money back, spending). <strong>%</strong>: earned ÷ the money at work (net
-          worth on 1 April plus half of what was saved, as savings arrive through the year). Choose
-          a year for its months.
+          <strong>{TERMS.earnedFy.label.replace(' this FY', '')}</strong>: what was earned
+          (interest, fund profit and loss, exchange-rate moves, salary paid in Singapore, earnings
+          less costs). <strong>Saved</strong>: other money that came in less money that went out
+          (transfers, money back, spending). <strong>%</strong>: what the money earned ÷ the money
+          at work (net worth on 1 April plus half of what arrived, salary included, as it arrives
+          through the year); salary is not a return, so it is left out of the %. Choose a year for
+          its months.
         </p>
         <div className="tablewrap">
           <table className="tbl es-table">
@@ -181,6 +182,7 @@ function EarnedByMonth({ year }: { year: YearFigures }) {
     { key: 'fx', label: 'Exchange rate' },
     { key: 'others', label: 'Others' },
     { key: 'income', label: 'Earnings less costs' },
+    { key: 'salary', label: 'Salary' },
   ];
   const sum = (k: keyof SpanFigures['earnings']) =>
     year.months.reduce((a, m) => a + m.earnings[k], 0);
@@ -220,7 +222,13 @@ function EarnedByMonth({ year }: { year: YearFigures }) {
                   </strong>
                 </td>
                 <td className="num">
-                  <Pct v={earnedPct(m.start, m.earnings.total, m.moved)} />
+                  <Pct
+                    v={earnedPct(
+                      m.start,
+                      m.earnings.total - m.earnings.salary,
+                      m.moved + m.earnings.salary,
+                    )}
+                  />
                 </td>
               </tr>
             ))}

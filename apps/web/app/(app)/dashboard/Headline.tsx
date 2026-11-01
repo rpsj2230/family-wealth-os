@@ -250,6 +250,7 @@ export function HomeHeadline({
                     Math.abs(ef.deposits) >= 1 ? `deposits ${short(ef.deposits)}` : null,
                     Math.abs(ef.funds) >= 1 ? `funds ${short(ef.funds)}` : null,
                     Math.abs(ef.savings) >= 1 ? `savings ${short(ef.savings)}` : null,
+                    Math.abs(ef.salary) >= 1 ? `salary ${short(ef.salary)}` : null,
                     Math.abs(ef.other) >= 1 ? `other ${short(ef.other)}` : null,
                   ]
                     .filter(Boolean)

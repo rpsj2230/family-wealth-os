@@ -372,3 +372,33 @@ describe('capitalLedger: a tax harvest (sell, then buy the same fund back) is a 
     expect(Math.round(month(l, '2026-04-01').unexplained)).toBe(0);
   });
 });
+
+describe('capitalLedger: salary is earnings, never a return', () => {
+  // a deposit, and an account into which ₹3 lakh of salary arrives in June
+  const dep = fd('d', 1_000_000, '2025-04-01', '2027-04-01');
+  const acct = base({
+    assetId: 'sb',
+    type: 'bank_account',
+    records: [rec('2025-04-01', 100_000), rec('2025-06-30', 400_000), rec('2025-09-30', 400_000)],
+  });
+  const asOwn = capitalLedger({
+    position: input([dep, acct]),
+    moves: [],
+    openingDate: '2025-04-01',
+  });
+  const asSalary = capitalLedger({
+    position: input([dep, acct]),
+    moves: [{ date: '2025-06-30', amount: 300_000, kind: 'salary' }],
+    openingDate: '2025-04-01',
+  });
+  it('counts in the earnings and the profit, and not in own money', () => {
+    expect(asSalary.totals.earnings.salary).toBe(300_000);
+    expect(asSalary.totals.profit - asOwn.totals.profit).toBeCloseTo(300_000, 0);
+    expect(asOwn.totals.ownMoney - asSalary.totals.ownMoney).toBeCloseTo(300_000, 0);
+  });
+  it('leaves every return as it was', () => {
+    expect(asSalary.totals.profitPct!).toBeCloseTo(asOwn.totals.profitPct!, 6);
+    expect(asSalary.totals.twr.total!).toBeCloseTo(asOwn.totals.twr.total!, 6);
+    expect(asSalary.totals.xirr.rate!).toBeCloseTo(asOwn.totals.xirr.rate!, 3);
+  });
+});

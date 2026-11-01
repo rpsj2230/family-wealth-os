@@ -55,7 +55,12 @@ import { xirr } from './xirr';
 export interface LedgerMove {
   date: string;
   amount: number;
-  kind: 'external' | 'income' | 'cost' | 'correction';
+  /**
+   * external: money in or out of the family; income: earnings the engine does not estimate; cost: fees and taxes; correction: an
+   * earlier balance was wrong; salary: pay earned by work, counted in earnings but, for every return, as money arriving (it is not
+   * what the money earned)
+   */
+  kind: 'external' | 'income' | 'cost' | 'correction' | 'salary';
 }
 
 /** Turns a stored movement into what the family ledger counts; movements between the family's own holdings count for nothing. */
@@ -102,6 +107,8 @@ export interface SpanFigures extends Span {
     others: number;
     /** confirmed income less confirmed fees and taxes */
     income: number;
+    /** salary (pay earned by work): in earnings and profit, but never in a return, which measures what the money earned */
+    salary: number;
     total: number;
   };
   /** all money that moved in or out of the family in the stretch: end − start − earnings */
@@ -212,6 +219,7 @@ export function spanFigures(
   const sum = (k: LedgerMove['kind']) =>
     moves.filter((m) => m.kind === k && inside(m.date)).reduce((a, m) => a + m.amount, 0);
   const income = sum('income') + sum('cost');
+  const salary = sum('salary');
   const v = valueDays(w);
   const start =
     dep.startValue +
@@ -228,7 +236,7 @@ export function spanFigures(
     rest.endValue +
     inTransit(v.close);
   const engine = dep.profit + fun.profit + sav.profit + foreign.profit + rest.profit;
-  const total = engine + income;
+  const total = engine + income + salary;
   const moved = end - start - total;
   const confirmedExternal = sum('external');
   const corrections = sum('correction');
@@ -243,6 +251,7 @@ export function spanFigures(
       fx: foreign.profit,
       others: rest.profit,
       income,
+      salary,
       total,
     },
     moved,
@@ -351,7 +360,16 @@ export function capitalLedger(args: {
     corrections: 0,
     ownMoney: 0,
     profit: 0,
-    earnings: { deposits: 0, funds: 0, savings: 0, fx: 0, others: 0, income: 0, total: 0 },
+    earnings: {
+      deposits: 0,
+      funds: 0,
+      savings: 0,
+      fx: 0,
+      others: 0,
+      income: 0,
+      salary: 0,
+      total: 0,
+    },
     profitPct: null,
     xirr: { rate: null, status: 'insufficient_flows', message: 'Nothing on file yet.' },
     twr: { total: null, annualised: null },
@@ -387,6 +405,7 @@ export function capitalLedger(args: {
     fx: add((m) => m.earnings.fx),
     others: add((m) => m.earnings.others),
     income: add((m) => m.earnings.income),
+    salary: add((m) => m.earnings.salary),
     total: add((m) => m.earnings.total),
   };
   const confirmedExternal = add((m) => m.confirmedExternal);
@@ -403,7 +422,10 @@ export function capitalLedger(args: {
     ...args.moves
       .filter(
         (m) =>
-          (m.kind === 'external' || m.kind === 'correction') && m.date >= first0 && m.date <= today,
+          // salary is money arriving for the return: it is not what the money earned
+          (m.kind === 'external' || m.kind === 'correction' || m.kind === 'salary') &&
+          m.date >= first0 &&
+          m.date <= today,
       )
       .map((m) => ({ date: new Date(`${m.date}T00:00:00Z`), amount: -m.amount })),
     ...months
@@ -422,12 +444,15 @@ export function capitalLedger(args: {
   let any = false;
   let skipped = 0;
   for (const m of months) {
-    const base = m.start + 0.5 * m.moved;
-    if (!(m.start > 0) || !(base > 0) || Math.abs(m.moved) > m.start) {
-      if (Math.abs(m.earnings.total) >= 1) skipped++;
+    // salary counts as money arriving, not as what the money earned
+    const earned = m.earnings.total - m.earnings.salary;
+    const moved = m.moved + m.earnings.salary;
+    const base = m.start + 0.5 * moved;
+    if (!(m.start > 0) || !(base > 0) || Math.abs(moved) > m.start) {
+      if (Math.abs(earned) >= 1) skipped++;
       continue;
     }
-    chain *= 1 + m.earnings.total / base;
+    chain *= 1 + earned / base;
     any = true;
   }
   const chained = any;
@@ -468,7 +493,11 @@ export function capitalLedger(args: {
       ownMoney,
       profit,
       earnings,
-      profitPct: ownMoney > 0 ? profit / ownMoney : null,
+      // what the money earned over the money put to work: salary is money put in (it is not a return)
+      profitPct:
+        ownMoney + earnings.salary > 0
+          ? (profit - earnings.salary) / (ownMoney + earnings.salary)
+          : null,
       xirr: {
         rate: x.status === 'ok' || x.status === 'ok_multiple_roots' ? x.rate : null,
         status: x.status,
@@ -504,6 +533,7 @@ export function ledgerBetween(l: CapitalLedger, from: string, to: string): SpanF
       fx: add((m) => m.earnings.fx),
       others: add((m) => m.earnings.others),
       income: add((m) => m.earnings.income),
+      salary: add((m) => m.earnings.salary),
       total: add((m) => m.earnings.total),
     },
     moved: add((m) => m.moved),
@@ -606,9 +636,11 @@ export function wealthMovement(
   let chain = 1;
   let any = false;
   for (const m of l.months.filter((x) => x.from >= start && x.to <= to)) {
-    const base = m.start + 0.5 * m.moved;
-    if (m.start > 0 && base > 0 && Math.abs(m.moved) <= m.start) {
-      chain *= 1 + m.earnings.total / base;
+    // salary is money arriving, not what the money earned
+    const moved = m.moved + m.earnings.salary;
+    const base = m.start + 0.5 * moved;
+    if (m.start > 0 && base > 0 && Math.abs(moved) <= m.start) {
+      chain *= 1 + (m.earnings.total - m.earnings.salary) / base;
       any = true;
     }
   }
@@ -708,7 +740,8 @@ export function yearByYear(l: CapitalLedger, today: string): YearFigures[] {
         saved: f.moved,
         confirmed: f.confirmedExternal + f.corrections,
         unexplained: f.unexplained,
-        pct: earnedPct(f.start, f.earnings.total, f.moved),
+        // the return on the money at work: salary is money arriving, not what the money earned
+        pct: earnedPct(f.start, f.earnings.total - f.earnings.salary, f.moved + f.earnings.salary),
         estimated: f.estimated,
         months,
       };

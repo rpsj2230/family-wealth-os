@@ -865,16 +865,22 @@ export function buildHome(i: HomeInput): HomeModel {
     earnedFy: fyMove.figures
       ? {
           total: fyMove.figures.earnings.total,
+          // the percentage is what the money earned: salary is left out of it
           pct:
-            fyMove.figures.start > 0 ? fyMove.figures.earnings.total / fyMove.figures.start : null,
+            fyMove.figures.start > 0
+              ? (fyMove.figures.earnings.total - fyMove.figures.earnings.salary) /
+                fyMove.figures.start
+              : null,
           deposits: fyMove.figures.earnings.deposits,
           funds: fyMove.figures.earnings.funds,
           savings: fyMove.figures.earnings.savings,
+          salary: fyMove.figures.earnings.salary,
           other:
             fyMove.figures.earnings.total -
             fyMove.figures.earnings.deposits -
             fyMove.figures.earnings.funds -
-            fyMove.figures.earnings.savings,
+            fyMove.figures.earnings.savings -
+            fyMove.figures.earnings.salary,
         }
       : null,
     savedFy: fyMove.figures

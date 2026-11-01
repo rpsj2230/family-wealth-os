@@ -431,6 +431,13 @@ export const CONFIG_GROUPS: GroupSpec[] = [
         path: ['capital', 'abroadIsIncome'],
       },
       {
+        name: 'abroadRiseIsSalary',
+        label: 'Count that money (the salary paid in Singapore) as earnings',
+        hint: 'It shows on its own line, “Salary”, in Earned this FY, lifetime profit and Earned and saved, converted at the day’s exchange rate. Every return (XIRR, the earning rate, the % figures) still treats it as money arriving, so it measures only what the money earned.',
+        kind: 'check',
+        path: ['capital', 'abroadRiseIsSalary'],
+      },
+      {
         name: 'reviewPairMonths',
         label: 'Two months that cancel out are one transfer when within',
         hint: 'Money the monthly tabs show leaving in one month and arriving in the next (or within this many months) is a transfer between your own accounts recorded in two months: such a pair is shown apart, with nothing to answer.',

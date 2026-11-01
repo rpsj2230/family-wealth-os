@@ -49,3 +49,14 @@ describe('abroadIncomeMoves', () => {
     expect(abroadIncomeMoves(p, [])).toEqual([]);
   });
 });
+
+describe('abroadIncomeMoves: a rise is salary when Settings counts it so', () => {
+  it('rises become salary; falls stay money spent', () => {
+    const p = position([
+      { date: '2025-01-31', amount: 10_000 },
+      { date: '2025-02-28', amount: 15_000 },
+      { date: '2025-03-31', amount: 14_000 },
+    ]);
+    expect(abroadIncomeMoves(p, [], 1, true).map((m) => m.kind)).toEqual(['salary', 'external']);
+  });
+});
