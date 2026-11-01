@@ -81,12 +81,12 @@ export function EarnedSavedView({
       <section className="card es" aria-labelledby="es-years-h" data-testid="es-years">
         <h2 id="es-years-h">Year by year</h2>
         <p className="muted small">
-          <strong>{TERMS.earnedFy.label.replace(' this FY', '')}</strong>: what was earned
-          (interest, fund profit and loss, exchange-rate moves, salary paid in Singapore, earnings
-          less costs). <strong>Saved</strong>: other money that came in less money that went out
-          (transfers, money back, spending). <strong>%</strong>: what the money earned ÷ the money
-          at work (net worth on 1 April plus half of what arrived, salary included, as it arrives
-          through the year); salary is not a return, so it is left out of the %. Choose a year for
+          <strong>{TERMS.earnedFy.label.replace(' this FY', '')}</strong>: what your money made
+          (interest on deposits and savings, fund profit and loss, exchange-rate moves, other
+          income). <strong>Saved</strong>: salary kept (pay less spending) and other money that came
+          in, less money that went out. <strong>Added</strong>: the two together, everything net
+          worth added. <strong>%</strong>: what the money made ÷ the money at work (net worth on 1
+          April plus half of what was saved, as savings arrive through the year). Choose a year for
           its months.
         </p>
         <div className="tablewrap">
@@ -99,6 +99,9 @@ export function EarnedSavedView({
                 </th>
                 <th scope="col" className="num">
                   Saved
+                </th>
+                <th scope="col" className="num">
+                  Added
                 </th>
                 <th scope="col" className="num">
                   %
@@ -129,6 +132,11 @@ export function EarnedSavedView({
                     <Amt n={y.saved} />
                   </td>
                   <td className="num">
+                    <strong>
+                      <Amt n={y.earned + y.saved} />
+                    </strong>
+                  </td>
+                  <td className="num">
                     <Pct v={y.pct} />
                   </td>
                 </tr>
@@ -142,6 +150,9 @@ export function EarnedSavedView({
                 </td>
                 <td className="num">
                   <Amt n={sum((y) => y.saved)} />
+                </td>
+                <td className="num">
+                  <Amt n={sum((y) => y.earned + y.saved)} />
                 </td>
                 <td className="num">
                   <Pct v={all} note="overall" />
@@ -182,7 +193,6 @@ function EarnedByMonth({ year }: { year: YearFigures }) {
     { key: 'fx', label: 'Exchange rate' },
     { key: 'others', label: 'Others' },
     { key: 'income', label: 'Earnings less costs' },
-    { key: 'salary', label: 'Salary' },
   ];
   const sum = (k: keyof SpanFigures['earnings']) =>
     year.months.reduce((a, m) => a + m.earnings[k], 0);
@@ -222,13 +232,7 @@ function EarnedByMonth({ year }: { year: YearFigures }) {
                   </strong>
                 </td>
                 <td className="num">
-                  <Pct
-                    v={earnedPct(
-                      m.start,
-                      m.earnings.total - m.earnings.salary,
-                      m.moved + m.earnings.salary,
-                    )}
-                  />
+                  <Pct v={earnedPct(m.start, m.earnings.total, m.moved)} />
                 </td>
               </tr>
             ))}
@@ -262,9 +266,10 @@ function SavedByMonth({ year }: { year: YearFigures }) {
       <h2 id="es-saved-h">{year.label}: saved, by month</h2>
       <p className="muted small">
         Saved = net worth at the end − net worth at the start − earned. It needs no tags:
-        &ldquo;Confirmed&rdquo; is money you or a bank line said came in or went out (and
-        corrections); &ldquo;From balances&rdquo; is the rest, which the balances show moved but
-        nothing explains yet.
+        &ldquo;Salary kept&rdquo; is the rise in the Singapore accounts (pay less what was spent
+        there, at the day&rsquo;s rate); &ldquo;Confirmed&rdquo; is other money you or a bank line
+        said came in or went out (and corrections); &ldquo;From balances&rdquo; is the rest, which
+        the balances show moved but nothing explains yet.
       </p>
       <div className="tablewrap">
         <table className="tbl es-table">
@@ -273,6 +278,9 @@ function SavedByMonth({ year }: { year: YearFigures }) {
               <th scope="col">Month</th>
               <th scope="col" className="num">
                 Net worth at start
+              </th>
+              <th scope="col" className="num">
+                Salary kept
               </th>
               <th scope="col" className="num">
                 Confirmed
@@ -291,6 +299,9 @@ function SavedByMonth({ year }: { year: YearFigures }) {
                 <th scope="row">{monthName(m.from)}</th>
                 <td className="num">{formatInr(Math.round(m.start))}</td>
                 <td className="num">
+                  <Amt n={m.salary} />
+                </td>
+                <td className="num">
                   <Amt n={m.confirmedExternal + m.corrections} />
                 </td>
                 <td className="num">
@@ -308,6 +319,9 @@ function SavedByMonth({ year }: { year: YearFigures }) {
             <tr className="sum" data-testid="es-saved-total">
               <th scope="row">Total</th>
               <td className="num">{formatInr(Math.round(year.start))}</td>
+              <td className="num">
+                <Amt n={year.salary} />
+              </td>
               <td className="num">
                 <Amt n={sum((m) => m.confirmedExternal + m.corrections)} />
               </td>

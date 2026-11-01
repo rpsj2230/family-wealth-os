@@ -24,7 +24,7 @@ export function abroadIncomeMoves(
   moves: readonly AbroadMove[],
   /** Settings: a change smaller than this many rupees is left as it is */
   minimum = 1,
-  /** Settings: a rise is salary (earnings) rather than money from outside */
+  /** Settings: a rise is shown as salary kept (on its own line in what was saved) */
   salary = false,
 ): LedgerMove[] {
   const out: LedgerMove[] = [];
@@ -54,7 +54,7 @@ export function abroadIncomeMoves(
       const rest = r2.amount - r1.amount - moved;
       const inr = Math.round(rest * fx * 100) / 100;
       if (Math.abs(inr) < minimum) continue;
-      // a rise is pay earned (salary), when Settings counts it so; a fall is money spent abroad
+      // a rise is salary kept (Settings), a fall money spent abroad: both money saved, never earnings
       out.push({ date: r2.date, amount: inr, kind: inr > 0 && salary ? 'salary' : 'external' });
     }
   }

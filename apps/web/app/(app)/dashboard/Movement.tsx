@@ -162,6 +162,16 @@ export function Movement({
           signed: true,
           muted: f.confirmedExternal === 0,
         },
+        ...(Math.abs(f.salary) >= 1
+          ? [
+              {
+                key: 'sal',
+                label: 'Salary kept (Singapore)',
+                amount: f.salary,
+                signed: true,
+              },
+            ]
+          : []),
         {
           key: 'unx',
           label: 'Moved in or out, not yet explained',
@@ -210,17 +220,6 @@ export function Movement({
                 key: 'oth',
                 label: 'Other holdings (growth in Settings)',
                 amount: f.earnings.others,
-                signed: true,
-                earn: true,
-              },
-            ]
-          : []),
-        ...(Math.abs(f.earnings.salary) >= 1
-          ? [
-              {
-                key: 'sal',
-                label: 'Salary (paid in Singapore)',
-                amount: f.earnings.salary,
                 signed: true,
                 earn: true,
               },

@@ -580,7 +580,7 @@ async function afterRules(household: string) {
   });
   const tt = ledger.totals;
   console.log(
-    `\n== Money movements: ${pct(abs(tt.confirmedExternal + tt.corrections) + abs(tt.earnings.salary), abs(tt.confirmedExternal) + abs(tt.corrections) + abs(tt.earnings.salary) + abs(tt.unexplained))} of the money that came in or went out is explained (confirmed, or salary), the rest worked out from balances`,
+    `\n== Money movements: ${pct(abs(tt.confirmedExternal + tt.corrections) + abs(tt.salary), abs(tt.confirmedExternal) + abs(tt.corrections) + abs(tt.salary) + abs(tt.unexplained))} of the money that came in or went out is explained (confirmed, or salary), the rest worked out from balances`,
   );
   const r = historyReview({
     ledger,

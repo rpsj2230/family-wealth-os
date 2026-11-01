@@ -269,8 +269,8 @@ function capitalExplains(
       id: 'home.profitSoFar',
       title: TERMS.lifetimeProfit.label,
       exact: exSigned(t.profit),
-      what: 'Net worth less own money: interest on savings and deposits, fund profit, exchange-rate moves, salary and other income, less fees and taxes, since the opening date.',
-      how: `Net worth ${exInr(t.netWorth)} − own money ${exInr(t.ownMoney)} = ${exSigned(t.profit)}${t.profitPct === null ? '' : `; ÷ own money = ${exPct(t.profitPct, 1)}`}. By kind: savings interest ${exSigned(t.earnings.savings)}, deposit interest ${exSigned(t.earnings.deposits)}, funds ${exSigned(t.earnings.funds)}, exchange rates ${exSigned(t.earnings.fx)}, salary ${exSigned(t.earnings.salary)}, other ${exSigned(t.earnings.others + t.earnings.income)}. The percentage is what the money earned: salary is left out of it.`,
+      what: 'Net worth less own money: interest on savings and deposits, fund profit, exchange-rate moves and other income, less fees and taxes, since the opening date. Salary is own money, not profit.',
+      how: `Net worth ${exInr(t.netWorth)} − own money ${exInr(t.ownMoney)} = ${exSigned(t.profit)}${t.profitPct === null ? '' : `; ÷ own money = ${exPct(t.profitPct, 1)}`}. By kind: savings interest ${exSigned(t.earnings.savings)}, deposit interest ${exSigned(t.earnings.deposits)}, funds ${exSigned(t.earnings.funds)}, exchange rates ${exSigned(t.earnings.fx)}, other ${exSigned(t.earnings.others + t.earnings.income)}. Salary is not profit: it is own money (salary kept ${exSigned(t.salary)}).`,
       inputs: [
         { label: 'Net worth', value: exInr(t.netWorth), basis: 'estimated', to: i.today },
         {
@@ -592,22 +592,13 @@ function growthExplains(i: HomeExplainInput) {
       exact: ef ? exSigned(ef.total) : '–',
       what: TERMS.earnedFy.hint,
       how: ef
-        ? `Deposits ${exSigned(ef.deposits)} + funds ${exSigned(ef.funds)} + savings ${exSigned(ef.savings)}${Math.abs(ef.salary) >= 1 ? ` + salary ${exSigned(ef.salary)}` : ''} + other ${exSigned(ef.other)} = ${exSigned(ef.total)}${ef.pct === null ? '' : `; what the money earned (salary left out) is ${exSignedPct(ef.pct, 1)} of net worth on 1 April`}.`
+        ? `Deposits ${exSigned(ef.deposits)} + funds ${exSigned(ef.funds)} + savings ${exSigned(ef.savings)} + other ${exSigned(ef.other)} = ${exSigned(ef.total)}${ef.pct === null ? '' : `, ${exSignedPct(ef.pct, 1)} of net worth on 1 April`}.`
         : 'Shows once the records reach this financial year.',
       inputs: ef
         ? [
             { label: 'Interest on deposits', value: exSigned(ef.deposits), basis: 'calculated' },
             { label: 'Fund profit and loss', value: exSigned(ef.funds), basis: 'calculated' },
             { label: 'Interest on savings', value: exSigned(ef.savings), basis: 'estimated' },
-            ...(Math.abs(ef.salary) >= 1
-              ? [
-                  {
-                    label: 'Salary (paid in Singapore, at the day’s rate)',
-                    value: exSigned(ef.salary),
-                    basis: 'estimated' as const,
-                  },
-                ]
-              : []),
             {
               label: 'Exchange-rate moves and other income',
               value: exSigned(ef.other),
@@ -629,8 +620,18 @@ function growthExplains(i: HomeExplainInput) {
         : 'Shows once the records reach this financial year.',
       inputs: sf
         ? [
+            ...(Math.abs(sf.salary) >= 1
+              ? [
+                  {
+                    label:
+                      'Salary kept (Singapore: pay less what was spent there, at the day’s rate)',
+                    value: exSigned(sf.salary),
+                    basis: 'estimated' as const,
+                  },
+                ]
+              : []),
             {
-              label: 'Money in and out you confirmed, or matched by a rule',
+              label: 'Other money in and out you confirmed, or matched by a rule',
               value: exSigned(sf.confirmed),
               basis: 'calculated',
             },

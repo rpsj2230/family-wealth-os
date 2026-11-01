@@ -843,8 +843,6 @@ export interface HomeExtras {
     deposits: number;
     funds: number;
     savings: number;
-    /** salary (pay earned in Singapore, Settings): counted in the total, never in `pct` */
-    salary: number;
     other: number;
   } | null;
   /**
@@ -852,7 +850,14 @@ export interface HomeExtras {
    * needs no tag. `unexplained` is the part of it no answer or rule has placed yet (best guesses included); null before the ledger
    * reaches this year
    */
-  savedFy: { total: number; confirmed: number; unexplained: number; estimated: boolean } | null;
+  savedFy: {
+    total: number;
+    confirmed: number;
+    /** salary kept (Singapore, Settings): own money on its own line */
+    salary: number;
+    unexplained: number;
+    estimated: boolean;
+  } | null;
   available30: { total: number; cash: number; deposits: number };
   maturing30: { count: number; principal: number };
   maturing90: { count: number; principal: number };

@@ -84,8 +84,8 @@ export interface AppConfig {
      */
     abroadIsIncome: boolean;
     /**
-     * a rise in the Singapore accounts (the salary paid there) counts as earnings, on its own line ("Salary"), in Earned and
-     * lifetime profit; every return (XIRR, the time-weighted return, the % figures) still treats it as money arriving
+     * a rise in the Singapore accounts is salary kept (pay less what was spent there): shown on its own line in what was saved,
+     * never as earnings or in a return
      */
     abroadRiseIsSalary: boolean;
     /** two months this many months apart or less whose unexplained amounts cancel out are one transfer recorded in two months */

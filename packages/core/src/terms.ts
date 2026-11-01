@@ -86,11 +86,11 @@ export const TERMS = {
   ),
   earnedFy: t(
     'Earned this FY',
-    'Profit made since 1 April, with money added or withdrawn left out: interest, fund gains, exchange-rate moves, salary earned in Singapore and other income.',
+    'What your money made since 1 April, with money added or withdrawn left out: interest on deposits and savings, fund gains, exchange-rate moves and other income. Salary is not in it: salary kept is in Saved.',
   ),
   savedFy: t(
     'Saved this FY',
-    'Money that came in from outside (transfers, money back) less money spent or taken out, since 1 April. It is the change in net worth that was not earned.',
+    'Salary kept (pay less spending) and other money that came in, less money spent or taken out, since 1 April. Earned + Saved is everything your net worth added this year.',
   ),
   added: t('Added', 'Money that went in during the period.'),
   withdrawn: t('Withdrawn', 'Money that came out during the period.'),

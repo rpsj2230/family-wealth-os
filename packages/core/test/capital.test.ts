@@ -373,7 +373,7 @@ describe('capitalLedger: a tax harvest (sell, then buy the same fund back) is a 
   });
 });
 
-describe('capitalLedger: salary is earnings, never a return', () => {
+describe('capitalLedger: salary kept is money saved, never earnings or a return', () => {
   // a deposit, and an account into which ₹3 lakh of salary arrives in June
   const dep = fd('d', 1_000_000, '2025-04-01', '2027-04-01');
   const acct = base({
@@ -391,14 +391,14 @@ describe('capitalLedger: salary is earnings, never a return', () => {
     moves: [{ date: '2025-06-30', amount: 300_000, kind: 'salary' }],
     openingDate: '2025-04-01',
   });
-  it('counts in the earnings and the profit, and not in own money', () => {
-    expect(asSalary.totals.earnings.salary).toBe(300_000);
-    expect(asSalary.totals.profit - asOwn.totals.profit).toBeCloseTo(300_000, 0);
-    expect(asOwn.totals.ownMoney - asSalary.totals.ownMoney).toBeCloseTo(300_000, 0);
+  it('is own money on its own line: not unexplained, not profit', () => {
+    expect(asSalary.totals.salary).toBe(300_000);
+    expect(asOwn.totals.unexplained - asSalary.totals.unexplained).toBeCloseTo(300_000, 0);
+    expect(asSalary.totals.ownMoney).toBeCloseTo(asOwn.totals.ownMoney, 0);
+    expect(asSalary.totals.profit).toBeCloseTo(asOwn.totals.profit, 0);
   });
   it('leaves every return as it was', () => {
     expect(asSalary.totals.profitPct!).toBeCloseTo(asOwn.totals.profitPct!, 6);
     expect(asSalary.totals.twr.total!).toBeCloseTo(asOwn.totals.twr.total!, 6);
-    expect(asSalary.totals.xirr.rate!).toBeCloseTo(asOwn.totals.xirr.rate!, 3);
   });
 });

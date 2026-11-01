@@ -57,8 +57,8 @@ export interface LedgerMove {
   amount: number;
   /**
    * external: money in or out of the family; income: earnings the engine does not estimate; cost: fees and taxes; correction: an
-   * earlier balance was wrong; salary: pay earned by work, counted in earnings but, for every return, as money arriving (it is not
-   * what the money earned)
+   * earlier balance was wrong; salary: pay kept (salary less what was spent where it is paid), money from outside shown on its own
+   * line in what was saved, never in earnings or a return
    */
   kind: 'external' | 'income' | 'cost' | 'correction' | 'salary';
 }
@@ -107,8 +107,6 @@ export interface SpanFigures extends Span {
     others: number;
     /** confirmed income less confirmed fees and taxes */
     income: number;
-    /** salary (pay earned by work): in earnings and profit, but never in a return, which measures what the money earned */
-    salary: number;
     total: number;
   };
   /** all money that moved in or out of the family in the stretch: end − start − earnings */
@@ -116,6 +114,8 @@ export interface SpanFigures extends Span {
   /** of it, what you confirmed as outside money, as a correction, and what is not yet explained */
   confirmedExternal: number;
   corrections: number;
+  /** of it, salary kept (pay less what was spent where it is paid: the Singapore accounts, Settings) */
+  salary: number;
   unexplained: number;
   /** some of the figures rest on estimates */
   estimated: boolean;
@@ -236,7 +236,7 @@ export function spanFigures(
     rest.endValue +
     inTransit(v.close);
   const engine = dep.profit + fun.profit + sav.profit + foreign.profit + rest.profit;
-  const total = engine + income + salary;
+  const total = engine + income;
   const moved = end - start - total;
   const confirmedExternal = sum('external');
   const corrections = sum('correction');
@@ -251,13 +251,13 @@ export function spanFigures(
       fx: foreign.profit,
       others: rest.profit,
       income,
-      salary,
       total,
     },
     moved,
     confirmedExternal,
     corrections,
-    unexplained: moved - confirmedExternal - corrections,
+    salary,
+    unexplained: moved - confirmedExternal - corrections - salary,
     estimated:
       dep.estimated || fun.estimated || sav.estimated || foreign.estimated || rest.estimated,
   };
@@ -273,7 +273,9 @@ export interface CapitalLedger {
     confirmedExternal: number;
     unexplained: number;
     corrections: number;
-    /** opening + confirmed outside money + not yet explained + corrections */
+    /** salary kept (Settings: the Singapore accounts' rises) */
+    salary: number;
+    /** opening + confirmed outside money + salary kept + not yet explained + corrections */
     ownMoney: number;
     profit: number;
     earnings: SpanFigures['earnings'];
@@ -358,6 +360,7 @@ export function capitalLedger(args: {
     confirmedExternal: 0,
     unexplained: 0,
     corrections: 0,
+    salary: 0,
     ownMoney: 0,
     profit: 0,
     earnings: {
@@ -367,7 +370,6 @@ export function capitalLedger(args: {
       fx: 0,
       others: 0,
       income: 0,
-      salary: 0,
       total: 0,
     },
     profitPct: null,
@@ -405,15 +407,15 @@ export function capitalLedger(args: {
     fx: add((m) => m.earnings.fx),
     others: add((m) => m.earnings.others),
     income: add((m) => m.earnings.income),
-    salary: add((m) => m.earnings.salary),
     total: add((m) => m.earnings.total),
   };
   const confirmedExternal = add((m) => m.confirmedExternal);
   const unexplained = add((m) => m.unexplained);
   const corrections = add((m) => m.corrections);
+  const salary = add((m) => m.salary);
   const opening = first.start;
   // a correction (an earlier balance was wrong) is money that was there all along: own money, never profit
-  const ownMoney = opening + confirmedExternal + unexplained + corrections;
+  const ownMoney = opening + confirmedExternal + salary + unexplained + corrections;
   const profit = earnings.total;
 
   // money-weighted: the opening position and each sum of outside money on its date, against net worth
@@ -444,15 +446,12 @@ export function capitalLedger(args: {
   let any = false;
   let skipped = 0;
   for (const m of months) {
-    // salary counts as money arriving, not as what the money earned
-    const earned = m.earnings.total - m.earnings.salary;
-    const moved = m.moved + m.earnings.salary;
-    const base = m.start + 0.5 * moved;
-    if (!(m.start > 0) || !(base > 0) || Math.abs(moved) > m.start) {
-      if (Math.abs(earned) >= 1) skipped++;
+    const base = m.start + 0.5 * m.moved;
+    if (!(m.start > 0) || !(base > 0) || Math.abs(m.moved) > m.start) {
+      if (Math.abs(m.earnings.total) >= 1) skipped++;
       continue;
     }
-    chain *= 1 + earned / base;
+    chain *= 1 + m.earnings.total / base;
     any = true;
   }
   const chained = any;
@@ -490,14 +489,11 @@ export function capitalLedger(args: {
       confirmedExternal,
       unexplained,
       corrections,
+      salary,
       ownMoney,
       profit,
       earnings,
-      // what the money earned over the money put to work: salary is money put in (it is not a return)
-      profitPct:
-        ownMoney + earnings.salary > 0
-          ? (profit - earnings.salary) / (ownMoney + earnings.salary)
-          : null,
+      profitPct: ownMoney > 0 ? profit / ownMoney : null,
       xirr: {
         rate: x.status === 'ok' || x.status === 'ok_multiple_roots' ? x.rate : null,
         status: x.status,
@@ -533,12 +529,12 @@ export function ledgerBetween(l: CapitalLedger, from: string, to: string): SpanF
       fx: add((m) => m.earnings.fx),
       others: add((m) => m.earnings.others),
       income: add((m) => m.earnings.income),
-      salary: add((m) => m.earnings.salary),
       total: add((m) => m.earnings.total),
     },
     moved: add((m) => m.moved),
     confirmedExternal: add((m) => m.confirmedExternal),
     corrections: add((m) => m.corrections),
+    salary: add((m) => m.salary),
     unexplained: add((m) => m.unexplained),
     estimated: inside.some((m) => m.estimated),
   };
@@ -636,11 +632,9 @@ export function wealthMovement(
   let chain = 1;
   let any = false;
   for (const m of l.months.filter((x) => x.from >= start && x.to <= to)) {
-    // salary is money arriving, not what the money earned
-    const moved = m.moved + m.earnings.salary;
-    const base = m.start + 0.5 * moved;
-    if (m.start > 0 && base > 0 && Math.abs(moved) <= m.start) {
-      chain *= 1 + (m.earnings.total - m.earnings.salary) / base;
+    const base = m.start + 0.5 * m.moved;
+    if (m.start > 0 && base > 0 && Math.abs(m.moved) <= m.start) {
+      chain *= 1 + m.earnings.total / base;
       any = true;
     }
   }
@@ -703,8 +697,9 @@ export interface YearFigures {
   earned: number;
   /** all money that came in less all that went out: end − start − earned */
   saved: number;
-  /** of the money saved, what was confirmed (outside money and corrections) and what balances alone show */
+  /** of the money saved, what was confirmed (outside money and corrections), salary kept, and what balances alone show */
   confirmed: number;
+  salary: number;
   unexplained: number;
   /** earned ÷ money at work (earnedPct); null when nothing was at work */
   pct: number | null;
@@ -740,8 +735,8 @@ export function yearByYear(l: CapitalLedger, today: string): YearFigures[] {
         saved: f.moved,
         confirmed: f.confirmedExternal + f.corrections,
         unexplained: f.unexplained,
-        // the return on the money at work: salary is money arriving, not what the money earned
-        pct: earnedPct(f.start, f.earnings.total - f.earnings.salary, f.moved + f.earnings.salary),
+        pct: earnedPct(f.start, f.earnings.total, f.moved),
+        salary: f.salary,
         estimated: f.estimated,
         months,
       };

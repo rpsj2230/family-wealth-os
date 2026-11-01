@@ -634,10 +634,15 @@ describe('the family figures of money words v6 (from Home’s model)', () => {
         deposits: 744_869,
         funds: 452_591,
         savings: 321_190,
-        salary: 0,
         other: 444_690,
       },
-      savedFy: { total: 1_250_000, confirmed: 900_000, unexplained: 350_000, estimated: true },
+      savedFy: {
+        total: 1_250_000,
+        confirmed: 400_000,
+        salary: 500_000,
+        unexplained: 350_000,
+        estimated: true,
+      },
       maturing30: { count: 3, principal: 3_600_000 },
     },
   };
