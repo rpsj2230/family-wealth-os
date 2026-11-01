@@ -86,11 +86,11 @@ export const TERMS = {
   ),
   earnedFy: t(
     'Earned this FY',
-    'What your money made since 1 April, with money added or withdrawn left out: interest on deposits and savings, fund gains, exchange-rate moves and other income. Salary is not in it: salary kept is in Saved.',
+    'What your money made since 1 April, with money added or withdrawn left out: interest on deposits and savings, fund gains, exchange-rate moves and other income. Salary is not in it: salary saved is in Saved.',
   ),
   savedFy: t(
     'Saved this FY',
-    'Salary kept (pay less spending) and other money that came in, less money spent or taken out, since 1 April. Earned + Saved is everything your net worth added this year.',
+    'Salary saved (pay less spending) and other money that came in, less money spent or taken out, since 1 April. Earned + Saved is everything your net worth added this year.',
   ),
   added: t('Added', 'Money that went in during the period.'),
   withdrawn: t('Withdrawn', 'Money that came out during the period.'),

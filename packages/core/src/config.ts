@@ -84,7 +84,7 @@ export interface AppConfig {
      */
     abroadIsIncome: boolean;
     /**
-     * a rise in the Singapore accounts is salary kept (pay less what was spent there): shown on its own line in what was saved,
+     * a rise in the Singapore accounts is salary saved (pay less what was spent there): shown on its own line in what was saved,
      * never as earnings or in a return
      */
     abroadRiseIsSalary: boolean;

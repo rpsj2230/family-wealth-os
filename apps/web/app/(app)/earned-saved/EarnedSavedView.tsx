@@ -83,7 +83,7 @@ export function EarnedSavedView({
         <p className="muted small">
           <strong>{TERMS.earnedFy.label.replace(' this FY', '')}</strong>: what your money made
           (interest on deposits and savings, fund profit and loss, exchange-rate moves, other
-          income). <strong>Saved</strong>: salary kept (pay less spending) and other money that came
+          income). <strong>Saved</strong>: salary saved (pay less spending) and other money that came
           in, less money that went out. <strong>Added</strong>: the two together, everything net
           worth added. <strong>%</strong>: what the money made ÷ the money at work (net worth on 1
           April plus half of what was saved, as savings arrive through the year). Choose a year for
@@ -266,7 +266,7 @@ function SavedByMonth({ year }: { year: YearFigures }) {
       <h2 id="es-saved-h">{year.label}: saved, by month</h2>
       <p className="muted small">
         Saved = net worth at the end − net worth at the start − earned. It needs no tags:
-        &ldquo;Salary kept&rdquo; is the rise in the Singapore accounts (pay less what was spent
+        &ldquo;Salary saved&rdquo; is the rise in the Singapore accounts (pay less what was spent
         there, at the day&rsquo;s rate); &ldquo;Confirmed&rdquo; is other money you or a bank line
         said came in or went out (and corrections); &ldquo;From balances&rdquo; is the rest, which
         the balances show moved but nothing explains yet.
@@ -280,7 +280,7 @@ function SavedByMonth({ year }: { year: YearFigures }) {
                 Net worth at start
               </th>
               <th scope="col" className="num">
-                Salary kept
+                Salary saved
               </th>
               <th scope="col" className="num">
                 Confirmed

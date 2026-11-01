@@ -373,7 +373,7 @@ describe('capitalLedger: a tax harvest (sell, then buy the same fund back) is a 
   });
 });
 
-describe('capitalLedger: salary kept is money saved, never earnings or a return', () => {
+describe('capitalLedger: salary saved is money saved, never earnings or a return', () => {
   // a deposit, and an account into which ₹3 lakh of salary arrives in June
   const dep = fd('d', 1_000_000, '2025-04-01', '2027-04-01');
   const acct = base({

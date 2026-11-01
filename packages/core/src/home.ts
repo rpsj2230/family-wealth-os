@@ -853,7 +853,7 @@ export interface HomeExtras {
   savedFy: {
     total: number;
     confirmed: number;
-    /** salary kept (Singapore, Settings): own money on its own line */
+    /** salary saved (Singapore, Settings): own money on its own line */
     salary: number;
     unexplained: number;
     estimated: boolean;

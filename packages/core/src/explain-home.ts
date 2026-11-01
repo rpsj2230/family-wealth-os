@@ -270,7 +270,7 @@ function capitalExplains(
       title: TERMS.lifetimeProfit.label,
       exact: exSigned(t.profit),
       what: 'Net worth less own money: interest on savings and deposits, fund profit, exchange-rate moves and other income, less fees and taxes, since the opening date. Salary is own money, not profit.',
-      how: `Net worth ${exInr(t.netWorth)} − own money ${exInr(t.ownMoney)} = ${exSigned(t.profit)}${t.profitPct === null ? '' : `; ÷ own money = ${exPct(t.profitPct, 1)}`}. By kind: savings interest ${exSigned(t.earnings.savings)}, deposit interest ${exSigned(t.earnings.deposits)}, funds ${exSigned(t.earnings.funds)}, exchange rates ${exSigned(t.earnings.fx)}, other ${exSigned(t.earnings.others + t.earnings.income)}. Salary is not profit: it is own money (salary kept ${exSigned(t.salary)}).`,
+      how: `Net worth ${exInr(t.netWorth)} − own money ${exInr(t.ownMoney)} = ${exSigned(t.profit)}${t.profitPct === null ? '' : `; ÷ own money = ${exPct(t.profitPct, 1)}`}. By kind: savings interest ${exSigned(t.earnings.savings)}, deposit interest ${exSigned(t.earnings.deposits)}, funds ${exSigned(t.earnings.funds)}, exchange rates ${exSigned(t.earnings.fx)}, other ${exSigned(t.earnings.others + t.earnings.income)}. Salary is not profit: it is own money (salary saved ${exSigned(t.salary)}).`,
       inputs: [
         { label: 'Net worth', value: exInr(t.netWorth), basis: 'estimated', to: i.today },
         {
@@ -624,7 +624,7 @@ function growthExplains(i: HomeExplainInput) {
               ? [
                   {
                     label:
-                      'Salary kept (Singapore: pay less what was spent there, at the day’s rate)',
+                      'Salary saved (salary − expenses, in Singapore, at the day’s rate)',
                     value: exSigned(sf.salary),
                     basis: 'estimated' as const,
                   },

@@ -37,7 +37,8 @@ export interface DigestFamily {
   /** Earned this FY; null before the ledger reaches this financial year */
   earnedFy: { amount: number; pct: number | null } | null;
   /** Saved this FY (money in less money out since 1 April); null before the ledger reaches this financial year */
-  savedFy?: { amount: number } | null;
+  /** Saved this FY, and of it the salary saved (salary − expenses) */
+  savedFy?: { amount: number; salary?: number } | null;
   /** Own money and Lifetime profit; null until the ledger has an opening day (Home shows dashes then) */
   own: { ownMoney: number; lifetimeProfit: number; profitPct: number | null } | null;
   xirrOwn: number | null;
@@ -62,7 +63,9 @@ export function familyFromHome(h: HomeFigures): DigestFamily {
   const t = h.capital.totals;
   return {
     earnedFy: ef ? { amount: ef.total, pct: ef.pct } : null,
-    savedFy: h.extras.savedFy ? { amount: h.extras.savedFy.total } : null,
+    savedFy: h.extras.savedFy
+      ? { amount: h.extras.savedFy.total, salary: h.extras.savedFy.salary }
+      : null,
     own: h.capital.opening
       ? { ownMoney: t.ownMoney, lifetimeProfit: t.profit, profitPct: t.profitPct }
       : null,

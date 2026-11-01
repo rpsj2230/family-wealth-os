@@ -681,7 +681,8 @@ describe('the family figures of money words v6 (from Home’s model)', () => {
     expect(text).toMatch(/Today’s change ▲ \+₹37,397 \(\+0\.11%\)/);
     expect(text).toMatch(/Earned this FY ▲ \+₹19,63,340/);
     expect(text).toMatch(/Saved this FY ▲ \+₹12,50,000/);
-    expect(text).toMatch(/Change since 1 April \(earned \+ saved\) ▲ \+₹32,13,340/);
+    expect(text).toMatch(/salary saved \+₹5(,00,000|\.00 L)/);
+    expect(text).toMatch(/Added since 1 April \(earned \+ saved\) ▲ \+₹32,13,340/);
     expect(text).toMatch(/Own money ₹2,47,24,505/);
     expect(text).toMatch(/Lifetime profit ▲ \+₹97,01,111 \(\+39\.2% overall\)/);
     expect(text).toMatch(/XIRR on own money 6\.65%/);

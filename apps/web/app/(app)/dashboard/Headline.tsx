@@ -69,6 +69,11 @@ export function HomeHeadline({
             pct={null}
             label={TERMS.savedFy.label}
             why={ex['home.savedFy']}
+            extra={
+              Math.abs(x.savedFy.salary) >= 1
+                ? `· salary saved ${signed(x.savedFy.salary)}`
+                : undefined
+            }
             testId="hl-saved-fy"
             href={homeLink('/earned-saved', sample)}
           />

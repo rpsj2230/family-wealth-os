@@ -166,7 +166,7 @@ export function Movement({
           ? [
               {
                 key: 'sal',
-                label: 'Salary kept (Singapore)',
+                label: 'Salary saved (salary − expenses)',
                 amount: f.salary,
                 signed: true,
               },

@@ -114,7 +114,7 @@ export interface SpanFigures extends Span {
   /** of it, what you confirmed as outside money, as a correction, and what is not yet explained */
   confirmedExternal: number;
   corrections: number;
-  /** of it, salary kept (pay less what was spent where it is paid: the Singapore accounts, Settings) */
+  /** of it, salary saved (pay less what was spent where it is paid: the Singapore accounts, Settings) */
   salary: number;
   unexplained: number;
   /** some of the figures rest on estimates */
@@ -273,9 +273,9 @@ export interface CapitalLedger {
     confirmedExternal: number;
     unexplained: number;
     corrections: number;
-    /** salary kept (Settings: the Singapore accounts' rises) */
+    /** salary saved (Settings: the Singapore accounts' rises) */
     salary: number;
-    /** opening + confirmed outside money + salary kept + not yet explained + corrections */
+    /** opening + confirmed outside money + salary saved + not yet explained + corrections */
     ownMoney: number;
     profit: number;
     earnings: SpanFigures['earnings'];
@@ -697,7 +697,7 @@ export interface YearFigures {
   earned: number;
   /** all money that came in less all that went out: end − start − earned */
   saved: number;
-  /** of the money saved, what was confirmed (outside money and corrections), salary kept, and what balances alone show */
+  /** of the money saved, what was confirmed (outside money and corrections), salary saved, and what balances alone show */
   confirmed: number;
   salary: number;
   unexplained: number;

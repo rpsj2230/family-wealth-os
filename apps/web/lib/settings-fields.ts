@@ -432,8 +432,8 @@ export const CONFIG_GROUPS: GroupSpec[] = [
       },
       {
         name: 'abroadRiseIsSalary',
-        label: 'Show that money as salary kept',
-        hint: 'A rise in the Singapore accounts is your salary less what was spent there, converted at the day’s exchange rate. It shows on its own line, “Salary kept”, in Saved this FY and on Earned and saved. It is your own money: never earnings, never in a return.',
+        label: 'Show that money as salary saved (salary − expenses)',
+        hint: 'A rise in the Singapore accounts is your salary less what was spent there, converted at the day’s exchange rate. It shows on its own line, “Salary saved”, in Saved this FY and on Earned and saved. It is your own money: never earnings, never in a return.',
         kind: 'check',
         path: ['capital', 'abroadRiseIsSalary'],
       },

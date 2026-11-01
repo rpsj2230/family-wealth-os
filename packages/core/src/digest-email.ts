@@ -535,10 +535,16 @@ function buildHtml(m: Model): string {
         ...(f.savedFy
           ? [
               pair(
-                [TERMS.savedFy.label, delta(f.savedFy.amount, null, 15, true, { exact: true })],
+                [
+                  TERMS.savedFy.label,
+                  delta(f.savedFy.amount, null, 15, true, { exact: true }) +
+                    (f.savedFy.salary && Math.abs(f.savedFy.salary) >= 1
+                      ? `<div class="mu" style="font:12px/16px ${FONT};color:${L.mute}">salary saved ${esc(signedInr(f.savedFy.salary))}</div>`
+                      : ''),
+                ],
                 f.earnedFy
                   ? [
-                      'Change since 1 April (earned + saved)',
+                      'Added since 1 April (earned + saved)',
                       delta(f.earnedFy.amount + f.savedFy.amount, null, 15, true, {
                         exact: true,
                       }),
