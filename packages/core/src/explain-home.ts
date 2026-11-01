@@ -623,8 +623,7 @@ function growthExplains(i: HomeExplainInput) {
             ...(Math.abs(sf.salary) >= 1
               ? [
                   {
-                    label:
-                      'Salary saved (salary − expenses, in Singapore, at the day’s rate)',
+                    label: 'Salary saved (salary − expenses, in Singapore, at the day’s rate)',
                     value: exSigned(sf.salary),
                     basis: 'estimated' as const,
                   },

@@ -83,11 +83,11 @@ export function EarnedSavedView({
         <p className="muted small">
           <strong>{TERMS.earnedFy.label.replace(' this FY', '')}</strong>: what your money made
           (interest on deposits and savings, fund profit and loss, exchange-rate moves, other
-          income). <strong>Saved</strong>: salary saved (pay less spending) and other money that came
-          in, less money that went out. <strong>Added</strong>: the two together, everything net
-          worth added. <strong>%</strong>: what the money made ÷ the money at work (net worth on 1
-          April plus half of what was saved, as savings arrive through the year). Choose a year for
-          its months.
+          income). <strong>Saved</strong>: salary saved (pay less spending) and other money that
+          came in, less money that went out. <strong>Added</strong>: the two together, everything
+          net worth added. <strong>%</strong>: what the money made ÷ the money at work (net worth on
+          1 April plus half of what was saved, as savings arrive through the year). Choose a year
+          for its months.
         </p>
         <div className="tablewrap">
           <table className="tbl es-table">
