@@ -393,3 +393,69 @@ export async function syncStatementLoans(
   }
   return res;
 }
+
+/**
+ * A deposit on file whose booking or end date was guessed (from the monthly tabs) takes the date of the bank line the rules linked to
+ * it: the line that booked it, and the line that paid it back. Only a guessed date changes, and only to a line within `withinDays`
+ * of it (the tabs are at most about a month out); a date from the bank stays. So the deposit appears and ends in the same month as
+ * the money that paid for it, and that month needs no explaining. Returns how many records changed; with write false nothing is
+ * written.
+ */
+export async function alignDepositDates(
+  db: SupabaseClient,
+  hh: string,
+  opts: { write: boolean; loaded?: LoadedPortfolio; trail?: Trail; withinDays?: number; log?: Log },
+): Promise<{ checked: number; changed: number }> {
+  const log = opts.log ?? (() => undefined);
+  const loaded = opts.loaded ?? (await loadPortfolioData(db, { householdId: hh }));
+  const t = opts.trail ?? (await loadMoneyTrail(db, hh, loaded));
+  const within = opts.withinDays ?? 45;
+  const apart = (a: string, b: string) =>
+    Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;
+  const linked = (cls: string, id: string) =>
+    t.lines
+      .filter((l) => {
+        const c = t.classified.get(l.id);
+        return c?.cls === cls && c.counterpart === id;
+      })
+      .map((l) => l.txn_on)
+      .sort();
+  let checked = 0;
+  let changed = 0;
+  for (const f of loaded.fdRows) {
+    if (!f.start_estimated && !f.ended_estimated) continue;
+    checked++;
+    const change: Record<string, unknown> = {};
+    const booked = linked('fd_funding', f.asset_id)[0];
+    if (
+      f.start_estimated &&
+      booked &&
+      booked !== f.booked_on &&
+      apart(booked, f.booked_on) <= within
+    )
+      Object.assign(change, { booked_on: booked, start_estimated: false });
+    const paid = linked('fd_proceeds', f.asset_id).pop();
+    const end = f.ended_on ?? f.maturity_on;
+    if (f.ended_estimated && paid && paid !== end && apart(paid, end) <= within)
+      Object.assign(change, { ended_on: paid, ended_estimated: false });
+    if (!Object.keys(change).length) continue;
+    changed++;
+    log(
+      `  deposit booked ${f.booked_on}: ${Object.entries(change)
+        .filter(([k]) => k.endsWith('_on'))
+        .map(([k, v]) => `${k.replace('_on', '')} → ${String(v)}`)
+        .join(', ')}`,
+    );
+    if (opts.write)
+      must(
+        await db
+          .from('fixed_deposits')
+          .update(change)
+          .eq('asset_id', f.asset_id)
+          .eq('household_id', hh)
+          .select('asset_id'),
+        'deposit dates',
+      );
+  }
+  return { checked, changed };
+}

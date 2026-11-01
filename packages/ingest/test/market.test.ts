@@ -192,6 +192,44 @@ describe('refreshMarketData', () => {
     ).rejects.toThrow('down');
   });
 
+  it('fetches rates back to the first record of a holding in that currency when the rates kept do not reach it', async () => {
+    const urls: string[] = [];
+    const { store } = fakeStore({ currencies: ['SGD'], fxCount: 90 });
+    store.fxFirst = async () => '2026-07-01';
+    store.firstRecordIn = async () => '2017-10-12';
+    await refreshMarketData(
+      store,
+      io({
+        json: (u) => {
+          urls.push(u);
+          return u.includes('..')
+            ? { rates: { '2017-10-12': { INR: 47.8 } } }
+            : { date: '2026-10-23', rates: { INR: 74.263 } };
+        },
+      }),
+      '2026-10-26',
+    );
+    expect(urls.some((u) => u.includes('/2017-10-05..2026-10-26'))).toBe(true);
+  });
+
+  it('fetches no history once the rates kept reach the first record', async () => {
+    const urls: string[] = [];
+    const { store } = fakeStore({ currencies: ['SGD'], fxCount: 2300 });
+    store.fxFirst = async () => '2017-10-05';
+    store.firstRecordIn = async () => '2017-10-12';
+    await refreshMarketData(
+      store,
+      io({
+        json: (u) => {
+          urls.push(u);
+          return { date: '2026-10-23', rates: { INR: 74.263 } };
+        },
+      }),
+      '2026-10-26',
+    );
+    expect(urls.some((u) => u.includes('..'))).toBe(false);
+  });
+
   it('stores FX for foreign currencies only, with a short back-fill the first time', async () => {
     const urls: string[] = [];
     const { store, calls } = fakeStore({ currencies: ['INR', 'SGD'], fxCount: 0 });

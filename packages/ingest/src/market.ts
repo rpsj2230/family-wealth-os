@@ -53,6 +53,12 @@ export interface MarketStore {
   navFirst?(code: string): Promise<string | null>;
   currencies(): Promise<string[]>;
   fxCount(currency: string): Promise<number>;
+  /**
+   * the first day a rate is kept for the currency, and the first day any holding in it has a record: rates are fetched back to the
+   * first record, so every past balance is valued at its own day's rate. Absent: the last 120 days only, as before
+   */
+  fxFirst?(currency: string): Promise<string | null>;
+  firstRecordIn?(currency: string): Promise<string | null>;
   upsertSchemes(rows: SchemeRow[]): Promise<void>;
   upsertNavs(rows: NavRow[]): Promise<void>;
   upsertFx(rows: FxRow[]): Promise<void>;
@@ -212,9 +218,14 @@ export async function refreshMarketData(
         await io.fetchJson(`https://api.frankfurter.dev/v1/latest?base=${cur}&symbols=INR`),
         cur,
       );
-      if ((await store.fxCount(cur)) < 5) {
-        const start = new Date(today + 'T00:00:00Z');
-        start.setUTCDate(start.getUTCDate() - 120);
+      // back to the first record of a holding in this currency, when the rates kept do not reach it (else the last 120 days)
+      const firstRecord = store.firstRecordIn ? await store.firstRecordIn(cur) : null;
+      const firstRate = store.fxFirst ? await store.fxFirst(cur) : null;
+      const backTo = firstRecord && (!firstRate || firstRecord < firstRate) ? firstRecord : null;
+      if (backTo || (await store.fxCount(cur)) < 5) {
+        const start = new Date((backTo ?? today) + 'T00:00:00Z');
+        if (!backTo) start.setUTCDate(start.getUTCDate() - 120);
+        else start.setUTCDate(start.getUTCDate() - 7);
         rowsF.push(
           ...parseFx(
             await io.fetchJson(

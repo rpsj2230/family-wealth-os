@@ -99,6 +99,34 @@ const store: MarketStore = {
     if (r.error) throw new Error(`fx count: ${r.error.message}`);
     return r.count ?? 0;
   },
+  async fxFirst(currency) {
+    const r = await db
+      .from('fx_rates')
+      .select('rate_date')
+      .eq('currency', currency)
+      .order('rate_date', { ascending: true })
+      .limit(1);
+    if (r.error) throw new Error(`fx first: ${r.error.message}`);
+    return (r.data?.[0]?.rate_date as string | undefined) ?? null;
+  },
+  async firstRecordIn(currency) {
+    const assets = must(
+      await db.from('assets').select('id').eq('currency', currency),
+      'assets in currency',
+    );
+    if (!assets.length) return null;
+    const r = await db
+      .from('observations')
+      .select('as_of')
+      .in(
+        'asset_id',
+        assets.map((a) => a.id as string),
+      )
+      .order('as_of', { ascending: true })
+      .limit(1);
+    if (r.error) throw new Error(`first record: ${r.error.message}`);
+    return (r.data?.[0]?.as_of as string | undefined) ?? null;
+  },
   async upsertSchemes(rows) {
     must(await db.from('amfi_schemes').upsert(rows, { onConflict: 'code' }), 'upsert schemes');
   },

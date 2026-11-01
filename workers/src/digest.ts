@@ -19,6 +19,7 @@ import {
   planInterestRefunds,
   loadHarvestPositions,
   loadSettings,
+  alignDepositDates,
   pairStatementDeposits,
   planHarvest,
   rebuildStatementMoves,
@@ -169,7 +170,11 @@ const store: DigestStore = {
         numberedOnly: true,
       });
       const loans = await syncStatementLoans(db, householdId);
-      if (dep.added + dep.numbered + dep.kept + loans.updated > 0) {
+      // a deposit whose dates were guessed from the monthly tabs takes the dates of the bank lines linked to it
+      const dates = await alignDepositDates(db, householdId, { write: true });
+      if (dates.changed > 0)
+        console.log(`Deposit dates set from their bank lines: ${dates.changed}.`);
+      if (dep.added + dep.numbered + dep.kept + loans.updated + dates.changed > 0) {
         const rb = await rebuildStatementMoves(db, householdId);
         console.log(
           `Statements: ${dep.added} deposits added, ${dep.numbered} given their number, ${dep.kept} kept as history; ${loans.updated} of ${loans.loans} loans brought up to date; lines to answer ${rb.toAnswer}.`,
