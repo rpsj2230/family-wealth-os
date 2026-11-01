@@ -244,6 +244,7 @@ export async function DemoMovementsView({
                   covered: sampleFinish,
                 }}
                 sample
+                today={today}
               />
               <TrailCheck
                 lines={stmt.lines}

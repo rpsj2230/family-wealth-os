@@ -72,14 +72,20 @@ test.describe('Explain movements (public sample)', () => {
     await noSideways(page);
   });
 
-  test('bank statements: what every line was, the years, and the lines to answer', async ({
+  test('bank statements: by bank, up to which day, the lines to answer, then the folded sections', async ({
     page,
   }) => {
     await page.goto('/demo/transactions?tab=statements');
     await expect(
-      page.getByRole('heading', { name: /Bank statements: what every line was/ }),
+      page.getByRole('heading', { name: /Bank statements by bank: up to which day/ }),
     ).toBeVisible();
-    await expect(page.getByTestId('rc-s-cover')).toBeVisible();
+    await expect(page.getByTestId('sh-kpis')).toContainText('Up to date');
+    const cover = page.getByTestId('rc-s-cover');
+    await expect(cover).toBeVisible();
+    await expect(cover.locator('li.shelf-row').first()).toContainText('Statements up to');
+    // the yearly summary is folded until its heading is opened
+    await expect(page.getByTestId('rc-s-years')).toBeHidden();
+    await page.getByText('What the lines add up to, by financial year').click();
     await expect(page.getByTestId('rc-s-years')).toBeVisible();
     await expect(page.getByTestId('rc-s-ask')).toContainText('1 line');
     const ask = page.locator('li.rc-item[data-line]');

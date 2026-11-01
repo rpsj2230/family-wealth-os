@@ -1,0 +1,286 @@
+import Link from 'next/link';
+import { formatInr, type Disagreement, type StatementCoverageRow } from '@fwos/core';
+import { niceDate } from '@/lib/dates';
+import './statement-shelf.css';
+
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const month = (k: string) => `${MON[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`;
+const range = (r: { from: string; to: string }) =>
+  r.from === r.to ? month(r.from) : `${month(r.from)} – ${month(r.to)}`;
+const monthsBetween = (a: string, b: string) =>
+  (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 +
+  (Number(b.slice(5, 7)) - Number(a.slice(5, 7)));
+
+export interface ShelfStatement {
+  id: string;
+  assetId: string;
+  from: string;
+  to: string;
+  lines: number;
+  breaks: number;
+  /** the bank's alert e-mails, kept as one running file (not a statement covering a period) */
+  alerts: boolean;
+  uploadedAt: string;
+}
+
+export interface ShelfAccount {
+  assetId: string;
+  bank: string;
+  account: string;
+  person: string;
+}
+
+type Status = 'current' | 'behind' | 'none';
+
+/**
+ * Transactions > Bank statements, at the top: is every account's bank statement here, and up to which day. Accounts are grouped by
+ * bank; each says whose it is, up to which day its statements run (and its latest alert), how many months they cover, which months
+ * are missing, and the statement files behind it (opened on a click). A summary at the top counts the accounts that are up to date,
+ * behind and with none. "Up to date" means the statements reach the end of the last finished month (the running month's statement
+ * is not out yet).
+ */
+export function StatementShelf({
+  accounts,
+  statements,
+  coverage,
+  lastFinished,
+  toAnswer,
+  untrusted = [],
+  disagreements = [],
+  remove,
+  rebuild,
+  sample = false,
+}: {
+  accounts: ShelfAccount[];
+  statements: ShelfStatement[];
+  coverage: StatementCoverageRow[];
+  /** the last day of the last finished month */
+  lastFinished: string;
+  toAnswer: number;
+  untrusted?: string[] | undefined;
+  disagreements?: Disagreement[] | undefined;
+  remove: (f: FormData) => Promise<void>;
+  rebuild: (f: FormData) => Promise<void>;
+  sample?: boolean;
+}) {
+  const cov = new Map(coverage.map((c) => [c.assetId, c]));
+  const rows = accounts.map((a) => {
+    const own = statements
+      .filter((s) => s.assetId === a.assetId && !s.alerts)
+      .sort((x, y) => x.from.localeCompare(y.from));
+    const alerts = statements.filter((s) => s.assetId === a.assetId && s.alerts);
+    const upTo = own.length ? own.reduce((m, s) => (s.to > m ? s.to : m), own[0]!.to) : null;
+    const alertTo = alerts.length ? alerts.reduce((m, s) => (s.to > m ? s.to : m), '') : null;
+    const behind = upTo
+      ? Math.max(0, monthsBetween(upTo.slice(0, 7), lastFinished.slice(0, 7)))
+      : null;
+    const status: Status = !upTo ? 'none' : upTo >= lastFinished ? 'current' : 'behind';
+    return { a, own, upTo, alertTo, behind, status, c: cov.get(a.assetId) };
+  });
+  const count = (s: Status) => rows.filter((r) => r.status === s).length;
+  const lastImport = statements
+    .filter((s) => !s.alerts)
+    .reduce<string | null>((m, s) => (!m || s.uploadedAt > m ? s.uploadedAt : m), null);
+  const banks = [...new Set(rows.map((r) => r.a.bank))].sort((x, y) => x.localeCompare(y));
+  const STATUS: Record<Status, string> = {
+    current: 'Up to date',
+    behind: 'Behind',
+    none: 'No statements',
+  };
+
+  return (
+    <section className="card shelf" aria-labelledby="sh-h" data-testid="rc-s-shelf">
+      <h2 id="sh-h">Bank statements by bank: up to which day</h2>
+      <p className="muted small">
+        Every account, grouped by bank: up to which day its statements run, and the months still
+        missing. Statements the banks e-mail are read by themselves; a missing one can be added on{' '}
+        <Link href={sample ? '/demo/import' : '/import'}>Import</Link>. Up to date means the
+        statements reach {niceDate(lastFinished)}, the end of the last finished month.
+      </p>
+
+      <dl className="shelf-kpis" data-testid="sh-kpis">
+        <div className={`shelf-kpi ${count('current') ? 'ok' : ''}`}>
+          <dt>Up to date</dt>
+          <dd>{count('current')}</dd>
+        </div>
+        <div className={`shelf-kpi ${count('behind') ? 'warn' : ''}`}>
+          <dt>Behind</dt>
+          <dd>{count('behind')}</dd>
+        </div>
+        <div className={`shelf-kpi ${count('none') ? 'bad' : ''}`}>
+          <dt>No statements</dt>
+          <dd>{count('none')}</dd>
+        </div>
+        <div className={`shelf-kpi ${toAnswer ? 'warn' : ''}`}>
+          <dt>Lines to answer</dt>
+          <dd>{toAnswer ? <a href="#rc-sa">{toAnswer}</a> : 0}</dd>
+        </div>
+        <div className="shelf-kpi">
+          <dt>Last import</dt>
+          <dd className="small">{lastImport ? niceDate(lastImport.slice(0, 10)) : '–'}</dd>
+        </div>
+      </dl>
+
+      {untrusted.length > 0 && (
+        <p className="notice warn small">
+          The statements of {untrusted.length} account{untrusted.length === 1 ? '' : 's'} fit
+          another account at the same bank better: the typed balances are used there (marked below).
+        </p>
+      )}
+
+      {statements.length === 0 && (
+        <p className="small" data-testid="rc-s-empty">
+          No bank statement has been imported yet.
+        </p>
+      )}
+
+      <div data-testid="rc-s-cover">
+        {banks.map((bank) => {
+          const list = rows
+            .filter((r) => r.a.bank === bank)
+            .sort(
+              (x, y) =>
+                x.a.person.localeCompare(y.a.person) || x.a.account.localeCompare(y.a.account),
+            );
+          const worst = list.some((r) => r.status === 'none')
+            ? 'none'
+            : list.some((r) => r.status === 'behind')
+              ? 'behind'
+              : 'current';
+          return (
+            <section key={bank} className="shelf-bank" aria-label={bank}>
+              <h3>
+                {bank}{' '}
+                <span className={`chip tiny shelf-${worst}`}>
+                  {list.length} account{list.length === 1 ? '' : 's'} ·{' '}
+                  {list.filter((r) => r.status === 'current').length} up to date
+                </span>
+              </h3>
+              <ul className="shelf-list">
+                {list.map((r) => {
+                  const pct = r.c && r.c.months.length ? r.c.full / r.c.months.length : 0;
+                  return (
+                    <li
+                      key={r.a.assetId}
+                      className={`shelf-row shelf-${r.status}`}
+                      data-account={r.a.assetId}
+                    >
+                      <div className="shelf-name">
+                        {sample ? (
+                          <strong>{r.a.account}</strong>
+                        ) : (
+                          <Link href={`/asset/${r.a.assetId}`}>
+                            <strong>{r.a.account}</strong>
+                          </Link>
+                        )}
+                        <span className="muted small"> · {r.a.person}</span>
+                        {untrusted.includes(r.a.assetId) && (
+                          <span className="chip tiny warn">check: may be another account’s</span>
+                        )}
+                      </div>
+                      <div className="shelf-upto">
+                        <span className="muted small">Statements up to</span>
+                        <strong>{r.upTo ? niceDate(r.upTo) : '—'}</strong>
+                        <span className={`chip tiny shelf-${r.status}`}>
+                          {r.status === 'behind' && r.behind
+                            ? `${r.behind} month${r.behind === 1 ? '' : 's'} behind`
+                            : STATUS[r.status]}
+                        </span>
+                        {r.alertTo && (
+                          <span className="muted small">latest alert {niceDate(r.alertTo)}</span>
+                        )}
+                      </div>
+                      <div className="shelf-cover">
+                        {r.c ? (
+                          <>
+                            <span className="small">
+                              {r.c.full} of {r.c.months.length} months
+                            </span>
+                            <span className="shelf-bar" aria-hidden="true">
+                              <span style={{ width: `${Math.round(pct * 100)}%` }} />
+                            </span>
+                          </>
+                        ) : (
+                          <span className="muted small">no records</span>
+                        )}
+                      </div>
+                      <div className="shelf-missing small">
+                        {r.c && r.c.missing.length ? (
+                          <>
+                            <span className="muted">Missing: </span>
+                            {r.c.missing.map(range).join(', ')}
+                          </>
+                        ) : r.c ? (
+                          <span className="muted">Nothing missing</span>
+                        ) : null}
+                        {r.c?.breaks.some((b) => b.kind === 'balance') && (
+                          <div className="fail">
+                            A statement does not open where the one before closed: a page or a
+                            statement is missing.
+                          </div>
+                        )}
+                      </div>
+                      {r.own.length > 0 && (
+                        <details className="shelf-files small">
+                          <summary>
+                            {r.own.length} statement{r.own.length === 1 ? '' : 's'} on file
+                          </summary>
+                          <ul className="list">
+                            {[...r.own].reverse().map((s) => (
+                              <li key={s.id}>
+                                {niceDate(s.from)} – {niceDate(s.to)} · {s.lines} lines
+                                {s.breaks > 0 && (
+                                  <span className="fail">
+                                    {' '}
+                                    · {s.breaks} not following the balance
+                                  </span>
+                                )}{' '}
+                                <form action={remove} style={{ display: 'inline' }}>
+                                  <input type="hidden" name="statement" value={s.id} />
+                                  <button className="btn ghost small">Remove</button>
+                                </form>
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+
+      {disagreements.length > 0 && (
+        <details className="small shelf-diff">
+          <summary>
+            {disagreements.length} typed balance{disagreements.length === 1 ? '' : 's'} differ
+            {disagreements.length === 1 ? 's' : ''} from the bank&rsquo;s (the bank&rsquo;s is used)
+          </summary>
+          <ul className="list">
+            {disagreements.slice(0, 50).map((d) => {
+              const a = accounts.find((x) => x.assetId === d.assetId);
+              return (
+                <li key={`${d.assetId}|${d.date}`}>
+                  {a ? `${a.bank} ${a.account}` : 'An account'}, {niceDate(d.date)}: typed{' '}
+                  {formatInr(Math.round(d.typed))}, the bank {formatInr(Math.round(d.bank))}
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      )}
+
+      {statements.length > 0 && (
+        <form action={rebuild} className="shelf-rebuild">
+          <button className="btn ghost">Sort every line again</button>{' '}
+          <span className="muted small">
+            after changing a rule in Settings, or adding a deposit or a CAS
+          </span>
+        </form>
+      )}
+    </section>
+  );
+}

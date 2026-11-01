@@ -4,14 +4,18 @@ import {
   categoryLabel,
   formatInr,
   formatInrCompact,
+  lastFinishedMonthEnd,
+  statementCoverage,
   type Classified,
+  type Disagreement,
+  type StatementCoverageRow,
   type LineClass,
   type StatementInterestRow,
   type StatementRule,
   type StmtLine,
 } from '@fwos/core';
 import { niceDate } from '@/lib/dates';
-import type { StoredBankStatement } from '@fwos/data';
+import { ALERTS_FILE, type StoredBankStatement } from '@fwos/data';
 import { lineNameGuess } from '@/lib/line-name';
 import {
   addRule,
@@ -21,6 +25,7 @@ import {
   rebuildStatements,
   removeCovered,
 } from './statement-actions';
+import { StatementShelf, type ShelfAccount } from './StatementShelf';
 
 const signed = (n: number) => `${n >= 0 ? '+' : '−'}${formatInr(Math.abs(Math.round(n)))}`;
 const fyOf = (date: string) => {
@@ -114,6 +119,21 @@ function HoldingOptions({ holdings }: { holdings: RuleHolding[] }) {
   );
 }
 
+/** "YES Bank · Cash-NRE-0037 · Rupash" → its bank, the account and whose it is. */
+function splitLabel(assetId: string, label: string | undefined): ShelfAccount {
+  const parts = (label ?? 'An account').split(' · ');
+  if (parts.length >= 3)
+    return {
+      assetId,
+      bank: parts[0]!,
+      account: parts.slice(1, -1).join(' · '),
+      person: parts[parts.length - 1]!,
+    };
+  if (parts.length === 2)
+    return { assetId, bank: 'Other banks', account: parts[0]!, person: parts[1]! };
+  return { assetId, bank: 'Other banks', account: parts[0]!, person: '' };
+}
+
 /**
  * Transactions > Bank statements: which days each account's statements cover, what the lines add up to each year, the lines no
  * rule could place (largest first) with a short form for each, the interest compared with the estimate, and any answer given earlier
@@ -138,6 +158,8 @@ export function Statements({
   rules = [],
   holdings = [],
   ownNames = [],
+  shelf,
+  today,
 }: {
   statements: StoredBankStatement[];
   lines: StmtLine[];
@@ -153,14 +175,48 @@ export function Statements({
   holdings?: RuleHolding[];
   /** the household's names, left out of a line's name guess */
   ownNames?: string[];
+  /**
+   * Which months every account's statements cover, from its first record (the coverage map), the accounts whose statements fit
+   * another account better, and the typed balances that differ from the bank's. Without it the accounts with statements are shown,
+   * from their first statement.
+   */
+  shelf?:
+    | {
+        coverage: StatementCoverageRow[];
+        untrusted?: string[];
+        disagreements?: Disagreement[];
+      }
+    | undefined;
+  /** today, for which month is the last finished one */
+  today?: string;
 }) {
   const cls = new Map(classified.map((c) => [c.id, c]));
   const label = (id: string) => labels[id] ?? 'An account';
-  const importHref = sample ? '/demo/import' : '/import';
 
-  // coverage per account, with the gaps between statements
-  const byAccount = new Map<string, StoredBankStatement[]>();
-  for (const s of statements) byAccount.set(s.asset_id, [...(byAccount.get(s.asset_id) ?? []), s]);
+  // the overview at the top: every account with a coverage row or a statement, grouped by bank and person
+  const lastFinished = lastFinishedMonthEnd(today ?? new Date().toISOString().slice(0, 10));
+  const real = statements.filter((s) => s.file_label !== ALERTS_FILE);
+  const shelfCoverage =
+    shelf?.coverage ??
+    statementCoverage(
+      [...new Set(real.map((s) => s.asset_id))].map((assetId) => ({
+        assetId,
+        from: real
+          .filter((s) => s.asset_id === assetId)
+          .reduce((m, s) => (s.from_on < m ? s.from_on : m), '9999-12-31'),
+        to: lastFinished,
+      })),
+      real.map((s) => ({
+        assetId: s.asset_id,
+        from: s.from_on,
+        to: s.to_on,
+        opening: s.opening === null ? null : Number(s.opening),
+        closing: s.closing === null ? null : Number(s.closing),
+      })),
+    );
+  const shelfAccounts: ShelfAccount[] = [
+    ...new Set([...shelfCoverage.map((c) => c.assetId), ...statements.map((s) => s.asset_id)]),
+  ].map((assetId) => splitLabel(assetId, labels[assetId]));
 
   // the yearly summary
   const years = new Map<string, Record<string, number>>();
@@ -218,166 +274,27 @@ export function Statements({
 
   return (
     <>
-      <section className="card rc" aria-labelledby="rc-s">
-        <h2 id="rc-s">Bank statements: what every line was</h2>
-        <p className="muted small">
-          Each imported statement is read line by line. Interest, rent, money from abroad, transfers
-          between your accounts, deposits, fund purchases and spending are sorted by the rules (the
-          words for rent and remittances are in{' '}
-          <Link href={sample ? '/demo/settings?tab=rules#trail' : '/settings?tab=rules#trail'}>
-            Settings
-          </Link>
-          ). Your own money and lifetime profit then follow from what really happened. Add a
-          statement on <Link href={importHref}>Import</Link>: one account and one year at a time is
-          easiest.
-        </p>
-        {statements.length === 0 ? (
-          <p className="small" data-testid="rc-s-empty">
-            No bank statement has been imported yet.
-          </p>
-        ) : (
-          <ul className="rc-list" data-testid="rc-s-cover">
-            {[...byAccount.entries()]
-              .sort((a, b) => label(a[0]).localeCompare(label(b[0])))
-              .map(([assetId, list]) => {
-                const sorted = [...list].sort((a, b) => a.from_on.localeCompare(b.from_on));
-                const gaps: string[] = [];
-                for (let i = 1; i < sorted.length; i++) {
-                  const prev = sorted[i - 1]!.to_on;
-                  const next = sorted[i]!.from_on;
-                  const days = (Date.parse(next) - Date.parse(prev)) / 86400000;
-                  if (days > 35) gaps.push(`${niceDate(prev)} to ${niceDate(next)}`);
-                }
-                return (
-                  <li key={assetId} className="rc-item">
-                    <div className="rc-what">
-                      <strong>{label(assetId)}</strong>
-                      <div className="small">
-                        {niceDate(sorted[0]!.from_on)} to{' '}
-                        {niceDate(sorted[sorted.length - 1]!.to_on)}
-                        {gaps.length > 0 && (
-                          <span className="fail">
-                            {' '}
-                            · gap{gaps.length === 1 ? '' : 's'}: {gaps.join('; ')}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <ul className="list small">
-                      {sorted.map((s) => (
-                        <li key={s.id}>
-                          {niceDate(s.from_on)} – {niceDate(s.to_on)}: {s.line_count} lines
-                          {s.breaks > 0 && (
-                            <span className="fail"> · {s.breaks} not following the balance</span>
-                          )}{' '}
-                          <form action={act.remove} style={{ display: 'inline' }}>
-                            <input type="hidden" name="statement" value={s.id} />
-                            <button className="btn ghost small">Remove</button>
-                          </form>
-                        </li>
-                      ))}
-                    </ul>
-                  </li>
-                );
-              })}
-          </ul>
-        )}
-        {statements.length > 0 && (
-          <form action={act.rebuild}>
-            <button className="btn ghost">Sort every line again</button>{' '}
-            <span className="muted small">
-              after changing a rule in Settings, or adding a deposit or a CAS
-            </span>
-          </form>
-        )}
-      </section>
-
-      {fys.length > 0 && (
-        <section className="card rc" aria-labelledby="rc-sy">
-          <h2 id="rc-sy">What the lines add up to, by financial year</h2>
-          <div className="rc-scroll">
-            <table className="table small" data-testid="rc-s-years">
-              <thead>
-                <tr>
-                  <th scope="col">Year</th>
-                  {COLUMNS.map((c) => (
-                    <th key={c.key} scope="col" className="num">
-                      {c.label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {fys.map((fy) => (
-                  <tr key={fy}>
-                    <th scope="row">{fy}</th>
-                    {COLUMNS.map((c) => (
-                      <td key={c.key} className="num">
-                        {years.get(fy)![c.key] ? formatInrCompact(years.get(fy)![c.key]!) : '–'}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="muted small">
-            Between your holdings adds up to about nothing when both sides are on file: money that
-            moved between your accounts, deposits and funds.
-          </p>
-        </section>
-      )}
-
-      {tagRows.length > 0 && (
-        <section className="card rc" aria-labelledby="rc-st" data-testid="rc-s-tags">
-          <h2 id="rc-st">Where the money went, by tag</h2>
-          <p className="muted small">
-            Every line is tagged by itself: from the merchant and words, what it was matched with
-            (your own account, a deposit, a fund, a loan), or the person it names.
-            {guessed > 0
-              ? ` ${guessed} line${guessed === 1 ? ' is' : 's are'} placed by best guess (no rule fitted); ${guessed === 1 ? 'it says' : 'each says'} so on the line, and nothing waits for you.`
-              : ''}
-          </p>
-          <div className="rc-scroll">
-            <table className="table small">
-              <thead>
-                <tr>
-                  <th scope="col">Tag</th>
-                  {tagFys.map((fy) => (
-                    <th key={fy} scope="col" className="num">
-                      {fy} out
-                    </th>
-                  ))}
-                  {tagFys.map((fy) => (
-                    <th key={`${fy}-in`} scope="col" className="num">
-                      {fy} in
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {tagRows.map(([tag, row]) => (
-                  <tr key={tag}>
-                    <th scope="row">
-                      <Link href={`/transactions?tab=lines&tag=${tag}`}>{categoryLabel(tag)}</Link>
-                    </th>
-                    {tagFys.map((fy) => (
-                      <td key={fy} className="num">
-                        {row[fy]?.out ? formatInrCompact(row[fy]!.out) : '–'}
-                      </td>
-                    ))}
-                    {tagFys.map((fy) => (
-                      <td key={`${fy}-in`} className="num">
-                        {row[fy]?.in ? formatInrCompact(row[fy]!.in) : '–'}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+      <StatementShelf
+        accounts={shelfAccounts}
+        statements={statements.map((s) => ({
+          id: s.id,
+          assetId: s.asset_id,
+          from: s.from_on,
+          to: s.to_on,
+          lines: s.line_count,
+          breaks: s.breaks,
+          alerts: s.file_label === ALERTS_FILE,
+          uploadedAt: s.uploaded_at,
+        }))}
+        coverage={shelfCoverage}
+        lastFinished={lastFinished}
+        toAnswer={ask.length}
+        untrusted={shelf?.untrusted}
+        disagreements={shelf?.disagreements}
+        remove={act.remove}
+        rebuild={act.rebuild}
+        sample={sample}
+      />
 
       {statements.length > 0 && (
         <section className="card rc" aria-labelledby="rc-sa">
@@ -475,9 +392,129 @@ export function Statements({
         </section>
       )}
 
+      {covered.length > 0 && (
+        <section className="card rc" aria-labelledby="rc-sc">
+          <h2 id="rc-sc">Earlier answers the statements now cover</h2>
+          <p className="muted small">
+            You recorded these by hand before the statements arrived. The statements now count the
+            same money line by line, so keeping both would count it twice. Remove the ones that are
+            the same money.
+          </p>
+          <form action={act.covered}>
+            <ul className="rc-list" data-testid="rc-s-covered">
+              {covered.map((m) => (
+                <li key={m.id} className="rc-item">
+                  <label className="rc-choice">
+                    <input type="checkbox" name="move" value={m.id} defaultChecked />
+                    {niceDate(m.on)} · {label(m.assetId)} · {m.into ? 'in' : 'out'}{' '}
+                    {formatInr(Math.round(m.amount))} ({m.kind})
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <button className="btn">Remove the ticked answers</button>
+          </form>
+        </section>
+      )}
+
+      {statements.length > 0 && <h2 className="rc-more-h">More about the lines</h2>}
+
+      {fys.length > 0 && (
+        <details className="card rc rc-fold" aria-labelledby="rc-sy">
+          <summary>
+            <h2 id="rc-sy">What the lines add up to, by financial year</h2>
+          </summary>
+          <div className="rc-scroll">
+            <table className="table small" data-testid="rc-s-years">
+              <thead>
+                <tr>
+                  <th scope="col">Year</th>
+                  {COLUMNS.map((c) => (
+                    <th key={c.key} scope="col" className="num">
+                      {c.label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {fys.map((fy) => (
+                  <tr key={fy}>
+                    <th scope="row">{fy}</th>
+                    {COLUMNS.map((c) => (
+                      <td key={c.key} className="num">
+                        {years.get(fy)![c.key] ? formatInrCompact(years.get(fy)![c.key]!) : '–'}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="muted small">
+            Between your holdings adds up to about nothing when both sides are on file: money that
+            moved between your accounts, deposits and funds.
+          </p>
+        </details>
+      )}
+
+      {tagRows.length > 0 && (
+        <details className="card rc rc-fold" aria-labelledby="rc-st" data-testid="rc-s-tags">
+          <summary>
+            <h2 id="rc-st">Where the money went, by tag</h2>
+          </summary>
+          <p className="muted small">
+            Every line is tagged by itself: from the merchant and words, what it was matched with
+            (your own account, a deposit, a fund, a loan), or the person it names.
+            {guessed > 0
+              ? ` ${guessed} line${guessed === 1 ? ' is' : 's are'} placed by best guess (no rule fitted); ${guessed === 1 ? 'it says' : 'each says'} so on the line, and nothing waits for you.`
+              : ''}
+          </p>
+          <div className="rc-scroll">
+            <table className="table small">
+              <thead>
+                <tr>
+                  <th scope="col">Tag</th>
+                  {tagFys.map((fy) => (
+                    <th key={fy} scope="col" className="num">
+                      {fy} out
+                    </th>
+                  ))}
+                  {tagFys.map((fy) => (
+                    <th key={`${fy}-in`} scope="col" className="num">
+                      {fy} in
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {tagRows.map(([tag, row]) => (
+                  <tr key={tag}>
+                    <th scope="row">
+                      <Link href={`/transactions?tab=lines&tag=${tag}`}>{categoryLabel(tag)}</Link>
+                    </th>
+                    {tagFys.map((fy) => (
+                      <td key={fy} className="num">
+                        {row[fy]?.out ? formatInrCompact(row[fy]!.out) : '–'}
+                      </td>
+                    ))}
+                    {tagFys.map((fy) => (
+                      <td key={`${fy}-in`} className="num">
+                        {row[fy]?.in ? formatInrCompact(row[fy]!.in) : '–'}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+
       {act.addRule && (
-        <section className="card rc" aria-labelledby="rc-sr" data-testid="rc-rules">
-          <h2 id="rc-sr">Rules</h2>
+        <details className="card rc rc-fold" aria-labelledby="rc-sr" data-testid="rc-rules">
+          <summary>
+            <h2 id="rc-sr">Rules</h2>
+          </summary>
           <p className="muted small">
             What you have said about a person or words. Every statement line that names them, from
             the past and from the bank alerts to come, is placed by the rule without asking. A name
@@ -562,12 +599,14 @@ export function Statements({
               <button className="btn primary">Save the rule</button>
             </form>
           </details>
-        </section>
+        </details>
       )}
 
       {interest.length > 0 && (
-        <section className="card rc" aria-labelledby="rc-si">
-          <h2 id="rc-si">Interest in the statements against the estimate</h2>
+        <details className="card rc rc-fold" aria-labelledby="rc-si">
+          <summary>
+            <h2 id="rc-si">Interest in the statements against the estimate</h2>
+          </summary>
           <p className="muted small">
             For each account and year the statements cover in full. The difference is recorded as
             that year&apos;s earnings, so lifetime profit uses what the bank really paid.
@@ -602,37 +641,14 @@ export function Statements({
               </tbody>
             </table>
           </div>
-        </section>
-      )}
-
-      {covered.length > 0 && (
-        <section className="card rc" aria-labelledby="rc-sc">
-          <h2 id="rc-sc">Earlier answers the statements now cover</h2>
-          <p className="muted small">
-            You recorded these by hand before the statements arrived. The statements now count the
-            same money line by line, so keeping both would count it twice. Remove the ones that are
-            the same money.
-          </p>
-          <form action={act.covered}>
-            <ul className="rc-list" data-testid="rc-s-covered">
-              {covered.map((m) => (
-                <li key={m.id} className="rc-item">
-                  <label className="rc-choice">
-                    <input type="checkbox" name="move" value={m.id} defaultChecked />
-                    {niceDate(m.on)} · {label(m.assetId)} · {m.into ? 'in' : 'out'}{' '}
-                    {formatInr(Math.round(m.amount))} ({m.kind})
-                  </label>
-                </li>
-              ))}
-            </ul>
-            <button className="btn">Remove the ticked answers</button>
-          </form>
-        </section>
+        </details>
       )}
 
       {answered.length > 0 && (
-        <section className="card rc" aria-labelledby="rc-sx">
-          <h2 id="rc-sx">Your answers on statement lines</h2>
+        <details className="card rc rc-fold" aria-labelledby="rc-sx">
+          <summary>
+            <h2 id="rc-sx">Your answers on statement lines</h2>
+          </summary>
           <ul className="rc-list">
             {answered.slice(0, 30).map((l) => (
               <li key={l.id} className="rc-item">
@@ -649,7 +665,7 @@ export function Statements({
               </li>
             ))}
           </ul>
-        </section>
+        </details>
       )}
     </>
   );

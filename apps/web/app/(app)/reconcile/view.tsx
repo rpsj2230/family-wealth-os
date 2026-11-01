@@ -34,7 +34,6 @@ import { History } from './History';
 import { Interest, type InterestAnswer } from './Interest';
 import { Statements, type CoveredMove } from './Statements';
 import { TrailCheck } from './TrailCheck';
-import { CoverageMap } from './CoverageMap';
 import { Recent, type StatementLineView } from './Recent';
 import './reconcile.css';
 
@@ -318,13 +317,11 @@ export async function MovementsView({
               .map((a) => ({ id: a.id, label: labels[a.id]!, type: a.type }))
               .sort((x, y) => x.label.localeCompare(y.label))}
             ownNames={[...loaded.ownerName.values()]}
+            shelf={
+              loaded.bank ? coverageOf(loaded, statements.stored.statements, today) : undefined
+            }
+            today={today}
           />
-          {loaded.bank && (
-            <CoverageMap
-              labels={labels}
-              {...coverageOf(loaded, statements.stored.statements, today)}
-            />
-          )}
           <TrailCheck
             lines={statements.picture.lines}
             classified={statements.picture.classified}
@@ -405,7 +402,7 @@ function coverageOf(
         : [];
     });
   return {
-    rows: statementCoverage(
+    coverage: statementCoverage(
       accounts,
       stmts
         .filter((s) => s.file_label !== ALERTS_FILE)
