@@ -32,6 +32,7 @@ import {
   loadStatements,
   positionFor,
   statementPicture,
+  syncTypedLoans,
 } from '@fwos/data';
 
 const need = (n: string) => {
@@ -602,6 +603,15 @@ async function afterRules(household: string) {
     minimum: config.statements.reviewAbove,
   });
   console.log(`  people paid and paying back, not yet recorded as loans: ${people.length}`);
+  // loans typed by hand that the bank lines would carry (read only: what tonight's job would change)
+  const tl = await syncTypedLoans(db, household, {
+    write: false,
+    loaded,
+    log: (m) => console.log(m),
+  });
+  console.log(
+    `  typed loans with bank lines: ${tl.loans}; would be brought up to date: ${tl.updated}`,
+  );
 
   // where the money still worked out from balances sits: each month's unexplained amount, put on the accounts that moved that month
   // with no statement covering them (shares of the whole, by account; and by year)

@@ -459,3 +459,103 @@ export async function alignDepositDates(
   }
   return { checked, changed };
 }
+
+/**
+ * A loan typed by hand (not one the statements built) whose lending or repayments the bank lines show: from the balance you typed
+ * before its first bank line (money lent before the statements, or in cash, stays counted), the bank lines carry it: money lent
+ * adds, money paid back takes off. The amounts owed are written as the bank's (source statement); your typed amounts dated from
+ * the first bank line on are superseded (kept, counted nowhere), so they can be brought back. What you typed as lent and the
+ * repayments on file are not touched. With write false nothing is written. Counts only in the log (no names, no amounts).
+ */
+export async function syncTypedLoans(
+  db: SupabaseClient,
+  hh: string,
+  opts: { write: boolean; loaded?: LoadedPortfolio; trail?: Trail; log?: Log },
+): Promise<{ loans: number; updated: number }> {
+  const log = opts.log ?? (() => undefined);
+  const loaded = opts.loaded ?? (await loadPortfolioData(db, { householdId: hh }));
+  const t = opts.trail ?? (await loadMoneyTrail(db, hh, loaded));
+  const loans = loaded.assetRows.filter(
+    (a) =>
+      a.type === 'receivable' &&
+      a.status !== 'merged' &&
+      a.status !== 'gifted' &&
+      !STATEMENT_LOAN.test(a.notes ?? ''),
+  );
+  let updated = 0;
+  let withLines = 0;
+  for (const loan of loans) {
+    const linked = t.lines
+      .filter((l) => {
+        const c = t.classified.get(l.id);
+        return c?.cls === 'own_transfer' && c.counterpart === loan.id;
+      })
+      .sort((a, b) => a.txn_on.localeCompare(b.txn_on));
+    if (!linked.length) continue;
+    withLines++;
+    const first = linked[0]!.txn_on;
+    const typed = loaded.obsRows
+      .filter((o) => o.asset_id === loan.id && o.source !== 'statement')
+      .sort((a, b) => a.as_of.localeCompare(b.as_of));
+    const before = typed.filter((o) => o.as_of < first).pop();
+    let owed = before ? Number(before.amount) : 0;
+    const steps: { date: string; owed: number }[] = [];
+    for (const l of linked) {
+      owed = Math.max(0, Math.round((owed - l.amount) * 100) / 100);
+      const last = steps[steps.length - 1];
+      if (last && last.date === l.txn_on) last.owed = owed;
+      else steps.push({ date: l.txn_on, owed });
+    }
+    // already so: nothing to write
+    const ours = loaded.obsRows.filter((o) => o.asset_id === loan.id && o.source === 'statement');
+    const sig = (xs: { d: string; a: number }[]) =>
+      xs
+        .map((x) => `${x.d}:${Math.round(x.a * 100)}`)
+        .sort()
+        .join(',');
+    const later = typed.filter((o) => o.as_of >= first);
+    if (
+      !later.length &&
+      sig(ours.map((o) => ({ d: o.as_of, a: Number(o.amount) }))) ===
+        sig(steps.map((s) => ({ d: s.date, a: s.owed })))
+    )
+      continue;
+    updated++;
+    if (!opts.write) continue;
+    const made = must(
+      await db
+        .from('observations')
+        .insert(
+          steps.map((s) => ({
+            household_id: hh,
+            asset_id: loan.id,
+            kind: 'valuation',
+            amount: s.owed,
+            currency: 'INR',
+            as_of: s.date,
+            source: 'statement',
+            source_ref: `loan:${loan.id}:${s.date}:${Date.now()}`,
+            confidence: 'verified',
+            note: 'Still owed: your balance before the first bank line, then the bank lines',
+          })),
+        )
+        .select('id'),
+      'amounts owed',
+    ) as { id: string }[];
+    const last = made[made.length - 1]!.id;
+    for (const o of [...ours, ...later])
+      must(
+        await db
+          .from('observations')
+          .update({ superseded_by: last })
+          .eq('id', o.id)
+          .eq('household_id', hh)
+          .select('id'),
+        'earlier amount owed',
+      );
+  }
+  log(
+    `  typed loans: ${loans.length}, with bank lines ${withLines}, brought up to date ${updated}`,
+  );
+  return { loans: withLines, updated };
+}
