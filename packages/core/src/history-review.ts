@@ -179,6 +179,7 @@ export function historyReview(args: {
   const limitOf = (m: SpanFigures) => Math.max(minimum, (args.minimumPct ?? 0) * Math.abs(m.start));
   const asks = (m: SpanFigures) => Math.abs(m.unexplained) >= limitOf(m);
   const type = new Map(position.assets.map((a) => [a.assetId, a.type]));
+  const currency = new Map(position.assets.map((a) => [a.assetId, a.currency]));
   // the days each account's statements cover, merged
   const covered = new Map<string, { from: string; to: string }[]>();
   for (const c of args.coverage ?? [])
@@ -243,7 +244,10 @@ export function historyReview(args: {
       const changed = monthChanges(position, m, Number.POSITIVE_INFINITY).filter(
         (c) => Math.abs(c.change) >= minimum,
       );
-      const banks = changed.filter((c) => type.get(c.assetId) === 'bank_account');
+      // rupee accounts only: an account abroad is placed by its own rule, and its rupee value moves with the rate every month
+      const banks = changed.filter(
+        (c) => type.get(c.assetId) === 'bank_account' && currency.get(c.assetId) === 'INR',
+      );
       const others = changed.filter(
         (c) =>
           type.get(c.assetId) !== 'bank_account' &&
