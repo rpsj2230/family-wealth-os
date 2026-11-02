@@ -458,3 +458,240 @@ describe('bankForDomain and bankNamesMatch', () => {
     expect(bankNamesMatch('AU', 'AU Small Finance Bank')).toBe(true);
   });
 });
+
+// ------------------------------------------------------------------------------------------------
+// The family's own banks, in each bank's own alert format (the formats on file in bank-email.test.ts; numbers made up). A payout
+// comes either as a deposit alert or as the bank's ordinary credit alert, with or without words about the deposit.
+// ------------------------------------------------------------------------------------------------
+const OWN: { name: string; from: string; institution: string; subject: string; text: string }[] = [
+  {
+    name: 'YES Bank, TD credit alert (no balance)',
+    from: 'YES BANK <alerts@yes.bank.in>',
+    institution: 'YES Bank',
+    subject: 'YBL-TD Credit Alert',
+    text: `Dear Customer,
+
+An amount of INR 20,71,388.00 has been credited to your A/C. No. XX0037 on 01-NOV-2026 09:12:10 on account of maturity of Term Deposit No. XXXXXX1234.`,
+  },
+  {
+    name: 'YES Bank, credit alert naming the deposit, with the balance',
+    from: '<alerts@yes.bank.in>',
+    institution: 'YES Bank',
+    subject: 'Credit Alert',
+    text: `Dear Customer,
+
+An amount of INR 20,71,388.00 has been credited to your A/C. No. XX0037 on 01-NOV-2026 09:12:10 on account of TD CLOSURE PROCEEDS 000123401234.
+
+Available Balance on 01-NOV-26 is INR 21,30,000.00 and Total available balance (including linked deposits and Limit) is INR 21,30,000.00.`,
+  },
+  {
+    name: 'YES Bank, plain credit alert that says nothing about a deposit',
+    from: '<alerts@yes.bank.in>',
+    institution: 'YES Bank',
+    subject: 'Credit Alert',
+    text: `Dear Customer,
+
+An amount of INR 20,71,388.00 has been credited to your A/C. No. XX0037 on 01-NOV-2026 09:12:10 on account of TRF 000123401234.
+
+Available Balance on 01-NOV-26 is INR 21,30,000.00 and Total available balance (including linked deposits and Limit) is INR 21,30,000.00.`,
+  },
+  {
+    name: 'RBL Bank',
+    from: 'RBL Bank <RBLAlerts@rbl.bank.in>',
+    institution: 'RBL Bank',
+    subject: 'Account credited',
+    text: `Greetings from RBL Bank!
+This is to inform you that your a/c no. ending XX0037 has been credited for INR 2071388.0 on 01-11-2026 at 09:12:37 through FD CLOSURE PROCEEDS.
+Your available balance is INR 2130000.05.`,
+  },
+  {
+    name: 'Equitas',
+    from: '<esfb-alerts@equitas.bank.in>',
+    institution: 'Equitas Small Finance Bank',
+    subject: 'Transaction alert',
+    text: `Greetings from Equitas Small Finance Bank!
+Please note that an amount of INR 20,71,388.00 has been credited to account # XXXXXXXX0037 Ref  towards FD Closure FD300000001234    /1 SOMEONE on 01-NOV-2026. The available balance is INR 21,30,000.35.`,
+  },
+  {
+    name: 'ESAF (its credit alert never names the deposit)',
+    from: 'ESAF Bank <alerts@trans.esafbank.com>',
+    institution: 'ESAF Small Finance Bank',
+    subject: 'Credit Alert',
+    text: `Credit Alert
+Dear SOMEONE,
+An amount of INR 2071388.00 credited to your ESAF Small Finance Bank account XXXXXXXX0037 towards the below transaction :
+Description	Value
+Amount (INR)	2071388.00
+Date & Time	NOV 01, 2026 09:36 AM
+Reference ID	221002
+Ledger Balance (INR)	2130000.42`,
+  },
+  {
+    name: 'Jana',
+    from: '<noreply@jana.bank.in>',
+    institution: 'Jana Small Finance Bank',
+    subject: 'Account credited',
+    text: `Dear Customer,
+Thank you for banking with us
+Your Jana Bank A/c no. XX0037 is credited with INR 20,71,388.00 on 01-NOV-2026.
+Info: TD CLOSURE 1234
+
+Your account balance is INR 21,30,000.00.`,
+  },
+  {
+    name: 'IDFC FIRST',
+    from: 'IDFC FIRST Bank <transaction.alerts@idfcfirstbank.com>',
+    institution: 'IDFC FIRST Bank',
+    subject: 'Account credited',
+    text: `Greetings from IDFC FIRST Bank.
+Your A/C XXXXXXX0037 has been credited with INR 2,071,388.00 on 01-11-2026 09:03:06 vide FD Closure proceeds of FD 10001234.
+
+New balance is INR 2,130,000.93.`,
+  },
+];
+
+function ownBankIo(institution: string, latestAsOf = '2026-10-28') {
+  const rows: InboxRow[] = [];
+  const settled: { depositId: string; accountId: string | null; amount: number; on: string }[] = [];
+  const applied: unknown[] = [];
+  const io: InboxIo = {
+    accounts: async () => [
+      {
+        assetId: 'sav',
+        institution,
+        last4: '0037',
+        currency: 'INR',
+        type: 'bank_account',
+        ownerId: 'r',
+      },
+    ],
+    latestObservation: async () => ({ amount: 50000, asOf: latestAsOf, source: 'email' }),
+    alreadySeen: async () => false,
+    record: async (r) => void rows.push(r),
+    apply: async (a) => void applied.push(a),
+    pdfText: async () => '',
+    addAlertLine: async () => undefined,
+    deposits: async () => [
+      dep({
+        institution,
+        ownerId: 'r',
+        maturityOn: '2026-11-01',
+        maturityAmount: 2071000,
+        linkedLast4: '0037',
+      }),
+    ],
+    settleDeposit: async (s) => {
+      settled.push(s);
+      return 'settled';
+    },
+  };
+  return { io, rows, settled, applied };
+}
+
+describe("the family's own banks: a payout in each bank's own format settles the deposit", () => {
+  for (const b of OWN)
+    it(b.name, async () => {
+      const t = ownBankIo(b.institution);
+      await runInbox(
+        [
+          {
+            messageId: 'p',
+            from: b.from,
+            subject: b.subject,
+            text: b.text,
+            receivedOn: '2026-11-01',
+            attachments: [],
+          },
+        ],
+        t.io,
+        { today: '2026-11-02', ai: null },
+      );
+      expect(t.settled).toEqual([
+        expect.objectContaining({
+          depositId: 'fd1',
+          accountId: 'sav',
+          amount: 2071388,
+          on: '2026-11-01',
+        }),
+      ]);
+      expect(t.rows.at(-1)!.reason).toMatch(
+        /deposit paid back ₹20,71,388 on 2026-11-01: marked matured/,
+      );
+    });
+
+  it('an ordinary credit that is not a deposit is left alone, with nothing to answer', async () => {
+    const t = ownBankIo('YES Bank');
+    await runInbox(
+      [
+        {
+          messageId: 'salary',
+          from: '<alerts@yes.bank.in>',
+          subject: 'RTGS Credit Alert',
+          text: `Dear Customer,
+
+An amount of INR 1,00,000.00 has been credited to your A/C. No. XX0037 on 01-NOV-2026 12:57:59 on account of RTGS:RATNR0000000000000001/From:SOMEONE.
+
+Available Balance on 01-NOV-26 is INR 1,23,456.78 and Total available balance (including linked deposits and Limit) is INR 1,23,456.78.`,
+          receivedOn: '2026-11-01',
+          attachments: [],
+        },
+      ],
+      t.io,
+      { today: '2026-11-02', ai: null },
+    );
+    expect(t.settled).toEqual([]);
+    expect(t.applied).toHaveLength(1);
+    expect(t.rows.at(-1)).toMatchObject({ outcome: 'applied', reason: null });
+  });
+
+  it("a deposit's interest paid out is not taken for the deposit paid back", async () => {
+    const t = ownBankIo('Jana Small Finance Bank');
+    await runInbox(
+      [
+        {
+          messageId: 'int',
+          from: '<noreply@jana.bank.in>',
+          subject: 'Account credited',
+          text: `Your Jana Bank A/c no. XX0037 is credited with INR 12,345.00 on 01-NOV-2026.
+Info: TD Interest Credit 1234
+
+Your account balance is INR 62,345.00.`,
+          receivedOn: '2026-11-01',
+          attachments: [],
+        },
+      ],
+      t.io,
+      { today: '2026-11-02', ai: null },
+    );
+    expect(t.settled).toEqual([]);
+    expect(t.rows.at(-1)).toMatchObject({ outcome: 'applied', reason: null });
+  });
+
+  it("a plain credit of the right amount into someone else's account settles nothing", async () => {
+    const t = ownBankIo('ESAF Small Finance Bank');
+    t.io.deposits = async () => [
+      dep({
+        institution: 'ESAF Small Finance Bank',
+        ownerId: 'someone-else',
+        maturityOn: '2026-11-01',
+        maturityAmount: 2071000,
+        linkedLast4: '9999',
+      }),
+    ];
+    await runInbox(
+      [
+        {
+          messageId: 'e',
+          from: OWN[5]!.from,
+          subject: OWN[5]!.subject,
+          text: OWN[5]!.text,
+          receivedOn: '2026-11-01',
+          attachments: [],
+        },
+      ],
+      t.io,
+      { today: '2026-11-02', ai: null },
+    );
+    expect(t.settled).toEqual([]);
+  });
+});

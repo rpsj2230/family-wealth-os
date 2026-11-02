@@ -50,6 +50,14 @@ const OPENED =
 export function looksLikeDepositCredit(subject: string, text: string): boolean {
   const t = `${subject} ${text}`.replace(/\s+/g, ' ');
   if (!DEPOSIT.test(t) || !PAYBACK.test(t)) return false;
+  // a deposit's interest paid out (monthly or quarterly) is not the deposit paid back
+  if (
+    /\binterest\b/i.test(t) &&
+    !/\b(?:matur(?:ed|ity)|clos(?:ed|ure)|proceeds|principal|repaid|redeem(?:ed)?|redemption)\b/i.test(
+      t,
+    )
+  )
+    return false;
   // "your FD has been renewed" moves no money into an account: it stays with the renewal flow
   if (OPENED.test(t) && !/\bcredited\b/i.test(t)) return false;
   return true;
@@ -79,7 +87,7 @@ function depositNumber(t: string): string | null {
 function creditedAccount(t: string, depositLast4: string | null): string | null {
   // up to four words between "credited to your" and "a/c" ("your Kotak Bank NRE Savings a/c", "your HDFC Bank account ending 0037")
   const re = new RegExp(
-    String.raw`\b(?:credited\s+(?:to|in(?:to)?)|transferred\s+to|paid\s+(?:in)?to|into)\s+(?:your\s+)?(?:[A-Za-z().&-]+\s+){0,4}?(?:a\/c|acct|account)\s*(?:no\.?|number|ending(?:\s+with)?)?\s*[:#.-]?\s*${MASKED}(\d{3,})\b`,
+    String.raw`\b(?:credited\s+(?:to|in(?:to)?)|transferred\s+to|paid\s+(?:in)?to|into)\s+(?:your\s+)?(?:[A-Za-z().&-]+\s+){0,4}?(?:a\/c|acct|account)\.?\s*(?:no\.?|number|ending(?:\s+with)?)?\s*[:#.-]?\s*${MASKED}(\d{3,})\b`,
     'gi',
   );
   for (const m of t.matchAll(re)) {
@@ -289,10 +297,43 @@ export function matchDepositCredit(
   deposits: KnownDeposit[],
   savings: KnownSavings[],
   bankName: string,
+  opts: {
+    /**
+     * The e-mail is the bank's ordinary credit alert and says nothing about a deposit: it is a deposit's payout only when the money
+     * went into an account of the deposit's owner at that bank (or the one it is linked to), from 3 days before to 7 days after its
+     * maturity date, within 1% of its maturity amount, and exactly one deposit fits.
+     */
+    plainCredit?: boolean;
+  } = {},
 ): DepositCreditMatch {
   const atBank = deposits.filter((d) => OPEN.has(d.status) && sameBank(d.institution, bankName));
   if (atBank.length === 0)
     return { status: 'none', reason: `no running deposit at ${bankName} is on file` };
+  if (opts.plainCredit) {
+    const into = c.accountLast4
+      ? savings.filter((s) => s.last4 === c.accountLast4 && sameBank(s.institution, bankName))
+      : [];
+    if (into.length !== 1) return { status: 'none', reason: 'the account credited is not known' };
+    const acct = into[0]!;
+    const fits = atBank.filter((d) => {
+      const after = days(d.maturityOn, c.on);
+      return (
+        after >= -3 &&
+        after <= 7 &&
+        near(c.amount, d.maturityAmount, 0.01) &&
+        (d.ownerId === acct.ownerId || d.linkedLast4 === acct.last4)
+      );
+    });
+    if (fits.length > 1) return { status: 'ambiguous', candidates: fits.map((f) => f.assetId) };
+    if (fits.length === 0) return { status: 'none', reason: 'no deposit matures for this amount' };
+    return {
+      status: 'matched',
+      depositId: fits[0]!.assetId,
+      accountId: acct.assetId,
+      autoSettle: c.senderVerified,
+      hold: c.senderVerified ? null : 'the sender is not confirmed as the bank',
+    };
+  }
 
   let hits: KnownDeposit[] = [];
   if (c.depositLast4) hits = atBank.filter((d) => d.refLast4 === c.depositLast4);

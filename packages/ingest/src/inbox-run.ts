@@ -215,6 +215,13 @@ export async function runInbox(
     from: string,
     domain: string,
     hasBalance: boolean,
+    /**
+     * the bank's ordinary credit alert, read by its own format (no deposit words): settled only when it plainly is a deposit's payout;
+     * anything else is left alone (not a payout, nothing to ask)
+     */
+    plain: DepositCredit | null = null,
+    /** the account the bank's own format says was credited, for a payout e-mail that names only the deposit */
+    alertLast4: string | null = null,
   ): Promise<
     | { handled: false }
     | {
@@ -224,13 +231,15 @@ export async function runInbox(
   > => {
     const bank = bankForDomain(domain);
     const verified = !!bank || !!m.reread;
-    let credit: DepositCredit | null = parseDepositCredit({
-      bank,
-      subject: m.subject,
-      text: m.text,
-      receivedOn: m.receivedOn,
-    });
-    if (!credit && chain && bank) {
+    let credit: DepositCredit | null =
+      plain ??
+      parseDepositCredit({
+        bank,
+        subject: m.subject,
+        text: m.text,
+        receivedOn: m.receivedOn,
+      });
+    if (!credit && !plain && chain && bank) {
       const res = await callAi(chain, {
         purpose: 'inbox_email',
         build: (provider, key, model) =>
@@ -250,6 +259,7 @@ export async function runInbox(
       }
     }
     if (!credit) return { handled: false };
+    if (!credit.accountLast4 && alertLast4) credit = { ...credit, accountLast4: alertLast4 };
     const bankName =
       accounts.find((a) => a.institution && senderMatchesBank(domain, a.institution))
         ?.institution ?? bankDisplayName(credit.bank);
@@ -263,7 +273,11 @@ export async function runInbox(
         last4: a.last4,
         currency: a.currency,
       }));
-    const match = matchDepositCredit(credit, depositsCache, savings, bankName);
+    const match = matchDepositCredit(credit, depositsCache, savings, bankName, {
+      plainCredit: !!plain,
+    });
+    // an ordinary credit that is not plainly a payout: nothing to say about it
+    if (plain && (match.status !== 'matched' || !match.autoSettle)) return { handled: false };
     const amountText = `₹${credit.amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
     if (match.status !== 'matched')
       return {
@@ -298,7 +312,7 @@ export async function runInbox(
       note,
     });
     // the money into the account, as a line of it (an alert that also gives a balance makes its own line)
-    if (done === 'settled' && match.accountId && io.addAlertLine && !hasBalance)
+    if (done === 'settled' && match.accountId && io.addAlertLine && !hasBalance && !plain)
       await io.addAlertLine({
         assetId: match.accountId,
         date: credit.on,
@@ -401,13 +415,49 @@ export async function runInbox(
       });
 
       // a deposit paid back ("YBL-TD Credit Alert", "FD closure proceeds credited"): the deposit is settled, so it is not asked about
+      // the account the bank's own alert format names, and the money it says came in
+      const ruleLast4 =
+        parsed.kind === 'balance' && parsed.reading.source === 'rule' ? parsed.reading.last4 : null;
       if (io.deposits && io.settleDeposit && looksLikeDepositCredit(m.subject, m.text)) {
-        const d = await settleFromEmail(m, from, domain, parsed.kind === 'balance');
+        const d = await settleFromEmail(
+          m,
+          from,
+          domain,
+          parsed.kind === 'balance',
+          null,
+          ruleLast4,
+        );
         if (d.handled && parsed.kind !== 'balance') {
           await log(d.row);
           continue;
         }
         depositNote = d.handled ? d.row.reason : null;
+      } else if (io.deposits && io.settleDeposit && bankForDomain(domain)) {
+        // the bank's ordinary credit alert in its own format: a deposit's payout often comes as one, saying nothing about the deposit
+        const mv = alertMovement(m.text);
+        const at =
+          parsed.kind === 'balance' && parsed.reading.source === 'rule'
+            ? { last4: parsed.reading.last4, asOf: parsed.reading.asOf }
+            : parsed.kind === 'unknown'
+              ? movementAlertAccount({
+                  from,
+                  subject: m.subject,
+                  text: m.text,
+                  receivedOn: m.receivedOn,
+                })
+              : null;
+        if (mv && mv.amount > 0 && at?.last4) {
+          const d = await settleFromEmail(m, from, domain, true, {
+            bank: bankForDomain(domain)!,
+            depositLast4: null,
+            accountLast4: at.last4,
+            amount: mv.amount,
+            on: at.asOf,
+            source: 'rule',
+            senderVerified: true,
+          });
+          if (d.handled) depositNote = d.row.reason;
+        }
       }
 
       // a movement alert that gives no balance (many UPI and card alerts): the movement still becomes a line of the account, by rule
