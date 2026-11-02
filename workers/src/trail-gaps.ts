@@ -466,6 +466,45 @@ async function afterRules(household: string) {
     console.log(
       `  ${name(r.assetId)}: ${r.full}/${r.months.length} months; missing ${r.missing.map((m) => (m.from === m.to ? m.from : `${m.from}..${m.to}`)).join(', ')}`,
     );
+  // why each account falls short: its statements' days (the lines' days, or the printed period), how it came, its first record, and
+  // whether a typed balance before the first statement or after the last is still the opening / closing balance (yes/no only)
+  console.log('\n== Statements per account (dates only)');
+  const evid = balanceEvidence(loaded.obsRows, loaded.bank?.alerts);
+  for (const r of cov.filter((x) => x.full < x.months.length)) {
+    const a = loaded.assetRows.find((x) => x.id === r.assetId)!;
+    const st = real
+      .filter((x) => x.asset_id === r.assetId)
+      .sort((x, y) => x.from_on.localeCompare(y.from_on));
+    const ev = evid.filter((e) => e.assetId === r.assetId && e.kind === 'typed');
+    const first = st[0];
+    const last = st[st.length - 1];
+    const near = (x: number, y: number | null) => y !== null && Math.abs(x - Number(y)) <= 1;
+    const before = first ? ev.filter((e) => e.date < first.from_on) : [];
+    const after = last ? ev.filter((e) => e.date > last.to_on) : [];
+    console.log(
+      `  ${name(r.assetId)} [${a.status}] months ${r.full}/${r.months.length} from ${r.months[0]?.key} to ${r.months[r.months.length - 1]?.key}; first record ${(recs.get(r.assetId) ?? []).sort()[0] ?? '-'}; opened ${(a as { opened_on?: string | null }).opened_on ?? '-'}`,
+    );
+    for (const x of st)
+      console.log(
+        `     statement ${x.from_on}..${x.to_on} ${x.line_count} lines (${/^E-mailed/.test(x.file_label ?? '') ? 'e-mailed' : /^Pasted/.test(x.file_label ?? '') ? 'pasted' : 'file'}); opening ${x.opening === null ? 'none' : Number(x.opening) === 0 ? 'zero' : 'kept'}`,
+      );
+    console.log(
+      `     typed before first statement: ${before.length} (${before.filter((e) => near(e.amount, first?.opening ?? null)).length} equal to its opening); typed after last: ${after.length} (${after.filter((e) => near(e.amount, last?.closing ?? null)).length} equal to its closing); quiet ${r.quiet.map((q) => `${q.from}..${q.to}`).join(', ') || '-'}; missing ${r.missing.map((m) => `${m.from}..${m.to}`).join(', ')}`,
+    );
+  }
+  console.log('\n== Accounts at AU, IDFC, ESAF and Equitas (no amounts)');
+  for (const a of loaded.assetRows.filter(
+    (x) =>
+      (x.type === 'bank_account' || x.type === 'third_party_held') &&
+      /au |idfc|esaf|equitas/i.test(
+        `${loaded.institutionName?.get(x.institution_id ?? '') ?? ''} `,
+      ),
+  )) {
+    const ds = (recs.get(a.id) ?? []).sort();
+    console.log(
+      `  ${name(a.id)} | ${a.type} | ${a.status} | kind ${(a as { account_kind?: string | null }).account_kind ?? '-'} | records ${ds.length} ${ds[0] ?? ''}..${ds[ds.length - 1] ?? ''} | statements ${real.filter((x) => x.asset_id === a.id).length} | lines ${stored.lines.filter((l) => l.asset_id === a.id).length}`,
+    );
+  }
   // each statement of a flagged account, against every account at the same bank: whose typed balances do its balances match?
   for (const bad of loaded.bank?.untrusted ?? []) {
     const acct = loaded.assetRows.find((a) => a.id === bad);
