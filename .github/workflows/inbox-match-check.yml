@@ -61,7 +61,7 @@ jobs:
             from m;
           \echo '== per day: the different credits added up, as a share of the deposits maturing that day at that bank'
           with c as (
-            select distinct md5(substring(body_text from '(?i)(an amount of inr.{0,200}?\d{2}:\d{2}:\d{2})')) as k,
+            select distinct md5(substring(body_text from '(?i)(an amount of inr[^\n]*(?:\n[^\n]+){0,3})')) as k,
                    replace(substring(reason from '₹([0-9,]+)'), ',', '')::numeric as amt,
                    substring(reason from ' on ([0-9-]{10})')::date as paid_on
               from public.inbox_messages
