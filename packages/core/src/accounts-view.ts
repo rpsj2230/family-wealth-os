@@ -198,6 +198,11 @@ export interface BankRow {
   source: SourceTag;
   /** an email or statement reading that is older than the value shown, so it does not count */
   olderEmail?: { asOf: string; amount: number } | null;
+  /**
+   * a savings account: the confirmed money moved in (+) or out (−) since its last balance (a deposit paid back into it, a transfer),
+   * which the current value includes and the balance on record does not yet
+   */
+  movedSince?: number | null;
   stale: boolean;
   holderName: string | null;
   fd: {
@@ -411,6 +416,8 @@ export function buildBankBlocks(i: BuildInput): BankBlock[] {
         obs?.created_at ?? null,
         todayIso,
       ),
+      movedSince:
+        a.type === 'bank_account' && v?.detail?.savings?.moved ? v.detail.savings.moved : null,
       olderEmail: (() => {
         const o = a.type === 'fixed_deposit' ? null : olderBankReading(i.observations, a.id, obs);
         return o ? { asOf: o.as_of, amount: o.amount } : null;

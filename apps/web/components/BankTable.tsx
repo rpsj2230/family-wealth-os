@@ -211,7 +211,19 @@ function Row({
         ) : fd && (r.status !== 'active' || fd.needsConfirmation) ? (
           <span className="muted">{stateWord(r)}</span>
         ) : (
-          <Money v={r.current} />
+          <>
+            <Money v={r.current} />
+            {r.movedSince && Math.abs(r.movedSince) >= 1 && r.asOf ? (
+              <div
+                className="small muted"
+                title="Confirmed money moved since the last balance (a deposit paid back into it, a transfer): counted in the current value, not yet in a balance from the bank"
+              >
+                {r.movedSince > 0 ? '+' : '−'}
+                {formatInr(Math.abs(Math.round(r.movedSince)))} moved{' '}
+                {r.movedSince > 0 ? 'in' : 'out'} since {fmtDate(r.asOf)}
+              </div>
+            ) : null}
+          </>
         )}
       </td>
       <td className="upd">
