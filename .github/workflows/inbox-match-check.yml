@@ -32,9 +32,10 @@ jobs:
            order by i.name, a.identifier_last4;
           SQL
       - name: Deposit payouts waiting for review, against the deposits that mature near them
-        # Every digit in an e-mail is shown as 9 and the greeting's name as X: only the wording is printed. For the deposits, only the
-        # day, status, whether a number is on file and yes/no answers: is its principal, its interest, or the two together one of
-        # the payouts waiting (amounts taken from those e-mails' reasons, never printed).
+        # Counts only for the e-mails (no wording: names can appear anywhere in it). For the deposits, only the day, status, whether
+        # a number is on file and yes/no answers: is its principal, its interest, the two together, or some of the payouts added up
+        # its maturity amount (amounts taken from those e-mails' reasons, never printed); and, per bank and day, the payouts' total
+        # as a share of the maturity amounts of the deposits maturing that day (a ratio, not an amount).
         run: |
           url="$(scripts/db-url.sh)"
           psql "$url" -v ON_ERROR_STOP=0 <<'SQL'
@@ -42,6 +43,30 @@ jobs:
           select count(*) as emails, count(distinct md5(coalesce(body_text, ''))) as different_bodies
             from public.inbox_messages
            where outcome = 'needs_review' and resolved_at is null and reason like 'a deposit paid back%';
+          \echo '== the same credit forwarded more than once: the bank sentence alone (from "An amount" to the account line)'
+          select count(*) as emails,
+                 count(distinct md5(substring(body_text from '(?i)(an amount of inr.{0,200}?\d{2}:\d{2}:\d{2})'))) as different_credits
+            from public.inbox_messages
+           where outcome = 'needs_review' and resolved_at is null and reason like 'a deposit paid back%';
+          \echo '== per day: the different credits added up, as a share of the deposits maturing that day at that bank'
+          with c as (
+            select distinct md5(substring(body_text from '(?i)(an amount of inr.{0,200}?\d{2}:\d{2}:\d{2})')) as k,
+                   replace(substring(reason from '₹([0-9,]+)'), ',', '')::numeric as amt,
+                   substring(reason from ' on ([0-9-]{10})')::date as paid_on
+              from public.inbox_messages
+             where outcome = 'needs_review' and resolved_at is null and reason like 'a deposit paid back%'
+          ), d as (
+            select f.maturity_on, sum(f.bank_maturity_amount) as due, sum(f.principal) as principal, count(*) as deposits
+              from public.fixed_deposits f join public.assets a on a.id = f.asset_id
+              left join public.institutions i on i.id = a.institution_id
+             where i.name ilike '%yes%' and a.status in ('active', 'matured_unconfirmed')
+             group by f.maturity_on
+          )
+          select c.paid_on, count(*) as credits, d.deposits,
+                 round(sum(c.amt) / nullif(max(d.due), 0), 3) as credits_over_maturity_amounts,
+                 round(sum(c.amt) / nullif(max(d.principal), 0), 3) as credits_over_principals
+            from c left join d on d.maturity_on = c.paid_on
+           group by c.paid_on, d.deposits;
           \echo '== deposits at the same banks maturing within 45 days of a payout waiting'
           with p as (
             select distinct from_domain,
