@@ -20,6 +20,7 @@ import {
   loadHarvestPositions,
   loadSettings,
   alignDepositDates,
+  alignPaidMaturities,
   pairStatementDeposits,
   syncTypedLoans,
   planHarvest,
@@ -177,6 +178,10 @@ const store: DigestStore = {
         console.log(`Typed loans following their bank lines: ${typedLoans.updated}.`);
       // a deposit whose dates were guessed from the monthly tabs takes the dates of the bank lines linked to it
       const dates = await alignDepositDates(db, householdId, { write: true });
+      // a deposit the bank's e-mail paid back takes the amount the bank paid as its maturity amount (its interest follows)
+      const paidFds = await alignPaidMaturities(db, householdId, { write: true });
+      if (paidFds.changed > 0)
+        console.log(`Deposits taking the amount the bank paid: ${paidFds.changed}.`);
       if (dates.changed > 0)
         console.log(`Deposit dates set from their bank lines: ${dates.changed}.`);
       if (

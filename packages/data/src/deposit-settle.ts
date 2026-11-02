@@ -86,6 +86,104 @@ export async function loadOpenDeposits(
 }
 
 /**
+ * What a cumulative deposit really paid, from the bank's payout: the amount credited replaces the maturity amount on file when it
+ * differs by more than a rupee, so the deposit's interest is what the bank paid (after any tax it kept back, the bank's rounding and
+ * its day count) and the difference is not left as money nobody can explain. Only an amount the bank could have paid for it is
+ * taken: at least the principal plus 60% of the interest on file (tax kept back is at most about a third of the interest), and no more
+ * than 5% of the interest (or ₹100) above it; anything else (a part of the payout, another deposit's money) leaves the figure on file.
+ * A deposit paying its interest out as it goes keeps its terms. Null when nothing changes. Pure.
+ */
+export function paidMaturityAmount(
+  d: { principal: number; maturityAmount: number; payout: string | null },
+  paid: number,
+): number | null {
+  if ((d.payout ?? 'cumulative') !== 'cumulative') return null;
+  const interest = d.maturityAmount - d.principal;
+  if (!(interest > 0) || Math.abs(paid - d.maturityAmount) <= 1) return null;
+  if (paid < d.principal + 0.6 * interest) return null;
+  if (paid > d.maturityAmount + Math.max(100, 0.05 * interest)) return null;
+  return Math.round(paid * 100) / 100;
+}
+
+/** Sets a matured deposit's maturity amount to what the bank paid (paidMaturityAmount); true when it changed. */
+async function takePaidAmount(
+  db: SupabaseClient,
+  householdId: string,
+  depositId: string,
+  paid: number,
+): Promise<boolean> {
+  const { data: f, error } = await db
+    .from('fixed_deposits')
+    .select(
+      'principal, rate, booked_on, maturity_on, compounding, payout, bank_maturity_amount, ended_on',
+    )
+    .eq('household_id', householdId)
+    .eq('asset_id', depositId)
+    .maybeSingle();
+  if (error || !f) return false;
+  const r = f as Row;
+  const principal = Number(r.principal);
+  let maturityAmount: number;
+  try {
+    maturityAmount = maturityAmountOf({
+      principal,
+      rate: Number(r.rate),
+      booked_on: String(r.booked_on),
+      maturity_on: String(r.maturity_on),
+      compounding: (r.compounding as Compounding) ?? 'quarterly',
+      payout: (r.payout as string | null) ?? null,
+      bank_maturity_amount: r.bank_maturity_amount === null ? null : Number(r.bank_maturity_amount),
+      ended_on: (r.ended_on as string | null) ?? null,
+    });
+  } catch {
+    return false;
+  }
+  const amount = paidMaturityAmount(
+    { principal, maturityAmount, payout: (r.payout as string | null) ?? null },
+    paid,
+  );
+  if (amount === null) return false;
+  const up = await db
+    .from('fixed_deposits')
+    .update({ bank_maturity_amount: amount })
+    .eq('household_id', householdId)
+    .eq('asset_id', depositId);
+  return !up.error;
+}
+
+/**
+ * Every deposit settled from the bank's payout e-mail takes what the bank paid as its maturity amount (the nightly job: also the ones
+ * settled before this rule). Only payouts the bank reported (movements from an e-mail) count; an answer you gave is left as it is.
+ * Returns how many deposits changed; with write false nothing is written.
+ */
+export async function alignPaidMaturities(
+  db: SupabaseClient,
+  householdId: string,
+  opts: { write: boolean },
+): Promise<{ checked: number; changed: number }> {
+  const { data, error } = await db
+    .from('money_moves')
+    .select('from_asset_id, amount')
+    .eq('household_id', householdId)
+    .eq('kind', 'fd_proceeds')
+    .eq('source', 'email');
+  if (error) throw new Error(`paid deposits: ${error.message}`);
+  const paid = new Map<string, number>();
+  for (const m of (data ?? []) as Row[])
+    if (m.from_asset_id)
+      paid.set(
+        m.from_asset_id as string,
+        (paid.get(m.from_asset_id as string) ?? 0) + Number(m.amount),
+      );
+  let changed = 0;
+  for (const [id, amount] of paid) {
+    if (!opts.write) continue;
+    if (await takePaidAmount(db, householdId, id, amount)) changed++;
+  }
+  return { checked: paid.size, changed };
+}
+
+/**
  * Records where a paid-back deposit's money went and marks it matured. "already" when the deposit was settled before (its status is no
  * longer open, or the proceeds movement exists): nothing is written then.
  */
@@ -137,6 +235,9 @@ export async function settleDepositPayout(
     .in('status', ['active', 'matured_unconfirmed'])
     .select('id');
   if (up.error) throw new Error(`deposit status: ${up.error.message}`);
+  // what the bank paid is what the deposit paid: its interest follows the payout the bank reported
+  if (s.source === 'email' && s.accountId)
+    await takePaidAmount(db, householdId, s.depositId, s.amount);
   // the day it ended, when none is recorded: the day the bank paid it
   await db
     .from('fixed_deposits')
