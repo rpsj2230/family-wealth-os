@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { Suspense } from 'react';
 import {
   alertContactView,
@@ -259,12 +260,26 @@ async function ConnectionsTab({ db }: { db: SupabaseClient }) {
     lastResult: (r.last_result as string | null) ?? null,
   }));
   return (
-    <ConnectionsSection
-      ai={{ keys, label: i?.inbox_label ?? 'FWOS/Inbox' }}
-      sources={rows}
-      gsheet={gsheet}
-      gmail={gmail}
-    />
+    <>
+      <section className="card form" id="alert-formats">
+        <h3>Bank alert formats</h3>
+        <p className="muted small">
+          The formats the inbox reads your bank e-mails with: balances, and deposits paid back. See
+          each bank&apos;s, change one when a bank changes its wording, or add one for another bank.
+        </p>
+        <div className="saverow">
+          <Link className="btn" href="/settings/alert-formats">
+            Open bank alert formats
+          </Link>
+        </div>
+      </section>
+      <ConnectionsSection
+        ai={{ keys, label: i?.inbox_label ?? 'FWOS/Inbox' }}
+        sources={rows}
+        gsheet={gsheet}
+        gmail={gmail}
+      />
+    </>
   );
 }
 

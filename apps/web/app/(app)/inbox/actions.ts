@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { formatInr, longDate, readingAmount, type InboxReading } from '@fwos/core';
 import { runInbox, type InboxIo, type InboxRow, type KnownAccount } from '@fwos/ingest';
-import { aiChainFor } from '@fwos/data';
+import { aiChainFor, loadAlertTemplates, loadOpenDeposits, settleDepositPayout } from '@fwos/data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadContext } from '@/lib/data';
 import { saveAccountDetails } from '../accounts/edit/actions';
@@ -249,7 +249,7 @@ export async function readAgain(_p: InboxResult | null, formData: FormData): Pro
       const [assets, inst] = await Promise.all([
         supabase
           .from('assets')
-          .select('id, nickname, type, currency, identifier_last4, institution_id')
+          .select('id, nickname, type, currency, identifier_last4, institution_id, owner_id')
           .in('type', ['bank_account', 'third_party_held']),
         supabase.from('institutions').select('id, name'),
       ]);
@@ -261,8 +261,27 @@ export async function readAgain(_p: InboxResult | null, formData: FormData): Pro
           last4: (a.identifier_last4 as string | null) ?? null,
           currency: a.currency as string,
           type: a.type as string,
+          ownerId: a.owner_id as string,
         };
       });
+    },
+    // a deposit's payout read again settles the deposit, as the hourly run does
+    deposits: () => loadOpenDeposits(supabase as unknown as SupabaseClient, householdId),
+    async settleDeposit({ depositId, accountId, on, amount, note }) {
+      const r = await settleDepositPayout(supabase as unknown as SupabaseClient, householdId, {
+        depositId,
+        accountId,
+        on,
+        amount,
+        source: 'email',
+        note,
+      });
+      if (r === 'settled') {
+        revalidatePath('/accounts');
+        revalidatePath('/deposits');
+        revalidatePath('/');
+      }
+      return r;
     },
     async latestObservation(assetId) {
       const { data } = await supabase
@@ -328,7 +347,11 @@ export async function readAgain(_p: InboxResult | null, formData: FormData): Pro
         },
       ],
       io,
-      { today, ai: chain },
+      {
+        today,
+        ai: chain,
+        templates: await loadAlertTemplates(supabase as unknown as SupabaseClient, householdId),
+      },
     );
   } catch (e) {
     return { ok: false, message: `It could not be read again: ${(e as Error).message}` };

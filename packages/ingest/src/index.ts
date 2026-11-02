@@ -97,3 +97,4 @@ export * from './xls-binary';
 export * from './diary-history';
 export * from './alert-line';
 export * from './bank-statement-mail';
+export * from './alert-template';

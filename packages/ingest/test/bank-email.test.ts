@@ -40,6 +40,7 @@ describe('parseBankEmail', () => {
         asOf: '2026-10-25',
         source: 'rule',
         senderVerified: true,
+        templateId: 'hdfc-balance',
       },
     });
   });
@@ -281,6 +282,7 @@ Available Balance on 28-OCT-26 is INR 1,23,456.78 and Total available balance (i
         asOf: '2026-10-28',
         source: 'rule',
         senderVerified: true,
+        templateId: 'yes-balance',
       },
     });
   });

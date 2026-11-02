@@ -30,12 +30,14 @@ import {
   type KnownAccount,
 } from './bank-email';
 import { looksLikeCas } from './cas';
+import type { AlertTemplate } from './alert-template';
 import {
   buildDepositCreditAi,
   looksLikeDepositCredit,
   matchDepositCredit,
   parseDepositCredit,
   parseDepositCreditAi,
+  readPayoutTemplate,
   type DepositCredit,
   type KnownDeposit,
 } from './deposit-credit';
@@ -167,6 +169,8 @@ export async function runInbox(
     trustedForwarders?: string[];
     /** Settings: the time zone, in hours from UTC, that a forward header's Date line is written in */
     forwardUtcOffsetHours?: number;
+    /** the bank alert formats in force (Settings > Bank alert formats); the built-ins when not given */
+    templates?: AlertTemplate[];
   },
 ): Promise<InboxReport> {
   const report: InboxReport = {
@@ -233,12 +237,15 @@ export async function runInbox(
     const verified = !!bank || !!m.reread;
     let credit: DepositCredit | null =
       plain ??
-      parseDepositCredit({
-        bank,
-        subject: m.subject,
-        text: m.text,
-        receivedOn: m.receivedOn,
-      });
+      parseDepositCredit(
+        {
+          bank,
+          subject: m.subject,
+          text: m.text,
+          receivedOn: m.receivedOn,
+        },
+        cfg.templates,
+      );
     if (!credit && !plain && chain && bank) {
       const res = await callAi(chain, {
         purpose: 'inbox_email',
@@ -406,19 +413,35 @@ export async function runInbox(
         continue;
       }
 
-      const parsed = parseBankEmail({
-        from,
-        subject: m.subject,
-        text: m.text,
-        attachments: m.attachments.map((a) => a.filename),
-        receivedOn: m.receivedOn,
-      });
+      const parsed = parseBankEmail(
+        {
+          from,
+          subject: m.subject,
+          text: m.text,
+          attachments: m.attachments.map((a) => a.filename),
+          receivedOn: m.receivedOn,
+        },
+        cfg.templates,
+      );
 
       // a deposit paid back ("YBL-TD Credit Alert", "FD closure proceeds credited"): the deposit is settled, so it is not asked about
       // the account the bank's own alert format names, and the money it says came in
       const ruleLast4 =
         parsed.kind === 'balance' && parsed.reading.source === 'rule' ? parsed.reading.last4 : null;
-      if (io.deposits && io.settleDeposit && looksLikeDepositCredit(m.subject, m.text)) {
+      if (
+        io.deposits &&
+        io.settleDeposit &&
+        (looksLikeDepositCredit(m.subject, m.text) ||
+          !!readPayoutTemplate(
+            {
+              bank: bankForDomain(domain),
+              subject: m.subject,
+              text: m.text,
+              receivedOn: m.receivedOn,
+            },
+            cfg.templates,
+          ))
+      ) {
         const d = await settleFromEmail(
           m,
           from,

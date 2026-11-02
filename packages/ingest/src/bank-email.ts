@@ -10,6 +10,8 @@
  * account matches. Everything else goes to the review queue. An AI answer is always a suggestion, never applied alone.
  */
 
+import { BUILT_IN_TEMPLATES, readWithTemplate, type AlertTemplate } from './alert-template';
+
 export interface BalanceReading {
   bank: string;
   last4: string | null;
@@ -19,6 +21,8 @@ export interface BalanceReading {
   source: 'rule' | 'ai';
   /** the email's From domain belongs to the bank */
   senderVerified: boolean;
+  /** the alert format that read it (Settings > Bank alert formats), when one did */
+  templateId?: string;
 }
 
 export type EmailOutcome =
@@ -127,75 +131,6 @@ const BANK_NAMES: Record<string, string> = {
   SC: 'Standard Chartered',
   INDUSIND: 'IndusInd',
 };
-
-const AMT = String.raw`[\d,]+(?:\.\d+)?`;
-const DMY = String.raw`\d{1,2}-(?:[A-Za-z]{3}|\d{1,2})-\d{2,4}`;
-const CUR = String.raw`(?:INR|Rs\.?)\s*`;
-const MASK = String.raw`[Xx*]*`;
-
-/**
- * Alert formats of the banks the family uses, from the bank's own messages. Each gives (1) the account's last digits, (2) the date of the
- * balance and (3) the balance: always the balance after the transaction, never the amount moved. A format that changes stops matching
- * and the email goes to the AI reader instead, so a rule never guesses.
- */
-const BANK_RULES: { bank: string; re: RegExp }[] = [
-  // YES: "... your A/C. No. XX1234 on 28-OCT-2026 ... Available Balance on 28-OCT-26 is INR 1,23,456.78" (also "on 14-SEP-2026 12:43:48")
-  {
-    bank: 'YES',
-    re: new RegExp(
-      String.raw`A\/?C\.?\s*No\.?\s*:?\s*${MASK}(\d{3,4})\b.{0,400}?Available Balance on\s+(${DMY})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?\s+is\s+${CUR}(${AMT})`,
-      'i',
-    ),
-  },
-  // RBL: "your a/c no. ending XX1234 has been debited for INR 1,23,456.78 on 28-10-2026 at 12:57:37 ... Your available balance is INR 1,23,456.78."
-  {
-    bank: 'RBL',
-    re: new RegExp(
-      String.raw`a\/c\s*no\.?\s*ending\s+${MASK}(\d{3,4})\b.{0,300}?\bon\s+(${DMY}).{0,300}?available balance is\s+${CUR}(${AMT})`,
-      'i',
-    ),
-  },
-  // Equitas: "The balance in A/c No XXXXXXXX1234 at M P NAGAR as of 06-OCT-2026 is INR 1,23,456.78."
-  {
-    bank: 'EQUITAS',
-    re: new RegExp(
-      String.raw`balance in A\/c\s*No\.?\s*${MASK}(\d{3,4})\b.{0,120}?as of\s+(${DMY})\s+is\s+${CUR}(${AMT})`,
-      'i',
-    ),
-  },
-  // Equitas: "... debited from account # XXXXXXXX1234 Ref towards ... on 30-SEP-2026. The available balance is INR 1,23,456.78."
-  {
-    bank: 'EQUITAS',
-    re: new RegExp(
-      String.raw`(?:debited from|credited to)\s+(?:your\s+)?account\s*#?\s*${MASK}(\d{3,4})\b.{0,400}?\bon\s+(${DMY})\.?\s*.{0,40}?available balance is\s+${CUR}(${AMT})`,
-      'i',
-    ),
-  },
-  // ESAF: "... credited to your ESAF Small Finance Bank account XXXXXXXX1234 ... Date & Time SEP 08, 2026 01:36 PM ... Ledger Balance (INR) 123456.78"
-  {
-    bank: 'ESAF',
-    re: new RegExp(
-      String.raw`account\s+${MASK}(\d{3,4})\b.{0,400}?Date\s*&(?:amp;)?\s*Time\s*:?\s*([A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4}).{0,200}?Ledger Balance\s*\(INR\)\s*:?\s*(${AMT})`,
-      'i',
-    ),
-  },
-  // IDFC FIRST: "Your A/C XXXXXXX1234 has been credited with INR 1,23,456.78 on 08-09-2026 17:03:06 vide NEFT ... New balance is INR 1,23,456.78."
-  {
-    bank: 'IDFC',
-    re: new RegExp(
-      String.raw`A\/C\s+${MASK}(\d{3,4})\s+has been (?:credited|debited).{0,200}?\bon\s+(${DMY}).{0,400}?New balance is\s+${CUR}(${AMT})`,
-      'i',
-    ),
-  },
-  // Jana: "Your Jana Bank A/c no. XX1234 is credited with INR 1,23,456.78 on 30-SEP-2026. ... Your account balance is INR 1,23,456.78."
-  {
-    bank: 'JANA',
-    re: new RegExp(
-      String.raw`A\/c\s*no\.?\s*${MASK}(\d{3,4})\b.{0,200}?\bon\s+(${DMY})\..{0,300}?account balance is\s+${CUR}(${AMT})`,
-      'i',
-    ),
-  },
-];
 
 /** Every domain a bank's alerts and statements may come from, for searching a whole mailbox for them. */
 export function bankSenderDomains(): string[] {
@@ -312,54 +247,47 @@ export function senderDomain(from: string): string {
   return addr.split('@')[1] ?? '';
 }
 
-const domainBelongs = (domain: string, bank: string) => bankForDomain(domain) === bank;
+/** Whether a template is for this sender's bank (its key, or its name however written). */
+export function templateForBank(templateBank: string, senderBank: string | null): boolean {
+  if (!senderBank) return false;
+  return (
+    templateBank.toUpperCase() === senderBank ||
+    bankNamesMatch(templateBank, bankDisplayName(senderBank)) ||
+    bankNamesMatch(templateBank, senderBank)
+  );
+}
 
-export function parseBankEmail(e: EmailInput): EmailOutcome {
+/**
+ * A balance from the bank's own alert, read with the alert formats in force (Settings > Bank alert formats; the built-ins when none
+ * are given). A format is used only for e-mails from its own bank's address (also inside a forward of it); anything else goes to the
+ * AI reader, so a format never guesses.
+ */
+export function parseBankEmail(
+  e: EmailInput,
+  templates: AlertTemplate[] = BUILT_IN_TEMPLATES,
+): EmailOutcome {
   const domain = senderDomain(e.from);
   const text = e.text.replace(/\s+/g, ' ');
-
-  // HDFC: "Available balance in your account ending XX1234 is Rs. INR 1,23,456.78 as on 25-OCT-26."
-  const hdfc =
-    /available balance in your account ending\s+[Xx*]*(\d{3,4})\s+is\s+(?:Rs\.?\s*)?(?:INR\s*)?([\d,]+(?:\.\d+)?)\s+as on\s+(\d{1,2}-[A-Za-z]{3}-\d{2,4})/i.exec(
-      text,
-    );
-  if (hdfc) {
-    const amount = parseAmount(hdfc[2]!);
-    const asOf = parseBankDate(hdfc[3]!);
-    if (amount !== null && asOf)
-      return {
-        kind: 'balance',
-        reading: {
-          bank: 'HDFC',
-          last4: hdfc[1]!.slice(-4),
-          amount,
-          currency: 'INR',
-          asOf,
-          source: 'rule',
-          senderVerified: domainBelongs(domain, 'HDFC'),
-        },
-      };
-  }
-
-  // the other banks' alerts, each read only from that bank's own address (also inside a forward of it); anything else goes to the AI
   const sender = bankForDomain(domain);
-  for (const rule of BANK_RULES) {
-    if (rule.bank !== sender) continue;
-    const m = rule.re.exec(text);
-    if (!m) continue;
-    const amount = parseAmount(m[3]!);
-    const asOf = parseBankDate(m[2]!);
-    if (amount === null || !asOf) continue;
+
+  for (const t of templates) {
+    if (!t.enabled || t.kind !== 'balance') continue;
+    // HDFC's balance alert is read from any sender and trusted only from HDFC's own address (as it always was)
+    const own = templateForBank(t.bank, sender);
+    if (!own && !t.anySender) continue;
+    const f = readWithTemplate(t.template, text);
+    if (!f || f.account === null || f.balance === null || !f.date) continue;
     return {
       kind: 'balance',
       reading: {
-        bank: BANK_NAMES[rule.bank] ?? rule.bank,
-        last4: m[1]!.slice(-4),
-        amount,
+        bank: bankDisplayName(own && sender ? sender : t.bank),
+        last4: f.account,
+        amount: f.balance,
         currency: 'INR',
-        asOf,
+        asOf: f.date,
         source: 'rule',
-        senderVerified: true,
+        senderVerified: own,
+        templateId: t.id,
       },
     };
   }

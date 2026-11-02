@@ -18,9 +18,11 @@ import {
   parseJsonLoosely,
   aiJson,
   redactForAi,
+  templateForBank,
   type AiHttp,
   type AiProvider,
 } from './bank-email';
+import { BUILT_IN_TEMPLATES, readWithTemplate, type AlertTemplate } from './alert-template';
 
 export interface DepositCredit {
   /** the bank's key from the sender's address (YES, HDFC, ...) or the bank's name the AI read */
@@ -153,16 +155,54 @@ function creditDay(t: string, receivedOn?: string): string | null {
 }
 
 /**
+ * A deposit paid back, read with one of the bank's payout formats (Settings > Bank alert formats): the first enabled one for the
+ * sender's bank that reads the amount and an account or deposit number. Null when none does.
+ */
+export function readPayoutTemplate(
+  e: { bank: string | null; subject: string; text: string; receivedOn?: string },
+  templates: AlertTemplate[] = BUILT_IN_TEMPLATES,
+): (DepositCredit & { templateId: string }) | null {
+  if (!e.bank) return null;
+  const t0 = `${e.subject}. ${e.text}`.replace(/\s+/g, ' ');
+  for (const t of templates) {
+    if (!t.enabled || t.kind !== 'payout' || !templateForBank(t.bank, e.bank)) continue;
+    const f = readWithTemplate(t.template, t0);
+    if (!f || !(f.amount && f.amount > 0) || (!f.account && !f.deposit)) continue;
+    const on = f.date ?? e.receivedOn ?? null;
+    if (!on) continue;
+    return {
+      bank: e.bank,
+      depositLast4: f.deposit,
+      accountLast4: f.account,
+      amount: f.amount,
+      on,
+      source: 'rule',
+      senderVerified: true,
+      templateId: t.id,
+    };
+  }
+  return null;
+}
+
+/**
  * A deposit paid back, read by rule from the bank's own e-mail. Null when the e-mail is not one, or when the amount cannot be read
  * without guessing (the AI is then asked).
  */
-export function parseDepositCredit(e: {
-  /** the bank key from the sender's domain (bankForDomain), null when the sender is not a bank */
-  bank: string | null;
-  subject: string;
-  text: string;
-  receivedOn?: string;
-}): DepositCredit | null {
+export function parseDepositCredit(
+  e: {
+    /** the bank key from the sender's domain (bankForDomain), null when the sender is not a bank */
+    bank: string | null;
+    subject: string;
+    text: string;
+    receivedOn?: string;
+  },
+  templates: AlertTemplate[] = BUILT_IN_TEMPLATES,
+): DepositCredit | null {
+  const byTemplate = readPayoutTemplate(e, templates);
+  if (byTemplate) {
+    const { templateId: _t, ...c } = byTemplate;
+    return c;
+  }
   if (!e.bank || !looksLikeDepositCredit(e.subject, e.text)) return null;
   const t = `${e.subject}. ${e.text}`.replace(/\s+/g, ' ');
   const amount = paidAmount(t);

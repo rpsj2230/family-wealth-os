@@ -22,6 +22,7 @@ import {
   importCasAttachments,
   importTaxFile,
   importBankStatementMail,
+  loadAlertTemplates,
   loadOpenDeposits,
   loadSettings,
   settleDepositPayout,
@@ -371,9 +372,14 @@ async function main() {
     ).map((r) => r.message_id as string),
   );
   for (const m of messages) if (again.has(m.messageId)) m.reread = true;
+  // the bank alert formats in force: the built-ins with your changes (Settings > Bank alert formats)
+  const templates = await loadAlertTemplates(db, hh);
+  const changed = templates.filter((t) => !t.builtIn).length;
+  if (changed > 0) console.log(`Bank alert formats: ${changed} of yours in force.`);
   const report = await runInbox(messages, io, {
     today,
     ai,
+    templates,
     trustedForwarders: [...trustedForwarders],
     forwardUtcOffsetHours: inboxSettings.forwardUtcOffsetHours,
   });
