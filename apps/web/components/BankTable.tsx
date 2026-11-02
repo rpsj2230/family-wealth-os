@@ -45,7 +45,7 @@ export function UpdatedCell({
   asOf: string | null;
   source: { label: string; kind: 'auto' | 'manual' | 'calc' | 'import' | 'none' };
   /** an email or statement reading older than the value shown: it was fetched but does not count */
-  olderEmail?: { asOf: string; amount: number } | null;
+  olderEmail?: { asOf: string; amount: number; source?: 'email' | 'statement' } | null;
 }) {
   const word =
     source.kind === 'calc'
@@ -61,9 +61,14 @@ export function UpdatedCell({
       {olderEmail && (
         <span
           className="updnote"
-          title={`A bank email dated ${fmtDate(olderEmail.asOf)} (${formatInr(Math.round(olderEmail.amount))}) was fetched, but a value with a later date is shown, so it does not count. Open it in Bank emails to use it anyway.`}
+          title={
+            olderEmail.source === 'statement'
+              ? `The bank statement gives ${formatInr(Math.round(olderEmail.amount))} on ${fmtDate(olderEmail.asOf)}, but a value with a later date is shown, so it does not count.`
+              : `A bank email dated ${fmtDate(olderEmail.asOf)} (${formatInr(Math.round(olderEmail.amount))}) was fetched, but a value with a later date is shown, so it does not count. Open it in Bank emails to use it anyway.`
+          }
         >
-          email {fmtDate(olderEmail.asOf)} is older
+          {olderEmail.source === 'statement' ? 'bank statement' : 'email'}{' '}
+          {fmtDate(olderEmail.asOf)} is older
         </span>
       )}
     </div>
