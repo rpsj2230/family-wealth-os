@@ -109,3 +109,26 @@ jobs:
                   or i.name ilike '%idfc%' or i.name ilike '%esaf%')
            order by f.maturity_on;
           SQL
+      - name: Deposits paid back in the last 30 days, and where their money went (dates and yes/no only)
+        run: |
+          url="$(scripts/db-url.sh)"
+          psql "$url" -v ON_ERROR_STOP=0 <<'SQL'
+          \echo '== deposits ended in the last 30 days'
+          select i.name as bank, f.maturity_on, f.ended_on, a.status, a.linked_last4,
+                 (select count(*) from public.money_moves m where m.from_asset_id = a.id and m.kind = 'fd_proceeds') as proceeds_moves,
+                 (select string_agg(distinct coalesce(t.identifier_last4, '?') || ' on ' || m.moved_on || ' (' || m.source || ', ' || m.status || ')', '; ')
+                    from public.money_moves m join public.assets t on t.id = m.to_asset_id
+                   where m.from_asset_id = a.id and m.kind = 'fd_proceeds') as went_into
+            from public.fixed_deposits f join public.assets a on a.id = f.asset_id
+            left join public.institutions i on i.id = a.institution_id
+           where coalesce(f.ended_on, f.maturity_on) >= current_date - 30 and coalesce(f.ended_on, f.maturity_on) <= current_date + 3
+           order by 1, 2;
+          \echo '== the accounts that money went into: their latest balances (date, source) against the day of the payout'
+          select i.name as bank, t.identifier_last4 as last4, max(m.moved_on) as paid_on,
+                 (select o.as_of || ' ' || o.source from public.observations o where o.asset_id = t.id and o.kind = 'balance' and o.superseded_by is null order by o.as_of desc, o.created_at desc limit 1) as latest_balance,
+                 (select count(*) from public.statement_lines l where l.asset_id = t.id and l.txn_on >= max(m.moved_on) - 1) as lines_since
+            from public.money_moves m join public.assets t on t.id = m.to_asset_id
+            left join public.institutions i on i.id = t.institution_id
+           where m.kind = 'fd_proceeds' and m.moved_on >= current_date - 30
+           group by i.name, t.identifier_last4, t.id;
+          SQL
