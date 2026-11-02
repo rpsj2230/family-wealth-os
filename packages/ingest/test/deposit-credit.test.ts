@@ -849,7 +849,7 @@ describe('runInbox: payouts in several e-mails settle together', () => {
     expect(updated.map((u) => u.id).sort()).toEqual(['n1', 'n2', 'old1']);
     expect(updated.every((u) => u.outcome === 'applied')).toBe(true);
     expect(updated[0]!.reason).toMatch(
-      /3 credits .* are the 1 deposits? at YES Bank due then; 1 marked matured/,
+      /3 credits .* are the deposit at YES Bank due then; 1 marked matured/,
     );
     expect(lines).toHaveLength(3);
     expect(rep.needsReview).toBe(0);

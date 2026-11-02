@@ -858,7 +858,7 @@ async function settlePayoutGroups(
             words: 'Deposit paid back',
             messageId: c.messageId,
           });
-    const reason = `deposit paid back: ${g.credits.length} credits of ${rupees(g.total)} in all on ${g.on} are the ${g.deposits.length} deposits at ${g.bankName} due then; ${settled} marked matured${g.accountId ? ' and the money placed in the account it was paid into' : '; say which account it went into on Explain movements'}`;
+    const reason = `deposit paid back: ${g.credits.length} credits of ${rupees(g.total)} in all on ${g.on} are ${g.deposits.length === 1 ? 'the deposit' : `the ${g.deposits.length} deposits`} at ${g.bankName} due then; ${settled} marked matured${g.accountId ? ' and the money placed in the account it was paid into' : '; say which account it went into on Explain movements'}`;
     for (const id of g.messageIds)
       await io.updateRow(id, { outcome: 'applied', reason, assetId: g.deposits[0]!.depositId });
     report.applied += g.messageIds.length;
