@@ -141,3 +141,73 @@
 .afparts dd {
   margin: 0;
 }
+
+/* At a glance: banks against the two kinds of format */
+.af-table th[scope='row'] {
+  white-space: nowrap;
+}
+.af-table tr.af-other th,
+.af-table tr.af-other td {
+  opacity: 0.75;
+}
+.af-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.af-state {
+  display: inline-block;
+  border: 0;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+  background: var(--soft);
+  color: var(--fg);
+  white-space: nowrap;
+}
+.af-state.af-add {
+  background: var(--primary);
+  color: var(--primary-fg);
+  font-weight: 600;
+}
+.af-state.ok {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+.af-state.warn {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+.af-state.miss {
+  background: var(--bad-bg);
+  color: var(--fail);
+  cursor: default;
+}
+.af-state.off {
+  background: var(--soft);
+  color: var(--muted);
+}
+.af-addbox {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.af-addbox h4 {
+  margin: 0 0 8px;
+}
+details.afbank {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0 12px;
+  margin: 8px 0;
+  background: var(--card);
+}
+details.afbank[open] {
+  padding-bottom: 12px;
+}
+details.afhelp > summary {
+  cursor: pointer;
+}

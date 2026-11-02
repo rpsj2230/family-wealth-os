@@ -1,10 +1,11 @@
 import Link from 'next/link';
-import { bankDisplayName } from '@fwos/ingest';
+import { bankDisplayName, bankNamesMatch } from '@fwos/ingest';
 import { BUILT_IN_TEMPLATES, effectiveTemplates } from '@fwos/ingest/src/alert-template';
 import { loadTemplateRows, templateOfRow } from '@fwos/data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { PageHead } from '@/components/PageHead';
 import { loadContext } from '@/lib/data';
+import { accountsOrder } from '@/lib/accounts-order';
 import { AlertFormats, type FormatItem } from './AlertFormats';
 import '../settings.css';
 import './alert-formats.css';
@@ -19,9 +20,13 @@ export default async function AlertFormatsPage() {
   const { supabase, householdId } = await loadContext();
   if (!householdId) return <p>Create your household on the dashboard first.</p>;
   const db = supabase as unknown as SupabaseClient;
-  const [rows, inst] = await Promise.all([
+  const [rows, inst, held] = await Promise.all([
     loadTemplateRows(db, householdId),
-    supabase.from('institutions').select('name').order('name'),
+    supabase.from('institutions').select('id, name').order('name'),
+    supabase
+      .from('assets')
+      .select('id, type, institution_id, sort_order, status')
+      .in('type', ['bank_account', 'fixed_deposit']),
   ]);
   const yours = rows.map(templateOfRow);
   const inForce = effectiveTemplates(BUILT_IN_TEMPLATES, yours);
@@ -35,6 +40,27 @@ export default async function AlertFormatsPage() {
       bankLabel: bankDisplayName(builtIn?.bank ?? t.bank),
     };
   });
+  // the banks you hold, in the order of the Accounts page (a bank only with accounts or deposits closed long ago is still listed)
+  const instName = new Map(
+    ((inst.data ?? []) as { id: string; name: string }[]).map((i) => [i.id, i.name]),
+  );
+  const heldRows = (held.data ?? []) as {
+    id: string;
+    type: string;
+    institution_id: string | null;
+    sort_order: number | null;
+    status: string;
+  }[];
+  const { bankOrder } = accountsOrder(heldRows, (id) => instName.get(id));
+  const yourBanks = Object.keys(bankOrder).sort((a, b) => bankOrder[a]! - bankOrder[b]!);
+  // each format under your bank of that name, else under the bank it is written for
+  const groupOf = (i: FormatItem) =>
+    yourBanks.find((b) => bankNamesMatch(b, i.t.bank) || bankNamesMatch(b, i.bankLabel)) ??
+    i.bankLabel;
+  const grouped = items.map((i) => ({ ...i, group: groupOf(i) }));
+  const otherBanks = [...new Set(grouped.map((i) => i.group))]
+    .filter((b) => !yourBanks.includes(b))
+    .sort();
   const banks = [
     ...new Set([
       ...((inst.data ?? []) as { name: string }[]).map((i) => i.name),
@@ -64,7 +90,14 @@ export default async function AlertFormatsPage() {
           </Link>
         }
       />
-      <AlertFormats items={items} banks={banks} />
+      <AlertFormats
+        items={grouped}
+        banks={banks}
+        rows={[
+          ...yourBanks.map((b) => ({ bank: b, yours: true })),
+          ...otherBanks.map((b) => ({ bank: b, yours: false })),
+        ]}
+      />
     </>
   );
 }

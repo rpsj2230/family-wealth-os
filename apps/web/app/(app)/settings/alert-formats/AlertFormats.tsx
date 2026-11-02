@@ -20,6 +20,14 @@ export interface FormatItem {
   /** your stored row, when you changed or added it */
   rowId: string | null;
   bankLabel: string;
+  /** the bank it is listed under: yours of that name, else the bank it is written for */
+  group?: string;
+}
+
+/** One row of the overview: a bank, and whether you hold it. */
+export interface BankRow {
+  bank: string;
+  yours: boolean;
 }
 
 const KIND_LABEL: Record<TemplateKind, string> = {
@@ -62,13 +70,16 @@ function Editor({
   item,
   banks,
   onDone,
+  preset,
 }: {
   item: FormatItem | null;
   banks: string[];
   onDone?: () => void;
+  /** a new format for this bank and kind (from the overview's "Add") */
+  preset?: { bank: string; kind: TemplateKind } | undefined;
 }) {
   const t = item?.t;
-  const [kind, setKind] = useState<TemplateKind>(t?.kind ?? 'payout');
+  const [kind, setKind] = useState<TemplateKind>(t?.kind ?? preset?.kind ?? 'payout');
   const [template, setTemplate] = useState(t?.template ?? '');
   const [sample, setSample] = useState(t?.sample ?? '');
   const { res, act, pending } = useForm(async (p, f) => {
@@ -92,13 +103,19 @@ function Editor({
       <input type="hidden" name="replaces" value={replaces} />
       <div className="formgrid">
         <Field label="Name">
-          <input name="name" defaultValue={t?.name ?? ''} required />
+          <input
+            name="name"
+            defaultValue={
+              t?.name ?? (preset ? `${preset.bank} ${KIND_LABEL[preset.kind].toLowerCase()}` : '')
+            }
+            required
+          />
         </Field>
         <Field label="Bank" hint="Only e-mails from this bank's own address are read with it.">
           <input
             name="bank"
             list="af-banks"
-            defaultValue={t?.bank ?? ''}
+            defaultValue={t?.bank ?? preset?.bank ?? ''}
             required
             readOnly={!!item?.builtIn}
           />
@@ -302,19 +319,165 @@ function TryEmail({ items }: { items: FormatItem[] }) {
   );
 }
 
-export function AlertFormats({ items, banks }: { items: FormatItem[]; banks: string[] }) {
-  const [adding, setAdding] = useState(false);
-  const groups = useMemo(() => {
-    const m = new Map<string, FormatItem[]>();
-    for (const i of items) (m.get(i.bankLabel) ?? m.set(i.bankLabel, []).get(i.bankLabel)!).push(i);
-    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [items]);
+type Cell = { kind: TemplateKind; list: FormatItem[] };
+const KINDS: TemplateKind[] = ['balance', 'payout'];
+
+/** What a format's cell says: in use as built, changed, added, not checked, or off. */
+function stateOf(i: FormatItem): { label: string; tone: string } {
+  if (!i.t.enabled) return { label: 'Off', tone: 'off' };
+  if (!i.builtIn) return { label: 'Added by you', tone: 'ok' };
+  if (i.rowId) return { label: 'Changed by you', tone: 'ok' };
+  if (i.t.unverified) return { label: 'Not checked', tone: 'warn' };
+  return { label: 'Built in', tone: 'ok' };
+}
+
+export function AlertFormats({
+  items,
+  banks,
+  rows = [],
+}: {
+  items: FormatItem[];
+  banks: string[];
+  /** the overview's rows: your banks in the Accounts page order, then the others a format is written for */
+  rows?: BankRow[];
+}) {
+  const [adding, setAdding] = useState<{ bank: string; kind: TemplateKind } | null | 'blank'>(null);
+  const [openBank, setOpenBank] = useState<string | null>(null);
+  const groupName = (i: FormatItem) => i.group ?? i.bankLabel;
+  const table = useMemo(
+    () =>
+      (rows.length
+        ? rows
+        : [...new Set(items.map(groupName))].sort().map((bank) => ({ bank, yours: true }))
+      ).map((r) => ({
+        ...r,
+        cells: KINDS.map((kind): Cell => ({
+          kind,
+          list: items.filter((i) => groupName(i) === r.bank && i.t.kind === kind),
+        })),
+      })),
+    [items, rows],
+  );
+  const missing = table
+    .filter((r) => r.yours)
+    .reduce((n, r) => n + r.cells.filter((c) => c.list.length === 0).length, 0);
+  const show = (bank: string) => {
+    setOpenBank(bank);
+    setTimeout(
+      () => document.getElementById(`bank-${bank}`)?.scrollIntoView({ behavior: 'smooth' }),
+      30,
+    );
+  };
 
   return (
     <>
-      <TryEmail items={items} />
-      <section className="card form">
-        <h3>Parts you can use</h3>
+      <section className="card afgrid" aria-labelledby="af-glance">
+        <h3 id="af-glance">At a glance</h3>
+        <p className="muted small">
+          Your banks in the order of the Accounts page, then the other banks a format is written
+          for.{' '}
+          {missing > 0
+            ? `${missing} format${missing === 1 ? '' : 's'} missing for your banks: `
+            : 'Every bank of yours has both formats. '}
+          {missing > 0 &&
+            'press Add, paste one real e-mail from that bank into the sample, and mark the parts.'}
+        </p>
+        <div className="tablewrap">
+          <table className="tbl af-table" data-testid="af-grid">
+            <thead>
+              <tr>
+                <th scope="col">Bank</th>
+                {KINDS.map((k) => (
+                  <th key={k} scope="col">
+                    {KIND_LABEL[k]}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {table.map((r) => (
+                <tr key={r.bank} className={r.yours ? '' : 'af-other'}>
+                  <th scope="row">
+                    {r.bank}
+                    {!r.yours && <span className="muted small"> · not held</span>}
+                  </th>
+                  {r.cells.map((c) => (
+                    <td key={c.kind}>
+                      {c.list.length === 0 ? (
+                        r.yours ? (
+                          <span className="af-cell">
+                            <span className="af-state miss">Missing</span>
+                            <button
+                              type="button"
+                              className="af-state af-add"
+                              onClick={() => {
+                                setAdding({ bank: r.bank, kind: c.kind });
+                                setTimeout(
+                                  () =>
+                                    document
+                                      .getElementById('af-add')
+                                      ?.scrollIntoView({ behavior: 'smooth' }),
+                                  30,
+                                );
+                              }}
+                            >
+                              Add
+                            </button>
+                          </span>
+                        ) : (
+                          <span className="muted">–</span>
+                        )
+                      ) : (
+                        <span className="af-cell">
+                          {[...new Set(c.list.map((i) => stateOf(i).label))].map((label) => {
+                            const n = c.list.filter((i) => stateOf(i).label === label);
+                            return (
+                              <button
+                                key={label}
+                                type="button"
+                                className={`af-state ${stateOf(n[0]!).tone}`}
+                                title={n.map((i) => i.t.name).join('\n')}
+                                onClick={() => show(r.bank)}
+                              >
+                                {n.length > 1 ? `${n.length} ${label.toLowerCase()}` : label}
+                              </button>
+                            );
+                          })}
+                        </span>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {adding && (
+          <div id="af-add" className="af-addbox form">
+            <h4>
+              {adding === 'blank'
+                ? 'A new format'
+                : `New ${KIND_LABEL[adding.kind].toLowerCase()} format for ${adding.bank}`}
+            </h4>
+            <Editor
+              key={adding === 'blank' ? 'blank' : `${adding.bank}|${adding.kind}`}
+              item={null}
+              banks={banks}
+              preset={adding === 'blank' ? undefined : adding}
+              onDone={() => setAdding(null)}
+            />
+            <button type="button" className="btn ghost" onClick={() => setAdding(null)}>
+              Close
+            </button>
+          </div>
+        )}
+      </section>
+
+      <details className="card afhelp">
+        <summary>
+          <strong>Try an e-mail, and the parts a format can use</strong>
+        </summary>
+        <TryEmail items={items} />
         <dl className="afparts small">
           <div>
             <dt>{'{account}'}</dt>
@@ -352,21 +515,35 @@ export function AlertFormats({ items, banks }: { items: FormatItem[]; banks: str
           or {'{deposit}'}; a balance format needs {'{account}'}, {'{date}'} and {'{balance}'}.
         </p>
         <div className="afactions">
-          <button type="button" className="btn primary" onClick={() => setAdding((a) => !a)}>
-            {adding ? 'Close' : 'Add a format'}
+          <button type="button" className="btn" onClick={() => setAdding('blank')}>
+            Add a format for another bank
           </button>
         </div>
-        {adding && <Editor item={null} banks={banks} onDone={() => setAdding(false)} />}
-      </section>
+      </details>
 
-      {groups.map(([bank, list]) => (
-        <section key={bank} className="afbank">
-          <h2>{bank}</h2>
-          {list.map((i) => (
-            <FormatCard key={i.t.id} item={i} banks={banks} />
-          ))}
-        </section>
-      ))}
+      {table
+        .filter((r) => r.cells.some((c) => c.list.length))
+        .map((r) => (
+          <details
+            key={`${r.bank}|${openBank === r.bank}`}
+            className="afbank"
+            id={`bank-${r.bank}`}
+            open={openBank === r.bank}
+          >
+            <summary>
+              <strong>{r.bank}</strong>{' '}
+              <span className="muted small">
+                {r.cells.reduce((n, c) => n + c.list.length, 0)} format
+                {r.cells.reduce((n, c) => n + c.list.length, 0) === 1 ? '' : 's'}
+              </span>
+            </summary>
+            {r.cells
+              .flatMap((c) => c.list)
+              .map((i) => (
+                <FormatCard key={i.t.id} item={i} banks={banks} />
+              ))}
+          </details>
+        ))}
     </>
   );
 }
