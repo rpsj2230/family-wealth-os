@@ -407,7 +407,8 @@ async function afterRules(household: string) {
   // are all the statements here?
   const real = stored.statements.filter((x) => x.file_label !== ALERTS_FILE);
   const recs = new Map<string, string[]>();
-  for (const o of loaded.obsRows) recs.set(o.asset_id, [...(recs.get(o.asset_id) ?? []), o.as_of]);
+  for (const o of loaded.obsRows.filter((x) => x.source !== 'statement'))
+    recs.set(o.asset_id, [...(recs.get(o.asset_id) ?? []), o.as_of]);
   const today = loaded.today.toISOString().slice(0, 10);
   const accts = loaded.assetRows
     .filter(

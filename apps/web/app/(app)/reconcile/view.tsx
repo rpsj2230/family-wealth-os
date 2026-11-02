@@ -411,7 +411,9 @@ function coverageOf(
 ) {
   const bank = loaded.bank!;
   const recs = new Map<string, string[]>();
-  for (const o of loaded.obsRows) recs.set(o.asset_id, [...(recs.get(o.asset_id) ?? []), o.as_of]);
+  // the account's first record: a balance a statement proved (its opening, on the day before it starts) is not one
+  for (const o of loaded.obsRows.filter((x) => x.source !== 'statement'))
+    recs.set(o.asset_id, [...(recs.get(o.asset_id) ?? []), o.as_of]);
   const accounts = loaded.assetRows
     .filter(
       (a) =>
