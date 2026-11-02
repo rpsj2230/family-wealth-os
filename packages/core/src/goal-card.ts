@@ -54,11 +54,18 @@ export function goalCardFigures(i: GoalCardInput): GoalCardFigures {
 
 /** Where one goal stands today and where its pace takes it, in the figures the Goals page shows. Pure. */
 export interface GoalProgress {
-  /** what the goal costs in today's rupees; null when no target is set */
+  /**
+   * the goal: what it will cost on its target date (the target typed in today's rupees, grown at the goal's cost inflation);
+   * the typed target itself when there is no date or the date has passed; null when no target is set
+   */
   target: number | null;
+  /** true when target is the cost on the target date; false when it is the typed figure (no date, or the date has passed) */
+  targetIsThen: boolean;
+  /** the target as typed, in today's rupees */
+  targetToday: number | null;
   /** worth today of the money set aside for the goal */
   collected: number;
-  /** target − collected in today's rupees, never below 0; null when no target */
+  /** target − collected, never below 0; null when no target */
   left: number | null;
   /** collected ÷ target, in percent (may pass 100); null when no target */
   achievedPct: number | null;
@@ -81,8 +88,10 @@ export function goalProgress(i: {
   allocated: number;
   proj: GoalProjection;
 }): GoalProgress {
-  const target = i.targetToday && i.targetToday > 0 ? i.targetToday : null;
+  const targetToday = i.targetToday && i.targetToday > 0 ? i.targetToday : null;
   const p = i.proj;
+  const then = targetToday !== null && p.futureCost !== null && p.futureCost > 0;
+  const target = then ? p.futureCost : targetToday;
   const verdict: GoalProgress['verdict'] =
     p.status === 'on_track'
       ? 'hit'
@@ -94,6 +103,8 @@ export function goalProgress(i: {
   const live = verdict === 'hit' || verdict === 'miss';
   return {
     target,
+    targetIsThen: then,
+    targetToday,
     collected: i.allocated,
     left: target === null ? null : Math.max(0, target - i.allocated),
     achievedPct: target === null ? null : (i.allocated / target) * 100,
@@ -106,7 +117,7 @@ export function goalProgress(i: {
   };
 }
 
-/** All goals together: the totals across goals that have a target, and how many will be hit at the current pace. Pure. */
+/** All goals together: the totals across goals that have a target (each at its own date), and how many will be hit at the current pace. Pure. */
 export function goalsOverview(rows: GoalProgress[]): {
   target: number;
   collected: number;

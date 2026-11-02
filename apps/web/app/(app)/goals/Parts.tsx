@@ -140,15 +140,14 @@ function PaceBox({ g, pr }: { g: GoalModel; pr: GoalProgress }) {
         <span aria-hidden="true">{hit ? '✓ ' : '✕ '}</span>
         {hit ? (
           <>
-            <b>Hits the goal</b> with <Amt v={pr.margin ?? 0} /> to spare (
-            <Amt v={pr.marginToday ?? 0} /> in today’s money).
+            <b>Hits the goal</b> with <Amt v={pr.margin ?? 0} /> to spare.
           </>
         ) : (
           <>
             <b>
               Falls short by <Amt v={-(pr.margin ?? 0)} />
-            </b>{' '}
-            (<Amt v={-(pr.marginToday ?? 0)} /> in today’s money).
+            </b>
+            .
           </>
         )}{' '}
         {g.pace.reachOn === null
@@ -229,7 +228,15 @@ export function GoalCard({
         <div>
           <dt>Goal</dt>
           <dd>{pr.target === null ? '—' : <Amt v={pr.target} />}</dd>
-          <span>in today’s prices</span>
+          <span>
+            {pr.target === null
+              ? 'no target set'
+              : pr.targetIsThen && g.targetDate
+                ? `needed by ${monthYear(g.targetDate)}`
+                : g.targetDate
+                  ? 'the date has passed'
+                  : 'no date set'}
+          </span>
         </div>
         <div>
           <dt>Collected</dt>
@@ -243,7 +250,7 @@ export function GoalCard({
         <div>
           <dt>Left</dt>
           <dd>{pr.left === null ? '—' : <Amt v={pr.left} />}</dd>
-          <span>in today’s prices</span>
+          <span>still to collect</span>
         </div>
         <div className="pct">
           <dt>Achieved</dt>
@@ -357,7 +364,7 @@ export function GoalCard({
                   </select>
                 </label>
                 <label>
-                  Target in today’s ₹
+                  Target in today’s prices (₹)
                   <input
                     name="target"
                     inputMode="decimal"

@@ -67,7 +67,7 @@ export function GoalsView({
     <>
       <PageHead
         title={title}
-        subtitle="Each goal’s target, how much is collected for it, how much is left, and whether the current pace hits it on time. A holding can serve several goals; its value is counted once."
+        subtitle="Each goal’s amount on its date (its target in today’s prices, grown at its cost inflation), how much is collected for it, how much is left, and whether the current pace hits it on time. A holding can serve several goals; its value is counted once."
         pills={[
           { label: `${goals.length} goal${goals.length === 1 ? '' : 's'}`, tone: 'info' },
           ...(all.hit > 0 ? [{ label: `${all.hit} will hit`, tone: 'ok' as const }] : []),
@@ -98,7 +98,7 @@ export function GoalsView({
           <div className="kpi-value">
             <Amt v={all.target} />
           </div>
-          <div className="kpi-sub muted">in today’s prices</div>
+          <div className="kpi-sub muted">needed, each goal on its own date</div>
         </article>
         <article className="kpi">
           <div className="kpi-label">Collected</div>
@@ -121,7 +121,7 @@ export function GoalsView({
           <div className="kpi-value">
             <Amt v={all.left} />
           </div>
-          <div className="kpi-sub muted">in today’s prices</div>
+          <div className="kpi-sub muted">to reach every goal</div>
         </article>
         <article
           className={`kpi ${all.miss > 0 ? 'gl-kpi-miss' : all.hit > 0 ? 'gl-kpi-hit' : ''}`}
@@ -175,7 +175,7 @@ export function GoalsView({
                     <tr>
                       <th scope="col">Goal</th>
                       <th scope="col" className="num">
-                        Target
+                        Needed
                       </th>
                       <th scope="col" className="num">
                         Collected
@@ -205,7 +205,7 @@ export function GoalsView({
                               {g.targetDate ? `by ${monthYear(g.targetDate)}` : 'no date set'}
                             </div>
                           </th>
-                          <td className="num" data-label="Target">
+                          <td className="num" data-label="Needed">
                             {pr.target === null ? '—' : <Amt v={pr.target} />}
                           </td>
                           <td className="num" data-label="Collected">
@@ -233,7 +233,7 @@ export function GoalsView({
                               <>
                                 <Amt v={pr.projected} />
                                 <div className="muted small">
-                                  of <Amt v={pr.costThen ?? 0} /> then
+                                  {pctWords(pr.projectedPct ?? 0)} of the goal
                                 </div>
                               </>
                             )}
@@ -242,10 +242,10 @@ export function GoalsView({
                             <span className={`gl-badge ${pr.verdict}`}>
                               {VERDICT_LABEL[pr.verdict]}
                             </span>
-                            {pr.marginToday !== null && (
+                            {pr.margin !== null && (
                               <div className="muted small">
-                                {pr.marginToday >= 0 ? 'spare ' : 'short '}
-                                <Amt v={Math.abs(pr.marginToday)} /> today’s ₹
+                                {pr.margin >= 0 ? 'spare ' : 'short '}
+                                <Amt v={Math.abs(pr.margin)} />
                               </div>
                             )}
                           </td>
@@ -296,7 +296,7 @@ export function GoalsView({
                     </select>
                   </label>
                   <label>
-                    Target in today’s ₹ (optional)
+                    Target in today’s prices, ₹ (optional)
                     <input name="target" inputMode="decimal" placeholder="for example 5000000" />
                   </label>
                   <label>
