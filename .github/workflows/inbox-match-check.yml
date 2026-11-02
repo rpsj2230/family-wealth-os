@@ -132,3 +132,20 @@ jobs:
            where m.kind = 'fd_proceeds' and m.moved_on >= current_date - 30
            group by i.name, t.identifier_last4, t.id;
           SQL
+      - name: Yes Bank …0051 and …0037 balances since late September, by source (dates only)
+        run: |
+          url="$(scripts/db-url.sh)"
+          psql "$url" -v ON_ERROR_STOP=0 <<'SQL'
+          \echo '== balances on record'
+          select a.identifier_last4 as last4, o.as_of, o.source, o.confidence, (o.superseded_by is not null) as replaced,
+                 to_char(o.created_at, 'YYYY-MM-DD HH24:MI') as saved_at, left(coalesce(o.source_ref, ''), 30) as ref
+            from public.observations o join public.assets a on a.id = o.asset_id
+            left join public.institutions i on i.id = a.institution_id
+           where i.name ilike '%yes%' and a.identifier_last4 in ('0051', '0037') and o.kind = 'balance' and o.as_of >= '2026-09-25'
+           order by 1, 2, o.created_at;
+          \echo '== e-mails from Yes Bank since late September and what they did'
+          select received_on, outcome, reading->>'last4' as last4, reading->>'asOf' as read_as_of, left(subject, 50) as subject, left(coalesce(reason, ''), 90) as reason
+            from public.inbox_messages
+           where from_domain ilike '%yes%' and received_on >= '2026-09-25'
+           order by received_on, created_at;
+          SQL
