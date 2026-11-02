@@ -39,7 +39,6 @@ test.describe('Accounts (public sample)', () => {
     const kpis = page.getByRole('region', { name: 'Money in banks' });
     await expect(kpis).toContainText('Current value in banks');
     await expect(kpis).toContainText('Fixed deposits');
-    await expect(kpis).toContainText('Updated in');
     await expect(page.locator('details.bankdet').first()).toBeVisible();
     await expect(page.getByText(/Foreign-currency accounts/)).toBeVisible();
     await noSideways(page);

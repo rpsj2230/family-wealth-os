@@ -156,7 +156,8 @@ export function quickRows(
         ownerName: ownerNames[r.ownerId] ?? '',
         currency: br?.currency ?? 'INR',
         recorded: br?.recorded ?? null,
-        recordedOn: br?.asOf ?? null,
+        // the balance's own day (a movement since it may be the row's latest update)
+        recordedOn: br?.balance?.asOf ?? br?.asOf ?? null,
         savingsRate:
           a?.interest_rate !== null && a?.interest_rate !== undefined
             ? String(Math.round(a.interest_rate * 1e6) / 1e4)

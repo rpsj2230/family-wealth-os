@@ -144,7 +144,6 @@ export function SplitBar({
 export function BankOverviewPanel({
   o,
   styles,
-  month,
   scope = null,
   sample = false,
   ex,
@@ -164,7 +163,8 @@ export function BankOverviewPanel({
   inflation?: number | null;
   o: Overview;
   styles: Record<string, PersonStyle>;
-  month: string;
+  /** the month the page is for (kept for callers; the "updated in" card is on Monthly update) */
+  month?: string;
   /** the person chosen in the filter, if any */
   scope?: string | null;
   sample?: boolean;
@@ -172,9 +172,6 @@ export function BankOverviewPanel({
   const to = (path: string) => (sample ? `/demo${path}` : path);
   const empty = o.accounts + o.deposits === 0;
   const w = Object.fromEntries(o.where.map((x) => [x.key, x]));
-  const pctDone = o.interest.journey === null ? null : o.interest.journey;
-  // money held by others is shown only when there is some
-  const legend = o.where.filter((x) => x.key !== 'others' || x.amount !== 0);
   const bankWord = o.banks === 1 ? 'bank' : 'banks';
   const people = o.people.map((p) => ({ ...p, style: styles[p.ownerId] }));
   const typeNames = Object.fromEntries(Object.entries(styles).map(([id, st]) => [id, st.name]));
@@ -374,113 +371,6 @@ export function BankOverviewPanel({
             )}
           </div>
         )}
-        <div className="bv-journey">
-          <WhyHead why={ex['accounts.journey']}>
-            <h3 className="bv-h">
-              {TERMS.invested.label} → {TERMS.currentValue.label} → {TERMS.maturityValue.label}
-            </h3>
-          </WhyHead>
-          {pctDone === null ? (
-            <p className="muted small">
-              No deposit has interest left to earn, so there is no journey to show.
-            </p>
-          ) : (
-            <>
-              <div
-                className="bv-track"
-                role="img"
-                aria-label={`${formatPct(pctDone, 0)} of the total interest earned so far: ${whole(o.interest.earned)} of ${whole(o.interest.total)}`}
-              >
-                <span className="bv-fill" style={{ width: `${pctDone * 100}%` }} />
-                <span className="bv-dot" style={{ left: `${pctDone * 100}%` }} />
-              </div>
-              <dl className="bv-ends">
-                <div>
-                  <dt>{TERMS.invested.label}</dt>
-                  <dd>{formatInrCompact(o.invested)}</dd>
-                </div>
-                <div className="mid">
-                  <dt>{TERMS.currentValue.label}</dt>
-                  <dd>{formatInrCompact(o.current)}</dd>
-                </div>
-                <div className="end">
-                  <dt>{TERMS.maturityValue.label}</dt>
-                  <dd>{formatInrCompact(o.maturity)}</dd>
-                </div>
-              </dl>
-              <p className="bv-jnote">
-                <strong>{formatPct(pctDone, 0)}</strong> of the total interest earned so far:{' '}
-                {formatInrCompact(o.interest.earned)} earned, {formatInrCompact(o.interest.toEarn)}{' '}
-                {TERMS.interestToCome.label.toLowerCase()}.
-              </p>
-            </>
-          )}
-        </div>
-
-        <div className="bv-where">
-          <WhyHead why={ex['accounts.where']}>
-            <h3 className="bv-h">Where the money sits</h3>
-          </WhyHead>
-          <SplitBar
-            caption="Where the money sits"
-            parts={[
-              { key: 'cash', label: w.cash!.label, share: w.cash!.share, className: 'cash' },
-              { key: 'fd', label: w.fd!.label, share: w.fd!.share, className: 'fd' },
-              {
-                key: 'others',
-                label: w.others!.label,
-                share: w.others!.share,
-                className: 'others',
-              },
-            ]}
-          />
-          <ul className="bv-legend" style={{ ['--cols' as string]: legend.length }}>
-            {legend.map((x) => (
-              <li key={x.key}>
-                <span className={`bv-swatch ${x.key}`} aria-hidden="true" />
-                <span className="bv-lname">{x.label}</span>
-                <strong className="bv-lamt">{formatInrCompact(x.amount)}</strong>
-                <span className="bv-lpct">
-                  {formatPct(x.share, 0)} ·{' '}
-                  {x.count === 0 ? 'none' : plural(x.count, x.key === 'fd' ? 'deposit' : 'account')}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <dl className="bv-grid" aria-label="More figures">
-          <Stat
-            label="Largest bank"
-            value={o.topBank ? formatPct(o.topBank.share, 0) : '–'}
-            sub={
-              o.topBank
-                ? `${o.topBank.name} holds ${formatInrCompact(o.topBank.amount)} of the money in banks`
-                : 'no bank yet'
-            }
-            why={ex['accounts.largestBank']}
-          />
-          <Stat
-            label={`Updated in ${month}`}
-            value={
-              <>
-                {o.banksDone}
-                <span className="muted"> / {o.banks}</span>
-              </>
-            }
-            sub={
-              o.needsYou > 0
-                ? `${o.needsYou} need you: old balances or deposits to confirm`
-                : o.oldestUpdate
-                  ? `nothing waiting · oldest balance ${niceDate(o.oldestUpdate)}`
-                  : 'no balance yet'
-            }
-            tone={o.needsYou > 0 ? 'warn' : undefined}
-            href={to('/monthly')}
-            why={ex['accounts.updated']}
-          />
-        </dl>
-
         {(people.length > 1 || o.accountTypes.length > 0) && (
           <div className="bv-splits">
             {people.length > 1 && (

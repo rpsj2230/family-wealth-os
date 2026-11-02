@@ -1155,14 +1155,14 @@ table.xl {
   font-weight: 700;
 }
 /* under a savings balance: the money moved in or out since the last balance, small and on its own lines */
-.xl .cur .curmoved {
+.xl .curmoved {
   display: block;
   font-size: 0.72rem;
   font-weight: 500;
   line-height: 1.25;
-  color: var(--ok-fg);
+  color: var(--muted);
   white-space: normal;
-  max-width: 9rem;
+  max-width: 10rem;
   margin-left: auto;
 }
 .xl .code {

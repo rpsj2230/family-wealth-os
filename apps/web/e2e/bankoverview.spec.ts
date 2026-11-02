@@ -29,13 +29,8 @@ test.describe('Accounts: the money-in-banks overview (public sample)', () => {
       'Interest earned this FY',
       'How is my bank money growing?',
       'All bank money',
-      'Where the money sits',
-      'Savings and cash',
-      'Fixed deposits',
-      'Other holdings',
       'Interest still to come',
       'Average interest rate',
-      'Largest bank',
       'Above insured limit',
       'Whose money',
       'NRE and NRO',
@@ -59,14 +54,9 @@ test.describe('Accounts: the money-in-banks overview (public sample)', () => {
     // on a phone the rows become cards, so each figure is checked by its label, which shows at every width
     for (const h of ['Current value', 'Profit', 'Average interest rate', 'Deposits XIRR'])
       expect(await by.locator(`td[data-label="${h}"]`).count()).toBeGreaterThan(0);
-    // the bars have a text alternative that names every share
-    await expect(
-      p.getByRole('img', { name: /Where the money sits: Savings and cash \d+%/ }),
-    ).toBeVisible();
-    await expect(p.getByRole('img', { name: /of the total interest earned so far/ })).toBeVisible();
-    // the existing "needs you" signal is kept
-    await expect(p.getByText(/Updated in October/)).toBeVisible();
-    await expect(p.getByText(/need you/)).toBeVisible();
+    // the journey, where the money sits and the largest-bank / updated cards are not on this page (asked for)
+    await expect(p.getByText('Where the money sits')).toHaveCount(0);
+    await expect(p.getByText(/Updated in October/)).toHaveCount(0);
   });
 
   test('fits the screen without sideways scrolling, and every part stays inside the panel', async ({
@@ -134,10 +124,6 @@ test.describe('Accounts: the money-in-banks overview (public sample)', () => {
     await expect(panel(page).getByRole('link', { name: 'Maturity value' })).toHaveAttribute(
       'href',
       '/demo/deposits?tab=maturities',
-    );
-    await expect(panel(page).getByRole('link', { name: /Updated in/ })).toHaveAttribute(
-      'href',
-      '/demo/monthly',
     );
   });
 });

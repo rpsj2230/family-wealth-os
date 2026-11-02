@@ -191,6 +191,19 @@ function Row({
           <span data-testid={r.currency === 'INR' ? undefined : 'bt-native'}>
             {r.currency !== 'INR' && r.recorded !== null ? (
               formatForeign(r.recorded, r.currency)
+            ) : r.recorded !== null && r.movedSince && Math.abs(r.movedSince) >= 1 ? (
+              // the bank's own credits and debits since the last balance (a deposit paid back into it): the balance now
+              <span
+                className="balworked"
+                title={`${formatInr(Math.round(r.recorded))} on ${fmtDate(r.balance?.asOf ?? r.asOf ?? '')}, ${r.movedSince > 0 ? 'plus' : 'less'} ${formatInr(Math.abs(Math.round(r.movedSince)))} confirmed since: the balance now, worked out until the bank gives a new one`}
+              >
+                ≈ <Money v={r.recorded + r.movedSince} />
+                <span className="curmoved">
+                  {formatInrCompact(r.recorded)} on {fmtDate(r.balance?.asOf ?? r.asOf ?? '')}{' '}
+                  {r.movedSince > 0 ? '+' : '−'} {formatInrCompact(Math.abs(r.movedSince))}{' '}
+                  {r.source.label.split(' · ')[1] ?? (r.movedSince > 0 ? 'moved in' : 'moved out')}
+                </span>
+              </span>
             ) : (
               <Money v={r.recorded === null ? null : r.recorded} />
             )}
@@ -227,16 +240,6 @@ function Row({
         ) : (
           <>
             <Money v={r.current} />
-            {r.movedSince && Math.abs(r.movedSince) >= 1 && r.asOf ? (
-              <span
-                className="curmoved"
-                title={`${r.movedSince > 0 ? '+' : '−'}${formatInr(Math.abs(Math.round(r.movedSince)))} confirmed money moved ${r.movedSince > 0 ? 'in' : 'out'} since the last balance (${fmtDate(r.balance?.asOf ?? r.asOf)}): a deposit paid back into it, or a transfer. Counted in the current value, not yet in a balance from the bank.`}
-              >
-                {r.movedSince > 0 ? '+' : '−'}
-                {formatInrCompact(Math.abs(r.movedSince))} {r.movedSince > 0 ? 'in' : 'out'} since{' '}
-                {fmtDate(r.balance?.asOf ?? r.asOf)}
-              </span>
-            ) : null}
           </>
         )}
       </td>
