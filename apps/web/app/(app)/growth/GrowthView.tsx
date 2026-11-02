@@ -39,7 +39,7 @@ const lineColour = (key: string, k: number) =>
   ['var(--viz-8)', 'var(--viz-2)', 'var(--viz-3)', 'var(--viz-7)', 'var(--viz-4)'][k % 5]!;
 
 function lineName(l: GrowthProjection['lines'][number]) {
-  return `${l.label} (${pct(l.pace)} a year)`;
+  return `${l.label} · ${pct(l.pace)}/yr`;
 }
 
 /** The two report tables: every holding with its rate and group, and the corpus year by year on every line. */
@@ -274,7 +274,7 @@ function ProjectionTab({
           series={series}
           unit="inr"
           caption={`The corpus each year on every line, ${p.table[0]!.calendarYear} to ${p.table[p.years]!.calendarYear}`}
-          note="Solid: the same pace (funds at their actual past return), funds at the long-run return, and the slow money moved. Dashed: slower and faster."
+          note="Solid: same pace (funds at their actual past return), funds at the long-run return, and the slow money moved. Dashed: slower and faster."
         />
       </section>
 
@@ -293,12 +293,12 @@ function ProjectionTab({
                   ) : null,
                 )}
                 {p.lines.map((l) => (
-                  <th key={l.key} className="num">
+                  <th key={l.key} className="num gw-col">
                     {l.label}
                     <div className="small muted">{pct(l.pace)} a year</div>
                   </th>
                 ))}
-                <th className="num">
+                <th className="num gw-col">
                   Same pace
                   <div className="small muted">in today’s ₹</div>
                 </th>
@@ -371,18 +371,18 @@ function ProjectionTab({
         <li>
           The same pace grows every fund at its actual past return (XIRR)
           {p.fundsPace !== null ? `, ${pct(p.fundsPace)} a year across your funds` : ''}. A fund’s
-          past few years can be far above what the next 20 bring, so “Funds at the long-run return”
-          grows them at your retirement plan’s {pct(longRunEquity)} instead, with everything else
-          unchanged. The slower lines show what a lower pace does.
+          past few years can be far above what the next 20 bring, so “Funds at long-run” grows them
+          at your retirement plan’s {pct(longRunEquity)} instead, with everything else unchanged.
+          The slower lines show what a lower pace does.
         </li>
         <li>
-          “Savings and deposits too at the funds’ actual past return” grows your savings, deposits
-          and funds all at that same past return, as if the cash were invested the way the funds are
-          (taxed only when sold). Property, retirement accounts and money lent keep their own pace.
+          “All at the funds’ return” grows your savings, deposits and funds all at that same past
+          return, as if the cash were invested the way the funds are (taxed only when sold).
+          Property, retirement accounts and money lent keep their own pace.
         </li>
         <li>
           Slower and faster move every growing holding by the same points; money that earns nothing
-          stays at nothing. “If the slow money is moved” makes the moves on the first tab today.
+          stays at nothing. “Slow money moved” makes the moves on the first tab today.
         </li>
         <li>
           SIPs running today continue and rise by the plan’s yearly step-up. Fund gains are taxed

@@ -8,7 +8,7 @@ import {
   positionInputFrom,
   reconcileQueue,
   statementCoverage,
-  lastFinishedMonthEnd,
+  lastDueMonthEnd,
 } from '@fwos/core';
 import {
   ALERTS_FILE,
@@ -35,6 +35,7 @@ import { History } from './History';
 import { Interest, type InterestAnswer } from './Interest';
 import { Statements, type CoveredMove } from './Statements';
 import { TrailCheck } from './TrailCheck';
+import { accountsOrder } from '@/lib/accounts-order';
 import { Recent, type StatementLineView } from './Recent';
 import './reconcile.css';
 
@@ -282,13 +283,28 @@ export async function MovementsView({
         <AllLines
           rows={(() => {
             const cls = new Map(statements.picture.classified.map((c) => [c.id, c]));
+            // a line with no balance (a bank alert that gives none) takes the balance before it plus its amount
+            const worked = new Map<string, number>();
+            const last = new Map<string, number>();
+            for (const l of [...statements.stored.lines]
+              .map((l, i) => ({ l, i }))
+              .sort((a, b) => a.l.txn_on.localeCompare(b.l.txn_on) || a.i - b.i)
+              .map((x) => x.l)) {
+              if (l.balance !== null) last.set(l.asset_id, Number(l.balance));
+              else if (last.has(l.asset_id)) {
+                const b = Math.round((last.get(l.asset_id)! + Number(l.amount)) * 100) / 100;
+                worked.set(l.id, b);
+                last.set(l.asset_id, b);
+              }
+            }
             return statements.stored.lines.map((l) => {
               const c = cls.get(l.id);
               return {
                 id: l.id,
                 date: l.txn_on,
                 amount: Number(l.amount),
-                balance: l.balance === null ? null : Number(l.balance),
+                balance: l.balance === null ? (worked.get(l.id) ?? null) : Number(l.balance),
+                balanceWorked: l.balance === null && worked.has(l.id),
                 narration: l.narration,
                 kind: c ? LINE_CLASS_LABEL[c.cls] : 'Not sorted yet',
                 tag: c?.category ? categoryLabel(c.category) : null,
@@ -319,9 +335,23 @@ export async function MovementsView({
               .sort((x, y) => x.label.localeCompare(y.label))}
             ownNames={[...loaded.ownerName.values()]}
             shelf={
-              loaded.bank ? coverageOf(loaded, statements.stored.statements, today) : undefined
+              loaded.bank
+                ? {
+                    ...coverageOf(
+                      loaded,
+                      statements.stored.statements,
+                      today,
+                      config.statements.dueDays,
+                    ),
+                    ...accountsOrder(loaded.assetRows, (id) => bankName.get(id)),
+                    closed: loaded.assetRows
+                      .filter((a) => a.status !== 'active' && a.status !== 'stopped')
+                      .map((a) => a.id),
+                  }
+                : undefined
             }
             today={today}
+            dueDays={config.statements.dueDays}
           />
           <TrailCheck
             lines={statements.picture.lines}
@@ -377,6 +407,7 @@ function coverageOf(
   loaded: Awaited<ReturnType<typeof loadPortfolio>>,
   stmts: StoredBankStatement[],
   today: string,
+  dueDays: number,
 ) {
   const bank = loaded.bank!;
   const recs = new Map<string, string[]>();
@@ -397,7 +428,7 @@ function coverageOf(
             {
               assetId: a.id,
               from: ds[0]!,
-              to: held ? lastFinishedMonthEnd(today) : ds[ds.length - 1]!,
+              to: held ? lastDueMonthEnd(today, dueDays) : ds[ds.length - 1]!,
             },
           ]
         : [];

@@ -18,7 +18,7 @@ import {
   REAL_STARTS,
   balanceEvidence,
   statementCoverage,
-  lastFinishedMonthEnd,
+  lastDueMonthEnd,
   twoWayPeople,
 } from '@fwos/core';
 import {
@@ -428,7 +428,7 @@ async function afterRules(household: string) {
             {
               assetId: a.id,
               from: ds[0]!,
-              to: held ? lastFinishedMonthEnd(today) : ds[ds.length - 1]!,
+              to: held ? lastDueMonthEnd(today, config.statements.dueDays) : ds[ds.length - 1]!,
             },
           ]
         : [];

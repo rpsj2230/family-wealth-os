@@ -203,7 +203,7 @@ const TDS = /\btds\b|tax\s*ded|withholding|\btax\b.*\bint/i;
 const FD_CLOSE = /matur|clos|liquid|premat|proceeds|redeem|repay|\bred\b/i;
 /** a deposit paid back into the account, principal and interest together ("PRIN AND INT AUTO_REDEEM", "IB TD RED XFER TO CASA") */
 const FD_PAYBACK =
-  /auto[_\s]?redeem|princ?(ipal)?\s*(and|&|\+)\s*int|\b(td|fd)\s*red\b|\b(td|fd)\s*(closure|matur)|closure\s*proceeds/i;
+  /deposit\s+paid\s+back|auto[_\s]?redeem|princ?(ipal)?\s*(and|&|\+)\s*int|\b(td|fd)\s*red\b|\b(td|fd)\s*(closure|matur)|closure\s*proceeds/i;
 /** a deposit's interest alone paid out ("INT AUTO REDEEM"), not its principal */
 const FD_INT_ONLY = /^\s*int(erest)?\.?\s+auto[_\s]?redeem/i;
 /** a deposit opened from the account ("NET TXN: FD BOOKED", "NEW FD", "TD OPENING") */
@@ -920,11 +920,41 @@ export function classifyLines(lines: StmtLine[], ctx: ClassifyContext): Classifi
     }
   }
 
-  // 8. deposits and funds from the wording alone
+  // 8. deposits and funds from the wording alone. A deposit paid back names no deposit when the bank pays several back in one go (one
+  // credit per deposit it holds): each credit is given to the deposit of that bank and person that ended nearest its day and still has
+  // money to pay back, so the money's trail goes on from the deposit it came from
+  const paidBack = new Map<string, number>();
+  const payer = (l: StmtLine) => {
+    const a = acct.get(l.assetId);
+    const here = a?.bank ? bankWord(a.bank) : '';
+    const fits = ctx.deposits
+      .filter((d) => {
+        const there = d.bank ? bankWord(d.bank) : '';
+        if (!here || !there || here !== there) return false;
+        if (a && d.ownerId !== a.ownerId) return false;
+        return daysApart(d.endedOn ?? d.maturityOn, l.date) <= Math.max(ctx.pairDays, 7);
+      })
+      .map((d) => ({ d, left: (d.maturityAmount ?? d.principal) - (paidBack.get(d.assetId) ?? 0) }))
+      .filter((x) => x.left > 0)
+      .sort(
+        (x, y) =>
+          Number(y.left >= l.amount * 0.99) - Number(x.left >= l.amount * 0.99) ||
+          daysApart(x.d.endedOn ?? x.d.maturityOn, l.date) -
+            daysApart(y.d.endedOn ?? y.d.maturityOn, l.date),
+      );
+    const d = fits[0]?.d;
+    if (d) paidBack.set(d.assetId, (paidBack.get(d.assetId) ?? 0) + l.amount);
+    return d?.assetId ?? null;
+  };
   for (const l of sorted) {
     if (!open(l)) continue;
     if (l.amount > 0 && FD_PAYBACK.test(l.narration))
-      set(l, 'fd_proceeds', 'The narration says a deposit was paid back (principal and interest)');
+      set(
+        l,
+        'fd_proceeds',
+        'The narration says a deposit was paid back (principal and interest)',
+        payer(l),
+      );
     else if (l.amount < 0 && FD_OPEN.test(l.narration))
       set(l, 'fd_funding', 'The narration says a deposit was booked');
     else if (DEPOSIT_WORDS.test(l.narration)) {

@@ -236,8 +236,9 @@ export interface StatementCoverageRow {
     | { kind: 'balance'; on: string; closed: number; opened: number }
   )[];
   /**
-   * days between statements on which nothing moved: the balance after them is the balance before (the next statement opens where
-   * the last closed, or a balance typed or alerted later is still the closing one). They count as covered.
+   * days on which nothing moved: between statements (the next statement opens where the last closed, or a balance typed or alerted
+   * later is still the closing one), and before the first (it opens at zero, or a balance typed before it is still its opening one).
+   * They count as covered.
    */
   quiet: { from: string; to: string }[];
   /** of the missing months, those with a balance typed by hand (no statement or lines for them) */
@@ -333,6 +334,21 @@ export function statementCoverage(
       }
       if (end && end >= start) quiet.push({ from: start, to: end });
     }
+    // before the first statement: nothing was in the account when it opens at zero (the account was opened then, empty); else the days
+    // back to the earliest balance typed before it that is still its opening balance (stopping at the first that differs)
+    const first = own[0];
+    if (first && first.from > a.from) {
+      const end = addDay(first.from, -1);
+      let start: string | null = null;
+      if (first.opening !== null && near(first.opening, 0)) start = a.from;
+      else if (first.opening !== null)
+        for (const e of [...known].reverse()) {
+          if (e.date >= first.from) continue;
+          if (!near(e.amount, first.opening)) break;
+          start = e.date < a.from ? a.from : e.date;
+        }
+      if (start && start <= end) quiet.unshift({ from: start, to: end });
+    }
     const spans = merge([...covered, ...quiet]);
     const months: StatementCoverageRow['months'] = [];
     for (let m = a.from.slice(0, 7); m <= a.to.slice(0, 7); m = nextMonth(m)) {
@@ -377,6 +393,15 @@ export function statementCoverage(
       provenTo: own.length ? (last && last > a.to ? a.to : last) : null,
     };
   });
+}
+
+/**
+ * The last day whose statement is due: the end of the month before today's once `dueDays` of this month have passed (the bank has
+ * had time to send it), else the end of the month before that. A month whose statement is not yet due is never missing.
+ */
+export function lastDueMonthEnd(today: string, dueDays: number): string {
+  const end = lastFinishedMonthEnd(today);
+  return Number(today.slice(8, 10)) > dueDays ? end : lastFinishedMonthEnd(end);
 }
 
 /** The last day of the month before today's: a statement for the month still running is not out yet, so it is never missing. */

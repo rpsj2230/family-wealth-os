@@ -106,6 +106,11 @@ export interface AppConfig {
     remittanceWords: string[];
     /** a line no rule places is asked about when it is this many rupees or more; a smaller one counts as spending (out) or a small credit (in) */
     reviewAbove: number;
+    /**
+     * a month's statement is expected this many days after the month ends (banks e-mail it in the first days of the next month): until
+     * then the month just ended is not yet due, so it is never shown as missing
+     */
+    dueDays: number;
     /** a line from a known merchant (Swiggy, IndiGo, Amazon, a card bill, TDS) is placed by its kind without asking below this many rupees */
     autoTagUpTo: number;
     /** the same for a line known only by a general word (hotel, pharmacy, school) */
@@ -445,6 +450,7 @@ export const DEFAULT_CONFIG: AppConfig = {
       'sgd',
     ],
     reviewAbove: 10_000,
+    dueDays: 10,
     autoTagUpTo: 500_000,
     autoTagWordUpTo: 50_000,
     askLarge: false,
@@ -863,6 +869,7 @@ export function configFromJson(raw: unknown): AppConfig {
       rentWords: words(obj(r.statements).rentWords, d.statements.rentWords),
       remittanceWords: words(obj(r.statements).remittanceWords, d.statements.remittanceWords),
       reviewAbove: num(obj(r.statements).reviewAbove, d.statements.reviewAbove, 0, 1e9),
+      dueDays: num(obj(r.statements).dueDays, d.statements.dueDays, 0, 28),
       autoTagUpTo: num(obj(r.statements).autoTagUpTo, d.statements.autoTagUpTo, 0, 1e9),
       autoTagWordUpTo: num(obj(r.statements).autoTagWordUpTo, d.statements.autoTagWordUpTo, 0, 1e9),
       askLarge: bool(obj(r.statements).askLarge, d.statements.askLarge),

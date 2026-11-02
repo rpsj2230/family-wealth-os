@@ -8,10 +8,12 @@ import {
   type OriginKind,
   chainCoverage,
   type Part,
+  personStyles,
   startPoints,
   type Trail,
 } from '@fwos/core';
 import { ChainCompleteness, HoldingChain, type ChainContext } from '@/components/MoneyChainView';
+import { PersonBadge } from '@/components/Person';
 import { niceDate } from '@/lib/dates';
 import './trail.css';
 
@@ -39,6 +41,19 @@ const fyOf = (date: string) => {
   const s = date.slice(5) >= '04-01' ? y : y - 1;
   return `${s}-${String((s + 1) % 100).padStart(2, '0')}`;
 };
+
+/** A holding's label inside its bank's group: the bank and the person are said by the group and the badge; a deposit's number once. */
+function shortName(label: string | undefined, bank: string | undefined) {
+  const parts = (label ?? 'A holding').split(' · ');
+  if (bank && parts[0] === bank) parts.shift();
+  if (parts.length > 1) parts.pop();
+  const name = parts
+    .join(' · ')
+    .replace(/\s*\(from the statements\)/i, '')
+    .replace(/(…\d{3,4})(.*?)\s+\1/, '$1$2');
+  const at = name.search(/\s₹/);
+  return at > 0 ? { title: name.slice(0, at), sub: name.slice(at + 1) } : { title: name, sub: '' };
+}
 
 /** A holding's make-up by where the money came from, each with whose money it was. */
 export function Makeup({
@@ -91,6 +106,9 @@ export function TrailView({
   names,
   base = '/trail',
   sample = false,
+  banks = {},
+  order = {},
+  bankOrder = {},
 }: {
   data: TrailViewData;
   /** every line followed step by step: the selected holding's trail and the start of each line's money */
@@ -100,6 +118,11 @@ export function TrailView({
   names: Record<string, string>;
   base?: string;
   sample?: boolean;
+  /** each holding's bank (by name), to group the holdings as on the Accounts page */
+  banks?: Record<string, string>;
+  /** the Accounts page's order: each holding's place, and each bank's */
+  order?: Record<string, number>;
+  bankOrder?: Record<string, number>;
 }) {
   const { trails, holdings, remittances } = data;
   const t = selected ? trails.get(selected) : undefined;
@@ -131,9 +154,36 @@ export function TrailView({
     r[c.kind] += c.amount;
     clubRows.set(k, r);
   }
-  const sorted = [...holdings].sort((a, b) =>
-    (labels[a.id] ?? '').localeCompare(labels[b.id] ?? ''),
+  const styles = personStyles(Object.entries(names).map(([id, name]) => ({ id, name })));
+  // the holdings by bank, banks and rows in the order of the Accounts page; funds by themselves; the rest after
+  const groupOf = (h: (typeof holdings)[number]) =>
+    h.kind === 'fund' ? 'Funds' : (banks[h.id] ?? 'Other holdings');
+  const rank = (g: string) =>
+    g === 'Funds' ? Infinity - 1 : g === 'Other holdings' ? Infinity : (bankOrder[g] ?? 1e12);
+  const groups = [...new Set(holdings.map(groupOf))].sort(
+    (a, b) => rank(a) - rank(b) || a.localeCompare(b),
   );
+  const byPlace = (a: (typeof holdings)[number], b: (typeof holdings)[number]) =>
+    (order[a.id] ?? 1e12) - (order[b.id] ?? 1e12) ||
+    (labels[a.id] ?? '').localeCompare(labels[b.id] ?? '');
+  const selectedGroup = selected ? groupOf(holdings.find((h) => h.id === selected)!) : null;
+  // who gave whom, in all, and each person's total given and received
+  const people = Object.keys(names).filter((id) =>
+    crossings.some((c) => c.fromPerson === id || c.toPerson === id),
+  );
+  const pair = new Map<string, number>();
+  for (const c of crossings)
+    pair.set(
+      `${c.fromPerson}|${c.toPerson}`,
+      (pair.get(`${c.fromPerson}|${c.toPerson}`) ?? 0) + c.amount,
+    );
+  const given = (p: string) => people.reduce((a, q) => a + (pair.get(`${p}|${q}`) ?? 0), 0);
+  const received = (p: string) => people.reduce((a, q) => a + (pair.get(`${q}|${p}`) ?? 0), 0);
+  // the years table's columns: each direction, largest first
+  const dirTotal = (d: string) => [...byYear.values()].reduce((a, m) => a + (m.get(d) ?? 0), 0);
+  const dirsBySize = [...dirs].sort((a, b) => dirTotal(b) - dirTotal(a));
+  const yearTotal = (fy: string) => [...byYear.get(fy)!.values()].reduce((a, v) => a + v, 0);
+  const grand = dirsBySize.reduce((a, d) => a + dirTotal(d), 0);
 
   return (
     <>
@@ -165,30 +215,78 @@ export function TrailView({
 
       <section className="card" aria-labelledby="tr-h">
         <h2 id="tr-h">Choose a holding</h2>
-        <ul className="tr-holdings plain" data-testid="tr-holdings">
-          {sorted.map((h) => (
-            <li key={h.id}>
-              <Link
-                href={`${base}?h=${h.id}`}
-                aria-current={h.id === selected ? 'page' : undefined}
-                className={h.id === selected ? 'on' : ''}
+        <p className="muted small">
+          {holdings.length} holdings, by bank in the order of the Accounts page. Open a bank and
+          pick one to see where its money came from.
+        </p>
+        <div className="tr-groups" data-testid="tr-holdings">
+          {groups.map((g, gi) => {
+            const list = holdings.filter((h) => groupOf(h) === g).sort(byPlace);
+            const accounts = list.filter((h) => h.kind === 'account');
+            const deposits = list.filter((h) => h.kind === 'deposit');
+            const funds = list.filter((h) => h.kind === 'fund');
+            const count = [
+              accounts.length
+                ? `${accounts.length} account${accounts.length === 1 ? '' : 's'}`
+                : '',
+              deposits.length
+                ? `${deposits.length} deposit${deposits.length === 1 ? '' : 's'}`
+                : '',
+              funds.length ? `${funds.length} fund${funds.length === 1 ? '' : 's'}` : '',
+            ]
+              .filter(Boolean)
+              .join(' · ');
+            return (
+              <details
+                key={g}
+                className="tr-bank"
+                open={selectedGroup ? selectedGroup === g : gi === 0}
               >
-                {labels[h.id] ?? 'A holding'}
-              </Link>
-              <span className="muted small">
-                {' '}
-                ·{' '}
-                {h.kind === 'deposit'
-                  ? 'deposit'
-                  : h.kind === 'fund'
-                    ? 'fund'
-                    : h.statements
-                      ? 'statements on file'
-                      : 'transfers only'}
-              </span>
-            </li>
-          ))}
-        </ul>
+                <summary>
+                  <strong>{g}</strong> <span className="muted small">{count}</span>
+                </summary>
+                {[
+                  ['Accounts', accounts],
+                  ['Deposits', deposits],
+                  ['Funds', funds],
+                ].map(([title, hs]) =>
+                  (hs as typeof holdings).length ? (
+                    <div key={title as string} className="tr-kind">
+                      {g !== 'Funds' && <h3 className="tr-kind-h">{title as string}</h3>}
+                      <ul className="tr-tiles plain">
+                        {(hs as typeof holdings).map((h) => {
+                          const n = shortName(labels[h.id], banks[h.id]);
+                          return (
+                            <li key={h.id}>
+                              <Link
+                                href={`${base}?h=${h.id}`}
+                                aria-current={h.id === selected ? 'page' : undefined}
+                                className={`tr-tile${h.id === selected ? ' on' : ''}`}
+                              >
+                                <PersonBadge p={styles[h.ownerId]} size={20} />
+                                <span className="tr-tile-name">
+                                  {n.title}
+                                  <span className="muted small">
+                                    {n.sub ||
+                                      (h.kind === 'account'
+                                        ? h.statements
+                                          ? 'statements on file'
+                                          : 'transfers only'
+                                        : '')}
+                                  </span>
+                                </span>
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ) : null,
+                )}
+              </details>
+            );
+          })}
+        </div>
       </section>
 
       {t && (
@@ -286,35 +384,121 @@ export function TrailView({
         {byYear.size === 0 ? (
           <p className="small">None found in the statements on file.</p>
         ) : (
-          <div className="tr-scroll">
-            <table className="tbl lines small" data-testid="tr-years">
-              <thead>
-                <tr>
-                  <th scope="col">Year</th>
-                  {dirs.map((d) => (
-                    <th key={d} scope="col" className="num">
-                      {d}
+          <>
+            <h3 className="tr-h3">Who gave whom, in all</h3>
+            <p className="muted small">
+              Read across: what the person on the left sent to each of the others. The last column
+              is all they sent; the last row is all each one received.
+            </p>
+            <div className="tr-scroll">
+              <table className="tbl lines small tr-matrix" data-testid="tr-matrix">
+                <thead>
+                  <tr>
+                    <th scope="col">From ↓ To →</th>
+                    {people.map((q) => (
+                      <th key={q} scope="col" className="num">
+                        <PersonBadge p={styles[q]} name size={18} />
+                      </th>
+                    ))}
+                    <th scope="col" className="num">
+                      Sent in all
                     </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {[...byYear.keys()]
-                  .sort()
-                  .reverse()
-                  .map((fy) => (
-                    <tr key={fy}>
-                      <th scope="row">{fy}</th>
-                      {dirs.map((d) => (
-                        <td key={d} className="num">
-                          {byYear.get(fy)!.get(d) ? formatInrCompact(byYear.get(fy)!.get(d)!) : '–'}
-                        </td>
-                      ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {people.map((p) => (
+                    <tr key={p}>
+                      <th scope="row">
+                        <PersonBadge p={styles[p]} name size={18} />
+                      </th>
+                      {people.map((q) => {
+                        const v = pair.get(`${p}|${q}`) ?? 0;
+                        return (
+                          <td key={q} className={`num${p === q ? ' tr-self' : ''}`}>
+                            {p === q ? '' : v ? formatInrCompact(v) : '–'}
+                          </td>
+                        );
+                      })}
+                      <td className="num">
+                        <strong>{formatInrCompact(given(p))}</strong>
+                      </td>
                     </tr>
                   ))}
-              </tbody>
-            </table>
-          </div>
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row">Received in all</th>
+                    {people.map((q) => (
+                      <td key={q} className="num">
+                        <strong>{formatInrCompact(received(q))}</strong>
+                      </td>
+                    ))}
+                    <td className="num">
+                      <strong>{formatInrCompact(grand)}</strong>
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            <h3 className="tr-h3">By financial year</h3>
+            <div className="tr-scroll">
+              <table className="tbl lines small tr-years" data-testid="tr-years">
+                <thead>
+                  <tr>
+                    <th scope="col">Year</th>
+                    {dirsBySize.map((d) => {
+                      const [from, to] = d.split(' → ');
+                      return (
+                        <th key={d} scope="col" className="num tr-dir">
+                          <span>{from}</span>
+                          <span className="muted">→ {to}</span>
+                        </th>
+                      );
+                    })}
+                    <th scope="col" className="num">
+                      Total
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...byYear.keys()]
+                    .sort()
+                    .reverse()
+                    .map((fy) => (
+                      <tr key={fy}>
+                        <th scope="row" className="tr-fy">
+                          {fy}
+                        </th>
+                        {dirsBySize.map((d) => (
+                          <td key={d} className="num">
+                            {byYear.get(fy)!.get(d)
+                              ? formatInrCompact(byYear.get(fy)!.get(d)!)
+                              : '–'}
+                          </td>
+                        ))}
+                        <td className="num">
+                          <strong>{formatInrCompact(yearTotal(fy))}</strong>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row">TOTAL</th>
+                    {dirsBySize.map((d) => (
+                      <td key={d} className="num">
+                        <strong>{formatInrCompact(dirTotal(d))}</strong>
+                      </td>
+                    ))}
+                    <td className="num">
+                      <strong>{formatInrCompact(grand)}</strong>
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </>
         )}
         <h3 className="tr-h3">
           Since {data.ownershipFrom ? niceDate(data.ownershipFrom) : 'tracking starts'}: for

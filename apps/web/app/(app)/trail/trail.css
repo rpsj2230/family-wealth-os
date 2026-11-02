@@ -249,3 +249,87 @@
   border-left: 2px dashed var(--viz-other);
   padding-left: 4px;
 }
+
+/* Choose a holding: one folding group per bank, tiles inside */
+.tr-groups {
+  display: grid;
+  gap: 8px;
+}
+.tr-bank {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0 12px;
+  margin: 0;
+}
+.tr-bank > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.tr-bank[open] {
+  padding-bottom: 10px;
+}
+.tr-kind-h {
+  margin: 6px 0 4px;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.tr-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 6px;
+}
+.tr-tile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--fg);
+  text-decoration: none;
+  min-width: 0;
+}
+.tr-tile:hover {
+  border-color: var(--primary);
+}
+.tr-tile.on {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.tr-tile-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+/* Money moved between you */
+.tr-matrix td.tr-self {
+  background: var(--soft);
+}
+.tr-matrix tfoot th,
+.tr-matrix tfoot td,
+.tr-years tfoot th,
+.tr-years tfoot td {
+  border-top: 2px solid var(--border);
+}
+.tr-years th.tr-dir {
+  white-space: normal;
+  line-height: 1.25;
+  min-width: 5.5rem;
+}
+.tr-years th.tr-dir span {
+  display: block;
+}
+.tr-years th,
+.tr-years td {
+  padding-left: 0.45rem;
+  padding-right: 0.45rem;
+}
+.tr-fy {
+  white-space: nowrap;
+}

@@ -78,6 +78,7 @@ export default async function DemoTrail({
               data={data}
               chain={chain}
               selected={sp.h && data.trails.has(sp.h) ? sp.h : accounts.dep}
+              banks={banks}
               labels={labels}
               names={names}
               base="/demo/trail"

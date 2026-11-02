@@ -130,6 +130,51 @@ describe('what each statement line was', () => {
     expect(cs[3]).toMatchObject({ counterpart: 'sg', fromSingapore: true });
   });
 
+  it('deposits paid back in several credits that name no deposit come from the deposits of that bank ending then', () => {
+    const at = {
+      ...ctx,
+      accounts: [{ assetId: 'y', ownerId: 'r', last4: '0037', bank: 'YES Bank' }],
+      deposits: [
+        {
+          assetId: 'p',
+          ownerId: 'r',
+          bank: 'Yes Bank',
+          principal: 500_000,
+          bookedOn: '2024-11-01',
+          maturityOn: '2026-11-01',
+          endedOn: '2026-11-01',
+          maturityAmount: 581_127,
+        },
+        {
+          assetId: 'q',
+          ownerId: 'r',
+          bank: 'Yes Bank',
+          principal: 250_000,
+          bookedOn: '2024-11-01',
+          maturityOn: '2026-11-01',
+          endedOn: '2026-11-01',
+          maturityAmount: 345_107,
+        },
+      ],
+    } as ClassifyContext;
+    const cs = classifyLines(
+      [
+        line('y', '2026-11-01', 500_000, 'ALERT CREDIT Deposit paid back'),
+        line('y', '2026-11-01', 81_127, 'ALERT CREDIT Deposit paid back'),
+        line('y', '2026-11-01', 250_000, 'ALERT CREDIT Deposit paid back'),
+        line('y', '2026-11-01', 95_107, 'ALERT CREDIT Deposit paid back'),
+      ],
+      at,
+    );
+    expect(cs.map((c) => c.cls)).toEqual([
+      'fd_proceeds',
+      'fd_proceeds',
+      'fd_proceeds',
+      'fd_proceeds',
+    ]);
+    expect(cs.every((c) => c.counterpart === 'p' || c.counterpart === 'q')).toBe(true);
+  });
+
   it('a transfer naming one of the household is to or from their account, at the bank its IFSC code names', () => {
     const people = [
       { ownerId: 'r', names: ['Asha'] },

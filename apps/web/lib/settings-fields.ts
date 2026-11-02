@@ -533,6 +533,17 @@ export const CONFIG_GROUPS: GroupSpec[] = [
         unit: '₹',
       },
       {
+        name: 'stmtDueDays',
+        label:
+          'Bank statements: a month’s statement is expected this many days after the month ends',
+        hint: 'Until then the month just ended is not yet due on Transactions > Bank statements, so it is not shown as missing or behind.',
+        kind: 'int',
+        path: ['statements', 'dueDays'],
+        unit: 'days',
+        min: 0,
+        max: 28,
+      },
+      {
         name: 'stmtAutoTagUpTo',
         label: 'Bank statements: place a line from a known merchant without asking, up to',
         hint: 'A line naming a known merchant or kind of payment (Swiggy, IndiGo, MakeMyTrip, Amazon, a card bill, TDS, a refund, salary) is tagged and counted by its kind without asking, up to this amount. Larger ones are still asked, with the tag suggested.',

@@ -10,6 +10,8 @@ export interface TxnRow {
   date: string;
   amount: number;
   balance: number | null;
+  /** the line gave no balance: this one is the balance before it plus its amount */
+  balanceWorked?: boolean;
   narration: string;
   kind: string;
   /** what it was spent on or came in as (the tag), and whether it is the best explanation rather than a certain one */
@@ -471,7 +473,15 @@ export function TransactionsTable({
                     {signed(r.amount)}
                   </td>
                   <td className="num tx-bal muted" data-label="Balance">
-                    {r.balance === null ? '—' : inr(r.balance)}
+                    {r.balance === null ? (
+                      '—'
+                    ) : r.balanceWorked ? (
+                      <span title="The bank's alert gave no balance: the balance before it plus this line">
+                        ≈ {inr(r.balance)}
+                      </span>
+                    ) : (
+                      inr(r.balance)
+                    )}
                   </td>
                 </tr>
               );

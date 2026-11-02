@@ -52,7 +52,16 @@ export default async function MoneyTrail({
       ) : tab === 'tree' ? (
         <FlowTreeTab c={c} chain={chain} p={sp} />
       ) : (
-        <TrailView data={data} chain={chain} selected={selected} labels={labels} names={names} />
+        <TrailView
+          data={data}
+          chain={chain}
+          selected={selected}
+          labels={labels}
+          names={names}
+          banks={t.banks}
+          order={t.order}
+          bankOrder={t.bankOrder}
+        />
       )}
     </>
   );

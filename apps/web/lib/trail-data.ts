@@ -5,6 +5,7 @@ import type { ChainContext } from '@/components/MoneyChainView';
 import { loadContext } from '@/lib/data';
 import { holdingLabels } from '@/lib/holding-label';
 import { loadPortfolio } from '@/lib/portfolio-data';
+import { accountsOrder } from '@/lib/accounts-order';
 
 /** The money trail as the signed-in household sees it, with a label for every holding and every person's name. Once per page. */
 export const loadTrailContext = cache(async function loadTrailContext(): Promise<{
@@ -15,6 +16,9 @@ export const loadTrailContext = cache(async function loadTrailContext(): Promise
   banks: Record<string, string>;
   /** each holding's owner and type, for the flow diagram */
   meta: Record<string, { owner: string; type: string }>;
+  /** the Accounts page's order: each holding's place, and each bank's (by name) */
+  order: Record<string, number>;
+  bankOrder: Record<string, number>;
 }> {
   const { supabase } = await loadContext();
   const db = supabase as unknown as SupabaseClient;
@@ -46,6 +50,7 @@ export const loadTrailContext = cache(async function loadTrailContext(): Promise
       .map((a) => [a.id, bankName.get(a.institution_id!)!]),
   );
   return {
+    ...accountsOrder(loaded.assetRows, (id) => bankName.get(id)),
     data,
     labels,
     names: Object.fromEntries(loaded.ownerName),

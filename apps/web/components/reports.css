@@ -84,3 +84,26 @@ table.rpt .fail {
   min-width: 0;
   max-width: 100%;
 }
+
+/* a heading sorts the table */
+.rpt th .rpt-sort {
+  all: unset;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  white-space: nowrap;
+}
+.rpt th .rpt-sort:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.rpt th .rpt-arrow {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.rpt th[aria-sort] .rpt-arrow {
+  color: var(--primary);
+}

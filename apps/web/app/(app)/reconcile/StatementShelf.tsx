@@ -57,6 +57,10 @@ export interface ShelfAccount {
   bank: string;
   account: string;
   person: string;
+  /** its place on the Accounts page; null sorts by name after the placed ones */
+  order?: number | null;
+  /** no longer held (closed, matured): one with no statement is listed apart, not as missing */
+  closed?: boolean;
 }
 
 type Status = 'current' | 'behind' | 'none';
@@ -73,6 +77,7 @@ export function StatementShelf({
   statements,
   coverage,
   lastFinished,
+  bankOrder = {},
   toAnswer,
   untrusted = [],
   disagreements = [],
@@ -83,8 +88,10 @@ export function StatementShelf({
   accounts: ShelfAccount[];
   statements: ShelfStatement[];
   coverage: StatementCoverageRow[];
-  /** the last day of the last finished month */
+  /** the last day whose statement is due (the month just ended is not, until Settings' days after it have passed) */
   lastFinished: string;
+  /** each bank's place on the Accounts page, by name */
+  bankOrder?: Record<string, number>;
   toAnswer: number;
   untrusted?: string[] | undefined;
   disagreements?: Disagreement[] | undefined;
@@ -93,7 +100,7 @@ export function StatementShelf({
   sample?: boolean;
 }) {
   const cov = new Map(coverage.map((c) => [c.assetId, c]));
-  const rows = accounts.map((a) => {
+  const all = accounts.map((a) => {
     const own = statements
       .filter((s) => s.assetId === a.assetId && !s.alerts)
       .sort((x, y) => x.from.localeCompare(y.from));
@@ -120,13 +127,31 @@ export function StatementShelf({
       c,
       nothing: toRanges(missing.filter((m) => !typed.has(m))),
       typedOnly: c?.typedOnly ?? [],
+      // the same file read more than once is one statement: shown once, with how many times it was read
+      files: [
+        ...own
+          .reduce((m, s) => {
+            const k = `${s.from}|${s.to}|${s.lines}`;
+            const f = m.get(k);
+            if (f) f.copies++;
+            else m.set(k, { ...s, copies: 1 });
+            return m;
+          }, new Map<string, ShelfStatement & { copies: number }>())
+          .values(),
+      ],
     };
   });
+  // an account no longer held with no statement is not a missing statement: listed apart at the end
+  const rows = all.filter((r) => !(r.a.closed && r.own.length === 0));
+  const retired = all.filter((r) => r.a.closed && r.own.length === 0);
   const count = (s: Status) => rows.filter((r) => r.status === s).length;
   const lastImport = statements
     .filter((s) => !s.alerts)
     .reduce<string | null>((m, s) => (!m || s.uploadedAt > m ? s.uploadedAt : m), null);
-  const banks = [...new Set(rows.map((r) => r.a.bank))].sort((x, y) => x.localeCompare(y));
+  // banks and accounts in the order of the Accounts page
+  const banks = [...new Set(rows.map((r) => r.a.bank))].sort(
+    (x, y) => (bankOrder[x] ?? Infinity) - (bankOrder[y] ?? Infinity) || x.localeCompare(y),
+  );
   const STATUS: Record<Status, string> = {
     current: 'Up to date',
     behind: 'Behind',
@@ -191,7 +216,9 @@ export function StatementShelf({
             .filter((r) => r.a.bank === bank)
             .sort(
               (x, y) =>
-                x.a.person.localeCompare(y.a.person) || x.a.account.localeCompare(y.a.account),
+                (x.a.order ?? Infinity) - (y.a.order ?? Infinity) ||
+                x.a.person.localeCompare(y.a.person) ||
+                x.a.account.localeCompare(y.a.account),
             );
           const worst = list.some((r) => r.status === 'none')
             ? 'none'
@@ -290,17 +317,20 @@ export function StatementShelf({
                           </div>
                         )}
                       </div>
-                      {r.own.length > 0 && (
+                      {r.files.length > 0 && (
                         <details className="shelf-files small">
                           <summary>
-                            {r.own.length} statement{r.own.length === 1 ? '' : 's'} on file
+                            {r.files.length} statement{r.files.length === 1 ? '' : 's'} on file
                           </summary>
                           <ul className="list">
-                            {[...r.own].reverse().map((s) => (
+                            {[...r.files].reverse().map((s) => (
                               <li key={s.id}>
                                 {niceDate(s.from)} – {niceDate(s.to)} ·{' '}
                                 {s.lines === 0 ? 'no transaction' : `${s.lines} lines`} ·{' '}
-                                <span className="muted">{SOURCE[s.source]}</span>
+                                <span className="muted">
+                                  {SOURCE[s.source]}
+                                  {s.copies > 1 ? ` (read ${s.copies} times, counted once)` : ''}
+                                </span>
                                 {s.breaks > 0 && (
                                   <span className="fail">
                                     {' '}
@@ -324,6 +354,22 @@ export function StatementShelf({
           );
         })}
       </div>
+
+      {retired.length > 0 && (
+        <details className="small shelf-diff" data-testid="sh-retired">
+          <summary>
+            {retired.length} account{retired.length === 1 ? '' : 's'} no longer held, with no
+            statement (not counted as missing)
+          </summary>
+          <ul className="list">
+            {retired.map((r) => (
+              <li key={r.a.assetId}>
+                {r.a.bank} · {r.a.account} · {r.a.person}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       {disagreements.length > 0 && (
         <details className="small shelf-diff">

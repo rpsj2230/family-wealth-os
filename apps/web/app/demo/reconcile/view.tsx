@@ -245,6 +245,7 @@ export async function DemoMovementsView({
                 }}
                 sample
                 today={today}
+                dueDays={cfg.statements.dueDays}
               />
               <TrailCheck
                 lines={stmt.lines}

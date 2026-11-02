@@ -4,7 +4,7 @@ import {
   categoryLabel,
   formatInr,
   formatInrCompact,
-  lastFinishedMonthEnd,
+  lastDueMonthEnd,
   statementCoverage,
   type Classified,
   type Disagreement,
@@ -160,6 +160,7 @@ export function Statements({
   ownNames = [],
   shelf,
   today,
+  dueDays,
 }: {
   statements: StoredBankStatement[];
   lines: StmtLine[];
@@ -185,16 +186,23 @@ export function Statements({
         coverage: StatementCoverageRow[];
         untrusted?: string[];
         disagreements?: Disagreement[];
+        /** the Accounts page's order: each account's place, and each bank's (by name) */
+        order?: Record<string, number>;
+        bankOrder?: Record<string, number>;
+        /** accounts no longer held (closed, matured): listed apart when they have no statement */
+        closed?: string[];
       }
     | undefined;
   /** today, for which month is the last finished one */
   today?: string;
+  /** Settings: a month's statement is expected this many days after the month ends */
+  dueDays: number;
 }) {
   const cls = new Map(classified.map((c) => [c.id, c]));
   const label = (id: string) => labels[id] ?? 'An account';
 
   // the overview at the top: every account with a coverage row or a statement, grouped by bank and person
-  const lastFinished = lastFinishedMonthEnd(today ?? new Date().toISOString().slice(0, 10));
+  const lastFinished = lastDueMonthEnd(today ?? new Date().toISOString().slice(0, 10), dueDays);
   const real = statements.filter((s) => s.file_label !== ALERTS_FILE);
   const shelfCoverage =
     shelf?.coverage ??
@@ -216,7 +224,11 @@ export function Statements({
     );
   const shelfAccounts: ShelfAccount[] = [
     ...new Set([...shelfCoverage.map((c) => c.assetId), ...statements.map((s) => s.asset_id)]),
-  ].map((assetId) => splitLabel(assetId, labels[assetId]));
+  ].map((assetId) => ({
+    ...splitLabel(assetId, labels[assetId]),
+    order: shelf?.order?.[assetId] ?? null,
+    closed: shelf?.closed?.includes(assetId) ?? false,
+  }));
 
   // the yearly summary
   const years = new Map<string, Record<string, number>>();
@@ -293,6 +305,7 @@ export function Statements({
         }))}
         coverage={shelfCoverage}
         lastFinished={lastFinished}
+        bankOrder={shelf?.bankOrder ?? {}}
         toAnswer={ask.length}
         untrusted={shelf?.untrusted}
         disagreements={shelf?.disagreements}

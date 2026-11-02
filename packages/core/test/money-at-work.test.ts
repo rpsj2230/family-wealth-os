@@ -141,7 +141,7 @@ describe('projectGrowth: the corpus year by year', () => {
 
   it('names the funds’ actual past return on the same pace, and the long-run line grows the funds at the plan’s return', () => {
     expect(p.fundsPace).toBe(0.12);
-    expect(line('same').label).toContain('funds at their actual past return (12.0%)');
+    expect(line('same').label).toBe('Same pace (funds 12.0%)');
     // with the fund at 10% instead of its own 12%, the corpus is smaller
     expect(line('longrun').values[20]!).toBeLessThan(line('same').values[20]!);
     const y1 = 1_000_000 * 1.021 + 2_000_000 * 1.075 + (1_000_000 * 1.1 + 120_000 * 1.05) + 200_000;
@@ -149,9 +149,7 @@ describe('projectGrowth: the corpus year by year', () => {
   });
 
   it('grows savings and deposits at the funds’ actual past return too, leaving money lent as it is', () => {
-    expect(line('allfunds').label).toBe(
-      'Savings and deposits too at the funds’ actual past return (12.0%)',
-    );
+    expect(line('allfunds').label).toBe('All at the funds’ 12.0%');
     // year 1: NRO 10L and FD 20L at 12% with no tax until sold, the fund as on the same pace, money lent stays
     const y1 = (1_000_000 + 2_000_000) * 1.12 + (1_000_000 * 1.12 + 120_000 * 1.06) + 200_000;
     expect(line('allfunds').values[1]).toBeCloseTo(y1, 4);

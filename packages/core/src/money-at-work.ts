@@ -317,10 +317,7 @@ export function projectGrowth(input: {
   const lines: GrowthLine[] = [
     {
       key: 'same',
-      label:
-        fundsPace === null
-          ? 'Same pace'
-          : `Same pace, funds at their actual past return (${pct(fundsPace)})`,
+      label: fundsPace === null ? 'Same pace' : `Same pace (funds ${pct(fundsPace)})`,
       pace: paceOf(base, 0),
       shift: 0,
       values: same.values,
@@ -336,7 +333,7 @@ export function projectGrowth(input: {
     );
     lines.push({
       key: 'allfunds',
-      label: `Savings and deposits too at the funds’ actual past return (${pct(fundsPace)})`,
+      label: `All at the funds’ ${pct(fundsPace)}`,
       pace: paceOf(allFunds, 0),
       shift: 0,
       values: runSlots(allFunds, years, 0, stepUp).values,
@@ -351,7 +348,7 @@ export function projectGrowth(input: {
     );
     lines.push({
       key: 'longrun',
-      label: `Funds at the long-run return (${pct(input.longRunFundRate)})`,
+      label: `Funds at long-run ${pct(input.longRunFundRate)}`,
       pace: paceOf(longRun, 0),
       shift: 0,
       values: runSlots(longRun, years, 0, stepUp).values,
@@ -378,7 +375,7 @@ export function projectGrowth(input: {
   if (work.moves.length > 0)
     lines.push({
       key: 'moved',
-      label: 'If the slow money is moved',
+      label: 'Slow money moved',
       pace: paceOf(improved, 0),
       shift: 0,
       values: runSlots(improved, years, 0, stepUp).values,

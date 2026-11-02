@@ -220,7 +220,13 @@ export function PlotChart({
   const tipMarkers = hd === null ? [] : markers.filter((mk) => mk.date === hd);
   const tipNote =
     hd === null ? null : ([...tipNotes].reverse().find((n) => n.date <= hd)?.text ?? null);
-  const tipLeft = hd === null ? 0 : Math.min(Math.max(X(hd) - 90, 0), Math.max(0, w - 190));
+  // the tip is as wide as its longest row (up to 420px), roughly from the longest name: kept inside the chart, centred on the day
+  const tipW = Math.min(
+    420,
+    w,
+    Math.max(150, Math.max(0, ...tipRows.map(({ s }) => s.name.length)) * 6.6 + 130),
+  );
+  const tipLeft = hd === null ? 0 : Math.min(Math.max(X(hd) - tipW / 2, 0), Math.max(0, w - tipW));
 
   const tableDates = (() => {
     const keep = 14;

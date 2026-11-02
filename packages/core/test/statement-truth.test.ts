@@ -117,8 +117,12 @@ describe('statementCoverage: days with no transaction are not missing', () => {
         { assetId: 'a', from: '2025-05-04', to: '2025-06-30', opening: 100, closing: 400 },
       ],
     )[0]!;
-    expect(r.quiet).toEqual([{ from: '2025-02-21', to: '2025-05-03' }]);
-    expect(r.months.map((m) => m.state)).toEqual(['part', 'full', 'full', 'full', 'full', 'full']);
+    // and before the first statement: it opens at zero, so the account was empty
+    expect(r.quiet).toEqual([
+      { from: '2025-01-01', to: '2025-01-02' },
+      { from: '2025-02-21', to: '2025-05-03' },
+    ]);
+    expect(r.months.map((m) => m.state)).toEqual(['full', 'full', 'full', 'full', 'full', 'full']);
     expect(r.breaks).toEqual([]);
     expect(r.provenTo).toBe('2025-06-30');
   });
@@ -151,6 +155,30 @@ describe('statementCoverage: days with no transaction are not missing', () => {
     expect(r.quiet).toEqual([]);
     expect(r.missing).toEqual([{ from: '2025-02', to: '2025-03' }]);
     expect(r.breaks).toEqual([{ kind: 'gap', from: '2025-02-01', to: '2025-03-31' }]);
+  });
+});
+
+describe('statementCoverage: before the first statement', () => {
+  it('an account whose first statement opens at zero had nothing before it: its first days are not missing', () => {
+    const r = statementCoverage(
+      [{ assetId: 'a', from: '2024-03-27', to: '2024-05-31' }],
+      [{ assetId: 'a', from: '2024-03-28', to: '2024-05-31', opening: 0, closing: 500 }],
+    )[0]!;
+    expect(r.missing).toEqual([]);
+    expect(r.quiet[0]).toEqual({ from: '2024-03-27', to: '2024-03-27' });
+  });
+  it('a balance typed before the first statement that is still its opening balance: quiet back to it', () => {
+    const r = statementCoverage(
+      [{ assetId: 'a', from: '2023-04-23', to: '2023-12-31' }],
+      [{ assetId: 'a', from: '2023-10-28', to: '2023-12-31', opening: 900, closing: 950 }],
+      [
+        { assetId: 'a', date: '2023-04-23', amount: 700, kind: 'typed' },
+        { assetId: 'a', date: '2023-06-30', amount: 900, kind: 'typed' },
+        { assetId: 'a', date: '2023-09-30', amount: 900, kind: 'typed' },
+      ],
+    )[0]!;
+    expect(r.quiet[0]).toEqual({ from: '2023-06-30', to: '2023-10-27' });
+    expect(r.missing).toEqual([{ from: '2023-04', to: '2023-06' }]);
   });
 });
 

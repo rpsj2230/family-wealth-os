@@ -35,14 +35,14 @@ test.describe('Money at work (public sample)', () => {
     await page.goto('/demo/growth?tab=projection');
     const years = page.getByTestId('gw-years');
     for (const h of [
-      'Same pace, funds at their actual past return',
-      'Savings and deposits too at the funds’ actual past return',
-      'Funds at the long-run return',
+      'Same pace (funds',
+      'All at the funds’',
+      'Funds at long-run',
       '2% slower',
       '1% slower',
       '1% faster',
       '2% faster',
-      'If the slow money is moved',
+      'Slow money moved',
     ])
       await expect(years.locator('thead th', { hasText: h }).first()).toBeVisible();
     // today plus 20 years

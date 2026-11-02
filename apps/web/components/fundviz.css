@@ -154,7 +154,8 @@ dl.statgrid dd.n.fail {
   z-index: 3;
   pointer-events: none;
   min-width: 150px;
-  max-width: 240px;
+  width: max-content;
+  max-width: min(420px, 100%);
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -172,6 +173,7 @@ dl.statgrid dd.n.fail {
   display: flex;
   align-items: center;
   gap: 7px;
+  white-space: nowrap;
 }
 .plot-tip .tiprow b {
   margin-left: auto;
