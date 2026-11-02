@@ -16,6 +16,7 @@ import { answeredBy, callAi, type AiChain } from './ai-chain';
 import type { AiPurpose } from './ai-usage';
 import {
   aiJson,
+  bankDisplayName,
   buildAiRequest,
   matchAccount,
   parseAiResponse,
@@ -251,7 +252,7 @@ export async function runInbox(
     if (!credit) return { handled: false };
     const bankName =
       accounts.find((a) => a.institution && senderMatchesBank(domain, a.institution))
-        ?.institution ?? credit.bank;
+        ?.institution ?? bankDisplayName(credit.bank);
     depositsCache ??= await io.deposits!();
     const savings = accounts
       .filter((a) => a.type === 'bank_account')
@@ -352,7 +353,13 @@ export async function runInbox(
         subject: m.subject.slice(0, 300),
         bodyText: emailExcerpt(m.text),
       };
-      const log = async (row: Omit<InboxRow, keyof typeof base>) => {
+      // what a deposit payout in this e-mail did, kept with whatever else the e-mail's line says
+      let depositNote: string | null = null;
+      const log = async (row0: Omit<InboxRow, keyof typeof base>) => {
+        const row =
+          depositNote && row0.reason !== depositNote
+            ? { ...row0, reason: row0.reason ? `${depositNote}; ${row0.reason}` : depositNote }
+            : row0;
         await io.record({ ...base, ...row });
         if (row.outcome === 'applied') report.applied++;
         else if (row.outcome === 'needs_review') report.needsReview++;
@@ -394,7 +401,6 @@ export async function runInbox(
       });
 
       // a deposit paid back ("YBL-TD Credit Alert", "FD closure proceeds credited"): the deposit is settled, so it is not asked about
-      let depositNote: string | null = null;
       if (io.deposits && io.settleDeposit && looksLikeDepositCredit(m.subject, m.text)) {
         const d = await settleFromEmail(m, from, domain, parsed.kind === 'balance');
         if (d.handled && parsed.kind !== 'balance') {
@@ -647,7 +653,7 @@ ${m.text}`,
             ? { replaceSameDay: true }
             : {}),
         });
-        await log({ outcome: 'applied', reason: depositNote, reading: r, assetId: match.assetId });
+        await log({ outcome: 'applied', reason: null, reading: r, assetId: match.assetId });
       }
     } catch (e) {
       report.errors++;

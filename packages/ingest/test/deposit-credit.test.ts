@@ -9,7 +9,7 @@ import {
   type KnownSavings,
 } from '../src/deposit-credit';
 import { runInbox, type InboxIo, type InboxRow } from '../src/inbox-run';
-import type { KnownAccount } from '../src/bank-email';
+import { bankForDomain, bankNamesMatch, senderDomain, type KnownAccount } from '../src/bank-email';
 
 // sample wordings of a deposit paid back (numbers and names are made up)
 const MATURED = `Dear Customer, Your YES BANK Term Deposit No. XXXXXXXXXX1234 has matured and the proceeds of INR 20,71,388.00 have been credited to your Account No. XXXXXXXX0037 on 01-NOV-2026. For queries call 1800 1200.`;
@@ -297,5 +297,164 @@ describe('runInbox: a deposit payout e-mail settles the deposit', () => {
     expect(applied).toHaveLength(1);
     expect(t.rows[0]).toMatchObject({ outcome: 'applied', assetId: 'nre37' });
     expect(t.rows[0]!.reason).toMatch(/deposit paid back/);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------
+// Every bank, not one: the wordings banks use for a deposit paid back (amounts, numbers and dates made up)
+// ------------------------------------------------------------------------------------------------
+const BANKS: {
+  from: string;
+  institution: string;
+  subject: string;
+  text: string;
+  want: Partial<DepositCredit>;
+}[] = [
+  {
+    from: 'HDFC Bank <alerts@hdfcbank.bank.in>',
+    institution: 'HDFC Bank',
+    subject: 'Your Fixed Deposit has matured',
+    text: 'Dear Customer, Your Fixed Deposit no. XXXXXXXX4321 has matured. The maturity proceeds of Rs. 5,12,345.00 have been credited to your account ending 0037 on 02-11-2026.',
+    want: { amount: 512345, on: '2026-11-02', depositLast4: '4321', accountLast4: '0037' },
+  },
+  {
+    from: 'ICICI Bank <credit_cards@icicibank.com>',
+    institution: 'ICICI Bank',
+    subject: 'FD Maturity Intimation',
+    text: 'Your FD 001234564321 has matured on 02-Nov-2026. An amount of Rs 5,12,345.00 has been credited to your Account XX0037.',
+    want: { amount: 512345, on: '2026-11-02', depositLast4: '4321', accountLast4: '0037' },
+  },
+  {
+    from: 'SBI <donotreply.sbiatm@sbi.co.in>',
+    institution: 'State Bank of India',
+    subject: 'TDR closure',
+    text: 'Your TDR A/c No. XXXXXXX4321 has been closed and Rs.5,12,345.00 credited to your SB A/c XXXXXX0037 on 02Nov26.',
+    want: { amount: 512345, on: '2026-11-02', depositLast4: '4321', accountLast4: '0037' },
+  },
+  {
+    from: 'Axis Bank Alerts <alerts@axisbank.com>',
+    institution: 'Axis Bank',
+    subject: 'Credit alert',
+    text: 'INR 5,12,345.00 credited to A/c no. XX0037 on 02-11-2026 at 09:12:45 IST. Info- FD CLOSURE 912004321. Avl Bal INR 6,00,000.00',
+    want: { amount: 512345, on: '2026-11-02', depositLast4: '4321', accountLast4: '0037' },
+  },
+  {
+    from: 'Kotak Mahindra Bank <bankalerts@kotak.bank.in>',
+    institution: 'Kotak Mahindra Bank',
+    subject: 'Deposit matured',
+    text: 'Rs.5,12,345.00 is credited to your Kotak Bank NRE Savings a/c XX0037 on 02-Nov-2026 towards maturity of FD XXXX4321.',
+    want: { amount: 512345, on: '2026-11-02', depositLast4: '4321', accountLast4: '0037' },
+  },
+  {
+    from: 'IDFC FIRST Bank <noreply@idfcfirst.bank.in>',
+    institution: 'IDFC FIRST Bank',
+    subject: 'Account credited',
+    text: 'Your A/C XXXXXXX0037 has been credited with INR 5,12,345.00 on 02-11-2026 towards FD maturity proceeds of FD XXXX4321. New balance is INR 6,00,000.00.',
+    want: { amount: 512345, on: '2026-11-02', depositLast4: '4321' },
+  },
+  {
+    // a bank in no list: any sender under .bank.in is a bank (RBI reserves the domain for banks)
+    from: 'Federal Bank <alerts@federalbank.bank.in>',
+    institution: 'Federal Bank',
+    subject: 'Term Deposit closed',
+    text: 'Dear Customer, your Term Deposit A/c 1234564321 is closed on maturity. Rs 5,12,345.00 credited to your NRE SB A/c XX0037 on 02/11/2026.',
+    want: { amount: 512345, on: '2026-11-02', depositLast4: '4321', accountLast4: '0037' },
+  },
+  {
+    from: 'Bank of Baroda <alerts@bankofbaroda.bank.in>',
+    institution: 'Bank of Baroda',
+    subject: 'Deposit repaid',
+    text: 'Amount of INR 5,12,345.00 repaid against your Fixed Deposit No. XXXX4321 and credited into your account XXXX0037 on 02-11-2026.',
+    want: { amount: 512345, on: '2026-11-02', depositLast4: '4321', accountLast4: '0037' },
+  },
+];
+
+describe('every bank: a deposit paid back is read and settled whoever sends it', () => {
+  for (const b of BANKS)
+    it(`${b.institution}: "${b.subject}"`, async () => {
+      const rows: InboxRow[] = [];
+      const settled: { depositId: string; accountId: string | null; amount: number }[] = [];
+      const io: InboxIo = {
+        accounts: async () => [
+          {
+            assetId: 'sav',
+            institution: b.institution,
+            last4: '0037',
+            currency: 'INR',
+            type: 'bank_account',
+            ownerId: 'r',
+          },
+        ],
+        latestObservation: async () => ({ amount: 1, asOf: '2026-11-03', source: 'email' }),
+        alreadySeen: async () => false,
+        record: async (r) => void rows.push(r),
+        apply: async () => undefined,
+        pdfText: async () => '',
+        deposits: async () => [
+          dep({
+            institution: b.institution,
+            ownerId: 'r',
+            principal: 400000,
+            maturityOn: '2026-11-02',
+            maturityAmount: 512000,
+            linkedLast4: '0037',
+          }),
+        ],
+        settleDeposit: async (s) => {
+          settled.push(s);
+          return 'settled';
+        },
+      };
+      await runInbox(
+        [
+          {
+            messageId: 'x',
+            from: b.from,
+            subject: b.subject,
+            text: b.text,
+            receivedOn: '2026-11-02',
+            attachments: [],
+          },
+        ],
+        io,
+        { today: '2026-11-03', ai: null },
+      );
+      expect(settled).toEqual([
+        expect.objectContaining({ depositId: 'fd1', accountId: 'sav', amount: 512345 }),
+      ]);
+      expect(rows.at(-1)!.reason).toMatch(/deposit paid back/);
+    });
+
+  it('reads the details the same way for each', () => {
+    for (const b of BANKS) {
+      const bank = bankForDomain(senderDomain(b.from));
+      expect(bank, b.from).not.toBeNull();
+      const c = parseDepositCredit({
+        bank,
+        subject: b.subject,
+        text: b.text,
+        receivedOn: '2026-11-02',
+      });
+      expect(c, b.institution).toMatchObject(b.want);
+    }
+  });
+});
+
+describe('bankForDomain and bankNamesMatch', () => {
+  it('takes any .bank.in sender as a bank, and nothing else', () => {
+    expect(bankForDomain('alerts.federalbank.bank.in')).toBe('FEDERALBANK');
+    expect(bankForDomain('bankofbaroda.bank.in')).toBe('BANKOFBARODA');
+    expect(bankForDomain('federalbank.bank.in.evil.com')).toBeNull();
+    expect(bankForDomain('mybank-in.com')).toBeNull();
+  });
+  it('agrees on one bank however it is written, and keeps different banks apart', () => {
+    expect(bankNamesMatch('FEDERALBANK', 'Federal Bank')).toBe(true);
+    expect(bankNamesMatch('BANKOFBARODA', 'Bank of Baroda')).toBe(true);
+    expect(bankNamesMatch('SBI', 'State Bank of India')).toBe(true);
+    expect(bankNamesMatch('KOTAK', 'Kotak Mahindra Bank')).toBe(true);
+    expect(bankNamesMatch('IDFC', 'IDFC FIRST Bank')).toBe(true);
+    expect(bankNamesMatch('Bank of India', 'Central Bank of India')).toBe(false);
+    expect(bankNamesMatch('Indian Bank', 'Indian Overseas Bank')).toBe(false);
+    expect(bankNamesMatch('AU', 'AU Small Finance Bank')).toBe(true);
   });
 });

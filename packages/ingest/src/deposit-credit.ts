@@ -11,6 +11,7 @@
  * deposit of that bank fits, and the money arrived on or after its maturity date (a deposit closed early waits for you).
  */
 import {
+  bankNamesMatch,
   buildAiChat,
   parseAmount,
   parseBankDate,
@@ -36,7 +37,9 @@ export interface DepositCredit {
   senderVerified: boolean;
 }
 
-const DEPOSIT = /\b(?:term\s*deposit|fixed\s*deposit|time\s*deposit|TD|FD|deposit)\b|\bTD[-\s]/i;
+/** a deposit, as banks write it: term/fixed/time deposit, TD, FD, FDR, TDR, STDR, MOD (SBI's multi option deposit), deposit */
+const DEP = String.raw`(?:term\s*deposit|fixed\s*deposit|time\s*deposit|TDR|STDR|FDR|MOD|TD|FD|deposit)`;
+const DEPOSIT = new RegExp(String.raw`\b${DEP}\b`, 'i');
 const PAYBACK =
   /\b(?:credit(?:ed)?|matur(?:ed|ity)|clos(?:ed|ure)|proceeds|paid\s+(?:back|out)|repaid|repayment|redeem(?:ed)?|redemption|liquidat(?:ed|ion)|pre-?mature)\b/i;
 /** words that mean a deposit was opened or renewed, not paid back */
@@ -54,22 +57,29 @@ export function looksLikeDepositCredit(subject: string, text: string): boolean {
 
 const CUR = String.raw`(?:INR|Rs\.?|₹)\s*`;
 const AMT = String.raw`([\d,]+(?:\.\d{1,2})?)`;
-const DATE = String.raw`(\d{1,2}[-/\s](?:[A-Za-z]{3,9}|\d{1,2})[-/\s]\d{2,4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})`;
+const DATE = String.raw`(\d{1,2}[-/\s](?:[A-Za-z]{3,9}|\d{1,2})[-/\s]\d{2,4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4}|\d{1,2}[A-Za-z]{3}\d{2,4}\b)`;
 const MASKED = String.raw`[Xx*]*`;
 
 /** The last four digits of the deposit's own number ("TD No. XXXXXXX1234", "Term Deposit A/c 001234", "FD#1234"). */
 function depositNumber(t: string): string | null {
-  const m = new RegExp(
-    String.raw`\b(?:term\s*deposit|fixed\s*deposit|time\s*deposit|TD|FD|deposit)\s*(?:a\/c|acct|account)?\s*(?:no\.?|number|#)?\s*[:#.-]?\s*${MASKED}(\d{4,})\b`,
-    'i',
-  ).exec(t);
+  const m =
+    new RegExp(
+      String.raw`\b${DEP}\s*(?:a\/c|acct|account)?\s*(?:no\.?|number|#)?\s*[:#.-]?\s*${MASKED}(\d{4,})\b`,
+      'i',
+    ).exec(t) ??
+    // "FD CLOSURE 0012341234", "TD maturity proceeds of TD XXXX1234" (Axis, Kotak "Info-" lines)
+    new RegExp(
+      String.raw`\b${DEP}\s+(?:closure|maturity|matured|closed|payout|proceeds|redemption)\s*(?:proceeds\s*)?(?:no\.?|#|:|-)?\s*${MASKED}(\d{4,})\b`,
+      'i',
+    ).exec(t);
   return m ? m[1]!.slice(-4) : null;
 }
 
 /** The last four digits of the account the money went into ("credited to your A/c XX0037", "into account no. ****0037"). */
 function creditedAccount(t: string, depositLast4: string | null): string | null {
+  // up to four words between "credited to your" and "a/c" ("your Kotak Bank NRE Savings a/c", "your HDFC Bank account ending 0037")
   const re = new RegExp(
-    String.raw`\b(?:credited\s+(?:to|in(?:to)?)|transferred\s+to|paid\s+(?:in)?to|into)\s+(?:your\s+)?(?:linked\s+|operative\s+|savings\s+|SB\s+|NRE\s+|NRO\s+)*(?:bank\s+)?(?:a\/c|acct|account)\s*(?:no\.?|number)?\s*[:#.-]?\s*${MASKED}(\d{3,})\b`,
+    String.raw`\b(?:credited\s+(?:to|in(?:to)?)|transferred\s+to|paid\s+(?:in)?to|into)\s+(?:your\s+)?(?:[A-Za-z().&-]+\s+){0,4}?(?:a\/c|acct|account)\s*(?:no\.?|number|ending(?:\s+with)?)?\s*[:#.-]?\s*${MASKED}(\d{3,})\b`,
     'gi',
   );
   for (const m of t.matchAll(re)) {
@@ -258,11 +268,7 @@ export type DepositCreditMatch =
   | { status: 'ambiguous'; candidates: string[] }
   | { status: 'none'; reason: string };
 
-const sameBank = (a: string, b: string) => {
-  const x = a.toLowerCase().trim();
-  const y = b.toLowerCase().trim();
-  return !!x && !!y && (x.includes(y) || y.includes(x));
-};
+const sameBank = bankNamesMatch;
 const days = (a: string, b: string) =>
   Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 const near = (x: number, y: number, tol: number) => y > 0 && Math.abs(x - y) / y <= tol;

@@ -54,7 +54,10 @@ const MONTHS: Record<string, number> = {
 /** "25-OCT-26", "25 Oct 2026", "25/10/2026" → "2026-10-25"; null when it is not a real date. */
 export function parseBankDate(s: string): string | null {
   const t = s.trim().replace(/[.,]$/, '');
-  let m = /^(\d{1,2})[-\s/]([A-Za-z]{3,9})[-\s/](\d{2}|\d{4})$/.exec(t);
+  let m =
+    /^(\d{1,2})[-\s/]([A-Za-z]{3,9})[-\s/](\d{2}|\d{4})$/.exec(t) ??
+    // written together, as some banks print it: "01Nov26", "01NOV2026"
+    /^(\d{1,2})([A-Za-z]{3})(\d{2}|\d{4})$/.exec(t);
   let d: number, mo: number, y: number;
   const us = /^([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})$/.exec(t);
   if (us) {
@@ -199,11 +202,66 @@ export function bankSenderDomains(): string[] {
   return [...new Set(Object.values(BANK_DOMAINS).flat())];
 }
 
-/** Which bank a sender domain belongs to, or null. */
+/**
+ * Which bank a sender domain belongs to, or null. A bank in the list above gets its key; any other sender under ".bank.in" is a bank
+ * too: RBI reserves that domain for banks (registered only through IDRBT, and every bank was told to move to it by 31 Oct 2025), so
+ * its name is taken as the bank's key ("alerts.federalbank.bank.in" → "FEDERALBANK").
+ */
 export function bankForDomain(domain: string): string | null {
+  const d0 = domain.toLowerCase();
   for (const [bank, domains] of Object.entries(BANK_DOMAINS))
-    if (domains.some((d) => domain === d || domain.endsWith(`.${d}`))) return bank;
-  return null;
+    if (domains.some((d) => d0 === d || d0.endsWith(`.${d}`))) return bank;
+  const m = /(?:^|\.)([a-z0-9-]+)\.bank\.in$/.exec(d0);
+  return m ? m[1]!.replace(/-/g, '').toUpperCase() : null;
+}
+
+/** The name a reading carries for a bank key: the known full name, else the key itself. */
+export const bankDisplayName = (key: string): string => BANK_NAMES[key] ?? key;
+
+/** Short names banks go by, written the way `bankCore` writes the full name. */
+const BANK_ALIASES: Record<string, string> = {
+  sbi: 'stateofindia',
+  bob: 'ofbaroda',
+  baroda: 'ofbaroda',
+  pnb: 'punjabnational',
+  boi: 'ofindia',
+  iob: 'indianoverseas',
+  ubi: 'unionofindia',
+  cbi: 'centralofindia',
+  bom: 'ofmaharashtra',
+  sib: 'southindian',
+  kvb: 'karurvysya',
+  cub: 'cityunion',
+  dbs: 'dbs',
+  sc: 'standardchartered',
+  kotakmahindra: 'kotak',
+  idfcfirst: 'idfc',
+  indusind: 'indusind',
+};
+
+/**
+ * A bank's name reduced to what tells it apart: lower case, letters and digits only, without "bank", "ltd", "limited", "small finance",
+ * "the", and a known short name turned into the full one ("SBI" → "stateofindia", "Kotak Mahindra Bank" → "kotak").
+ */
+const bankCore = (s: string) => {
+  const c = s
+    .toLowerCase()
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9]/g, '')
+    .replace(/^the/, '')
+    .replace(/smallfinance|limited|ltd|bank/g, '');
+  return BANK_ALIASES[c] ?? c;
+};
+
+/**
+ * Whether two names are the same bank, however each is written: "FEDERALBANK" and "Federal Bank", "ICICI" and "ICICI Bank Ltd",
+ * "BANKOFBARODA" and "Bank of Baroda", "SBI" and "State Bank of India". The names must agree once reduced: "Bank of India" is not
+ * "Central Bank of India", and "Indian Bank" is not "Indian Overseas Bank".
+ */
+export function bankNamesMatch(a: string, b: string): boolean {
+  const x = bankCore(a);
+  const y = bankCore(b);
+  return !!x && x === y;
 }
 
 /**
@@ -243,7 +301,8 @@ export function senderMatchesBank(domain: string, bankName: string): boolean {
   return (
     (b.length > 2 && n.includes(b.toLowerCase())) ||
     (BANK_NAMES[b] !== undefined && n.includes(BANK_NAMES[b]!.toLowerCase())) ||
-    (b === 'AU' && /\bau\b/.test(n))
+    (b === 'AU' && /\bau\b/.test(n)) ||
+    bankNamesMatch(bankDisplayName(b), bankName)
   );
 }
 
@@ -542,7 +601,9 @@ export function matchAccount(r: BalanceReading, accounts: KnownAccount[]): Accou
       a.last4 === r.last4 &&
       a.currency === r.currency &&
       (a.type === 'bank_account' || a.type === 'third_party_held') &&
-      (a.institution.toLowerCase().includes(bank) || bank.includes(a.institution.toLowerCase())),
+      (a.institution.toLowerCase().includes(bank) ||
+        bank.includes(a.institution.toLowerCase()) ||
+        bankNamesMatch(a.institution, r.bank)),
   );
   if (hits.length === 1)
     return {
