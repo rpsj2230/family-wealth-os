@@ -20,7 +20,9 @@ async function main() {
   const assets = must(
     await db
       .from('assets')
-      .select('id, type, status, account_kind, institution_id, nickname, owner_id')
+      .select(
+        'id, type, status, account_kind, institution_id, nickname, owner_id, identifier_last4',
+      )
       .eq('household_id', hh),
     'assets',
   ) as {
@@ -30,6 +32,7 @@ async function main() {
     account_kind: string | null;
     institution_id: string | null;
     nickname: string;
+    identifier_last4: string | null;
     owner_id: string;
   }[];
   const owners = new Map(
@@ -174,6 +177,50 @@ async function main() {
     const used = obs + lines + remitTo + remitFrom;
     console.log(
       `  ${label}: ${obs} balances, ${lines} statement lines, ${remitTo + remitFrom} transfers, ${tasks} tasks${used ? ' — has history, left alone' : ' — removed'}`,
+    );
+    if (!write || used) continue;
+    if (tasks)
+      must(
+        await db.from('tasks').delete().eq('household_id', hh).eq('asset_id', a.id).select('id'),
+        'its tasks',
+      );
+    must(
+      await db.from('assets').delete().eq('household_id', hh).eq('id', a.id).select('id'),
+      'the account',
+    );
+  }
+  // 3. an empty duplicate you asked to remove: an IDFC savings account with no last digits and nothing ever recorded on it, beside
+  // another IDFC account of the same person (the "Cash" row next to Cash-NRE-1065)
+  console.log(
+    '\n== IDFC accounts with no last digits and nothing ever recorded, beside another of the same person',
+  );
+  const idfc = assets.filter(
+    (a) =>
+      a.type === 'bank_account' && /\bidfc\b/i.test(instName.get(a.institution_id ?? '') ?? ''),
+  );
+  for (const a of idfc.filter((x) => !x.identifier_last4)) {
+    if (!idfc.some((o) => o.id !== a.id && o.owner_id === a.owner_id)) continue;
+    const count = async (table: string, col = 'asset_id') => {
+      const { count: n, error } = await db
+        .from(table)
+        .select('*', { count: 'exact', head: true })
+        .eq(col, a.id);
+      if (error) throw new Error(`${table}: ${error.message}`);
+      return n ?? 0;
+    };
+    const [obs, lines, stmts, remitTo, remitFrom, movesIn, movesOut, tasks] = await Promise.all([
+      count('observations'),
+      count('statement_lines'),
+      count('bank_statements'),
+      count('remittances', 'to_asset_id'),
+      count('remittances', 'from_asset_id'),
+      count('money_moves', 'to_asset_id'),
+      count('money_moves', 'from_asset_id'),
+      count('tasks'),
+    ]);
+    const used = obs + lines + stmts + remitTo + remitFrom + movesIn + movesOut;
+    console.log(
+      `  IDFC ${owners.get(a.owner_id)} "${a.nickname}": ${obs} balances, ${lines} lines, ${stmts} statements, ${remitTo + remitFrom} transfers, ${movesIn + movesOut} movements${used ? ' — has history, left alone' : ' — removed'}`,
     );
     if (!write || used) continue;
     if (tasks)
