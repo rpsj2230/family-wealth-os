@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { formatInr, goalCardFigures, goalProgress, goalsOverview } from '@fwos/core';
 import { PageHead } from '@/components/PageHead';
 import { Tabs } from '@/components/Tabs';
+import { cardLength, orderCardsByLength } from '@/lib/goal-card-order';
 import {
   Amt,
   GoalCard,
@@ -264,7 +265,10 @@ export function GoalsView({
             </section>
           )}
           <div className="gl-grid">
-            {goals.map((g) => (
+            {orderCardsByLength(
+              goals.map((g, i) => ({ g, pr: progress[i]! })),
+              ({ g, pr }) => cardLength(pr.verdict, g.funds.length),
+            ).map(({ g }) => (
               <GoalCard key={g.id} g={g} choices={choices} actions={actions} />
             ))}
           </div>

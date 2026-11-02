@@ -71,6 +71,13 @@ const GOALS: GoalModel[] = [
     { assetId: 'a3', name: 'Sample Jan Bank FD-2091', pct: 100, share: 2_300_000 },
   ]),
   goal('g3', 'Sample new flat', 'property', null, null, 0.06, 0, 0, []),
+  goal('g4', 'Sample car', 'other', 1_200_000, '2028-06-01', 0.05, 1_150_000, 5_000, [
+    { assetId: 'a5', name: 'Sample Liquid Fund', pct: 100, share: 1_150_000 },
+  ]),
+  goal('g5', 'Sample school fees', 'education', 2_400_000, '2033-04-01', 0.1, 600_000, 6_000, [
+    { assetId: 'a6', name: 'Sample Large Cap Fund', pct: 40, share: 320_000 },
+    { assetId: 'a7', name: 'Sample Coastal Bank FD-7731', pct: 100, share: 280_000 },
+  ]),
 ];
 const CHOICES: FreeHolding[] = [
   { id: 'a1', name: 'Sample Flexi Cap Fund', value: 1_500_000, freePct: 40, freeValue: 600_000 },
