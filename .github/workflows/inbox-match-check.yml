@@ -43,11 +43,22 @@ jobs:
           select count(*) as emails, count(distinct md5(coalesce(body_text, ''))) as different_bodies
             from public.inbox_messages
            where outcome = 'needs_review' and resolved_at is null and reason like 'a deposit paid back%';
-          \echo '== the same credit forwarded more than once: the bank sentence alone (from "An amount" to the account line)'
+          \echo '== the same credit forwarded more than once? compared three ways (counts only)'
+          with m as (
+            select message_id,
+                   substring(body_text from '(?i)(an amount of inr.{0,200}?\d{2}:\d{2}:\d{2})') as to_time,
+                   substring(body_text from '(?i)(an amount of inr[^\n]*(?:\n[^\n]+){0,3})') as whole_sentence,
+                   substring(body_text from '(?im)^\s*(?:date|sent)\s*:\s*([^\n]+)') as original_sent
+              from public.inbox_messages
+             where outcome = 'needs_review' and resolved_at is null and reason like 'a deposit paid back%'
+          )
           select count(*) as emails,
-                 count(distinct md5(substring(body_text from '(?i)(an amount of inr.{0,200}?\d{2}:\d{2}:\d{2})'))) as different_credits
-            from public.inbox_messages
-           where outcome = 'needs_review' and resolved_at is null and reason like 'a deposit paid back%';
+                 count(distinct md5(coalesce(to_time, ''))) as by_sentence_to_the_second,
+                 count(distinct md5(coalesce(whole_sentence, ''))) as by_whole_sentence_with_reference,
+                 count(distinct md5(coalesce(original_sent, ''))) as by_original_send_time,
+                 count(distinct md5(coalesce(original_sent, '') || coalesce(whole_sentence, ''))) as by_send_time_and_sentence,
+                 count(*) filter (where original_sent is null) as without_original_send_time
+            from m;
           \echo '== per day: the different credits added up, as a share of the deposits maturing that day at that bank'
           with c as (
             select distinct md5(substring(body_text from '(?i)(an amount of inr.{0,200}?\d{2}:\d{2}:\d{2})')) as k,
