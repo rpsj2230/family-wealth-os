@@ -7,6 +7,7 @@
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
 import { extractText, getDocumentProxy } from 'unpdf';
+import { addDaysIso } from '@fwos/core';
 import { connectDb, householdId, must, need } from './shared';
 import {
   PROVIDER_SHORT,
@@ -190,6 +191,43 @@ async function main() {
           { onConflict: 'household_id,message_id' },
         ),
         'log message',
+      );
+    },
+    // payouts that no single deposit fitted, still waiting: added up with this run's (a bank pays a deposit back in several credits)
+    async pendingPayouts() {
+      const rows = must(
+        await db
+          .from('inbox_messages')
+          .select('message_id, subject, body_text, from_domain, received_on')
+          .eq('household_id', hh)
+          .eq('outcome', 'needs_review')
+          .is('resolved_at', null)
+          .like('reason', 'a deposit paid back%')
+          .gte('received_on', addDaysIso(today, -60))
+          .limit(500),
+        'waiting payouts',
+      );
+      return rows.map((r) => ({
+        messageId: r.message_id as string,
+        subject: (r.subject as string | null) ?? '',
+        text: (r.body_text as string | null) ?? '',
+        fromDomain: (r.from_domain as string | null) ?? '',
+        receivedOn: r.received_on as string,
+      }));
+    },
+    async updateRow(messageId, row) {
+      must(
+        await db
+          .from('inbox_messages')
+          .update({
+            outcome: row.outcome,
+            reason: row.reason.slice(0, 500),
+            asset_id: row.assetId,
+            resolved_at: row.outcome === 'applied' ? new Date().toISOString() : null,
+          })
+          .eq('household_id', hh)
+          .eq('message_id', messageId),
+        'update message',
       );
     },
     // the movement an alert reports, as a statement line of the account (a later statement takes its place)

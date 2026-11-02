@@ -17,6 +17,7 @@ import type { AiPurpose } from './ai-usage';
 import {
   aiJson,
   bankDisplayName,
+  bankNamesMatch,
   buildAiRequest,
   matchAccount,
   parseAiResponse,
@@ -35,11 +36,13 @@ import {
   buildDepositCreditAi,
   looksLikeDepositCredit,
   matchDepositCredit,
+  matchPayoutGroups,
   parseDepositCredit,
   parseDepositCreditAi,
   readPayoutTemplate,
   type DepositCredit,
   type KnownDeposit,
+  type PendingPayout,
 } from './deposit-credit';
 import { emailExcerpt } from './email-excerpt';
 import { senderAddress, unwrapForward } from './forwarded';
@@ -130,6 +133,18 @@ export interface InboxIo {
     messageId: string;
     note: string;
   }): Promise<'settled' | 'already'>;
+  /**
+   * The deposit payouts read earlier that no single deposit fitted and are still waiting for review (the e-mail as kept), to be added up
+   * with this run's; absent when this run does not add payouts up.
+   */
+  pendingPayouts?(): Promise<
+    { messageId: string; subject: string; text: string; fromDomain: string; receivedOn: string }[]
+  >;
+  /** Changes what an e-mail already on the list did (a payout settled with others of its day, or what is still waited for). */
+  updateRow?(
+    messageId: string,
+    row: { outcome: 'applied' | 'needs_review'; reason: string; assetId: string | null },
+  ): Promise<void>;
   /** Saves the movement a bank alert reports as a statement line of the account; absent when this run does not keep lines. */
   addAlertLine?(line: {
     assetId: string;
@@ -214,6 +229,8 @@ export async function runInbox(
    * when that is safe. `handled` is false when the e-mail turns out not to be one (it then goes on to the balance readers).
    */
   let depositsCache: KnownDeposit[] | null = null;
+  /** this run's payouts that no single deposit fitted: added up with the earlier ones at the end of the run */
+  const unsettled: PendingPayout[] = [];
   const settleFromEmail = async (
     m: InboxMessage,
     from: string,
@@ -286,6 +303,7 @@ export async function runInbox(
     // an ordinary credit that is not plainly a payout: nothing to say about it
     if (plain && (match.status !== 'matched' || !match.autoSettle)) return { handled: false };
     const amountText = `₹${credit.amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    if (match.status !== 'matched') unsettled.push({ messageId: m.messageId, credit, hasBalance });
     if (match.status !== 'matched')
       return {
         handled: true,
@@ -748,5 +766,107 @@ ${m.text}`,
       }
     }
   }
+  try {
+    await settlePayoutGroups(io, cfg, accounts, unsettled, report);
+  } catch (e) {
+    report.errors++;
+    report.lines.push(`error: adding up deposit payouts (${(e as Error).message.slice(0, 200)})`);
+  }
   return report;
+}
+
+const rupees = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+/**
+ * The payouts no single deposit fitted, this run's and the earlier ones still waiting, added up by bank, account and days
+ * (matchPayoutGroups): a group whose total is what a set of the deposits due then pays is settled, every deposit of the set marked
+ * matured with its share placed in the account, and each of its e-mails marked done; a group still short says how much of the
+ * deposits due has come so far.
+ */
+async function settlePayoutGroups(
+  io: InboxIo,
+  cfg: { templates?: AlertTemplate[] },
+  accounts: KnownAccount[],
+  unsettled: PendingPayout[],
+  report: InboxReport,
+): Promise<void> {
+  if (!io.deposits || !io.settleDeposit || !io.updateRow) return;
+  const earlier = io.pendingPayouts ? await io.pendingPayouts() : [];
+  const pending: PendingPayout[] = [...unsettled];
+  for (const e of earlier) {
+    if (pending.some((p) => p.messageId === e.messageId)) continue;
+    const credit = parseDepositCredit(
+      {
+        bank: bankForDomain(e.fromDomain),
+        subject: e.subject,
+        text: e.text,
+        receivedOn: e.receivedOn,
+      },
+      cfg.templates,
+    );
+    if (credit)
+      pending.push({ messageId: e.messageId, credit, hasBalance: /balance/i.test(e.text) });
+  }
+  if (pending.length < 2) return;
+  const savings = accounts
+    .filter((a) => a.type === 'bank_account')
+    .map((a) => ({
+      assetId: a.assetId,
+      institution: a.institution,
+      ownerId: a.ownerId ?? '',
+      last4: a.last4,
+      currency: a.currency,
+    }));
+  const nameOf = (bank: string) =>
+    accounts.find((a) => a.institution && bankNamesMatch(a.institution, bankDisplayName(bank)))
+      ?.institution ?? bankDisplayName(bank);
+  const groups = matchPayoutGroups(pending, await io.deposits(), savings, nameOf);
+  for (const g of groups) {
+    if (g.status === 'waiting') {
+      if (g.messageIds.length < 2) continue;
+      const share =
+        g.due > 0
+          ? ` (${Math.round((g.received / g.due) * 100)}% of the ${g.deposits} deposit${g.deposits === 1 ? '' : 's'} due then, ${rupees(g.due)})`
+          : '';
+      const reason = `a deposit paid back: ${g.messageIds.length} credits from ${g.bankName} add up to ${rupees(g.received)} by ${g.on}${share}; settled when they add up to the deposits due`;
+      for (const id of g.messageIds)
+        await io.updateRow(id, { outcome: 'needs_review', reason, assetId: null });
+      report.lines.push(`waiting: ${reason}`);
+      continue;
+    }
+    let settled = 0;
+    for (const d of g.deposits) {
+      const done = await io.settleDeposit({
+        depositId: d.depositId,
+        accountId: g.accountId,
+        on: g.on,
+        amount: d.amount,
+        messageId: g.messageIds[0]!,
+        note: `Paid back on ${g.on}, with ${g.deposits.length - 1} other deposit${g.deposits.length === 2 ? '' : 's'}, in ${g.credits.length} credits of ${rupees(g.total)} in all from the bank's e-mails`,
+      });
+      if (done === 'settled') settled++;
+    }
+    // the money into the account, one line per credit (an alert that also gives a balance makes its own line)
+    if (g.accountId && io.addAlertLine)
+      for (const c of g.credits)
+        if (!c.hasBalance)
+          await io.addAlertLine({
+            assetId: g.accountId,
+            date: c.credit.on,
+            amount: c.credit.amount,
+            balance: null,
+            words: 'Deposit paid back',
+            messageId: c.messageId,
+          });
+    const reason = `deposit paid back: ${g.credits.length} credits of ${rupees(g.total)} in all on ${g.on} are the ${g.deposits.length} deposits at ${g.bankName} due then; ${settled} marked matured${g.accountId ? ' and the money placed in the account it was paid into' : '; say which account it went into on Explain movements'}`;
+    for (const id of g.messageIds)
+      await io.updateRow(id, { outcome: 'applied', reason, assetId: g.deposits[0]!.depositId });
+    report.applied += g.messageIds.length;
+    report.needsReview = Math.max(
+      0,
+      report.needsReview -
+        g.messageIds.filter((id) => unsettled.some((u) => u.messageId === id)).length,
+    );
+    report.lines.push(`applied: ${reason}`);
+  }
 }

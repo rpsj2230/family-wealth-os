@@ -439,3 +439,173 @@ export function matchDepositCredit(
     hold,
   };
 }
+
+/** A payout read from one e-mail that matched no single deposit, waiting to be added up with the others of its day. */
+export interface PendingPayout {
+  messageId: string;
+  credit: DepositCredit;
+  /** the e-mail also gives the account's balance (it makes its own line of the account then) */
+  hasBalance: boolean;
+}
+
+export interface PayoutGroupSettled {
+  status: 'settled';
+  /** the e-mails added up */
+  messageIds: string[];
+  /** the credits, for the lines of the account */
+  credits: PendingPayout[];
+  /** each deposit paid back and its share of the money (the credits' total split in proportion to the maturity amounts) */
+  deposits: { depositId: string; amount: number }[];
+  accountId: string | null;
+  bankName: string;
+  on: string;
+  total: number;
+}
+
+export interface PayoutGroupWaiting {
+  status: 'waiting';
+  messageIds: string[];
+  bankName: string;
+  on: string;
+  /** what the credits add up to so far */
+  received: number;
+  /** what the deposits due then pay in all, and how many they are; 0 when none is due */
+  due: number;
+  deposits: number;
+}
+
+/**
+ * Payouts that each fit no single deposit, added up. A bank often pays one deposit back in several credits (principal and interest
+ * apart, or "Prin and Int auto_redeem" one credit per deposit it holds), and may hold as several deposits what is on file as one (five
+ * of ₹1 lakh where the record says ₹5 lakh): so the credits are not matched one by one but by their total. The credits of one bank
+ * into one account (or with no account printed) within 7 days of each other form a group; the deposits that can be its payout are
+ * the open ones at that bank maturing from 3 days before to 7 days after it, of the credited account's owner or linked to it. The
+ * group settles when exactly one set of those deposits pays, in all, what the credits add up to (within 1%, the bank's rounding and
+ * day count); two sets that fit equally settle only when they are alike (same maturity amounts and dates: which one does not change
+ * any total). Otherwise the group waits for the rest of its credits. Pure.
+ */
+export function matchPayoutGroups(
+  payouts: PendingPayout[],
+  deposits: KnownDeposit[],
+  savings: KnownSavings[],
+  bankNameOf: (bank: string) => string,
+): (PayoutGroupSettled | PayoutGroupWaiting)[] {
+  const seen = new Set<string>();
+  const list = payouts.filter((p) => !seen.has(p.messageId) && seen.add(p.messageId));
+  // by bank and credited account, then into runs of credits no more than 7 days apart
+  const keyed = new Map<string, PendingPayout[]>();
+  for (const p of list) {
+    const k = `${bankNameOf(p.credit.bank)}|${p.credit.accountLast4 ?? ''}`;
+    keyed.set(k, [...(keyed.get(k) ?? []), p]);
+  }
+  const groups: PendingPayout[][] = [];
+  for (const g of keyed.values()) {
+    const sorted = [...g].sort((a, b) => a.credit.on.localeCompare(b.credit.on));
+    let cur: PendingPayout[] = [];
+    for (const p of sorted) {
+      if (cur.length && days(cur[cur.length - 1]!.credit.on, p.credit.on) > 7) {
+        groups.push(cur);
+        cur = [];
+      }
+      cur.push(p);
+    }
+    if (cur.length) groups.push(cur);
+  }
+  const used = new Set<string>();
+  const out: (PayoutGroupSettled | PayoutGroupWaiting)[] = [];
+  for (const g of groups) {
+    const first = g[0]!.credit;
+    const bankName = bankNameOf(first.bank);
+    const from = g[0]!.credit.on;
+    const to = g[g.length - 1]!.credit.on;
+    const total = Math.round(g.reduce((a, p) => a + p.credit.amount, 0) * 100) / 100;
+    const into = first.accountLast4
+      ? savings.filter((s) => s.last4 === first.accountLast4 && sameBank(s.institution, bankName))
+      : [];
+    const acct = into.length === 1 ? into[0]! : null;
+    const candidates = deposits
+      .filter(
+        (d) =>
+          !used.has(d.assetId) &&
+          OPEN.has(d.status) &&
+          sameBank(d.institution, bankName) &&
+          days(d.maturityOn, from) <= 7 &&
+          days(d.maturityOn, to) >= -3 &&
+          (!acct || d.ownerId === acct.ownerId || d.linkedLast4 === acct.last4),
+      )
+      .sort(
+        (a, b) => a.maturityOn.localeCompare(b.maturityOn) || a.assetId.localeCompare(b.assetId),
+      );
+    const ids = g.map((p) => p.messageId);
+    const waiting = (): PayoutGroupWaiting => ({
+      status: 'waiting',
+      messageIds: ids,
+      bankName,
+      on: to,
+      received: total,
+      due: Math.round(candidates.reduce((a, d) => a + d.maturityAmount, 0) * 100) / 100,
+      deposits: candidates.length,
+    });
+    if (candidates.length === 0 || candidates.length > 16) {
+      out.push(waiting());
+      continue;
+    }
+    const tol = Math.max(10, total * 0.01);
+    let best: { set: KnownDeposit[]; gap: number }[] = [];
+    for (let mask = 1; mask < 1 << candidates.length; mask++) {
+      const set = candidates.filter((_, i) => (mask >> i) & 1);
+      const gap = Math.abs(set.reduce((a, d) => a + d.maturityAmount, 0) - total);
+      if (gap > tol) continue;
+      if (!best.length || gap < best[0]!.gap - 1) best = [{ set, gap }];
+      else if (Math.abs(gap - best[0]!.gap) <= 1) best.push({ set, gap });
+    }
+    const shape = (s: KnownDeposit[]) =>
+      s
+        .map((d) => `${d.maturityOn}:${Math.round(d.maturityAmount)}`)
+        .sort()
+        .join(',');
+    if (!best.length || new Set(best.map((b) => shape(b.set))).size > 1) {
+      out.push(waiting());
+      continue;
+    }
+    const set = best[0]!.set;
+    const due = set.reduce((a, d) => a + d.maturityAmount, 0);
+    let left = total;
+    const shares = set.map((d, i) => {
+      const amount =
+        i === set.length - 1
+          ? Math.round(left * 100) / 100
+          : Math.round((d.maturityAmount / due) * total * 100) / 100;
+      left -= amount;
+      return { depositId: d.assetId, amount };
+    });
+    for (const d of set) used.add(d.assetId);
+    // the account: the one printed, else the one the deposits are linked to, else the owner's only rupee account at the bank
+    const linked = [...new Set(set.map((d) => d.linkedLast4))];
+    const byLinked =
+      linked.length === 1 && linked[0]
+        ? savings.filter((s) => s.last4 === linked[0] && sameBank(s.institution, bankName))
+        : [];
+    const owners = [...new Set(set.map((d) => d.ownerId))];
+    const ownOnly =
+      owners.length === 1
+        ? savings.filter(
+            (s) =>
+              s.ownerId === owners[0] && s.currency === 'INR' && sameBank(s.institution, bankName),
+          )
+        : [];
+    const account =
+      acct ?? (byLinked.length === 1 ? byLinked[0]! : ownOnly.length === 1 ? ownOnly[0]! : null);
+    out.push({
+      status: 'settled',
+      messageIds: ids,
+      credits: g,
+      deposits: shares,
+      accountId: account?.assetId ?? null,
+      bankName,
+      on: to,
+      total,
+    });
+  }
+  return out;
+}

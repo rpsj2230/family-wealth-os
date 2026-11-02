@@ -3,7 +3,9 @@ import {
   depositCreditFromJson,
   looksLikeDepositCredit,
   matchDepositCredit,
+  matchPayoutGroups,
   parseDepositCredit,
+  type PendingPayout,
   type DepositCredit,
   type KnownDeposit,
   type KnownSavings,
@@ -693,5 +695,163 @@ Your account balance is INR 62,345.00.`,
       { today: '2026-11-02', ai: null },
     );
     expect(t.settled).toEqual([]);
+  });
+});
+
+// Invented figures. The bank pays a deposit back in several credits, or holds as several deposits what is on file as one.
+describe('matchPayoutGroups: credits added up against the deposits due', () => {
+  const name = () => 'YES Bank';
+  const pay = (id: string, amount: number, o: Partial<DepositCredit> = {}): PendingPayout => ({
+    messageId: id,
+    credit: credit({ amount, on: '2026-11-01', accountLast4: '0037', ...o }),
+    hasBalance: false,
+  });
+  // on file: two deposits; the bank held them as six smaller ones and paid each back on its own
+  const onFile = [
+    dep({ assetId: 'a', principal: 500000, maturityAmount: 635000 }),
+    dep({ assetId: 'b', principal: 400000, maturityAmount: 508000 }),
+  ];
+  const credits = [
+    pay('m1', 254000),
+    pay('m2', 254000),
+    pay('m3', 127000),
+    pay('m4', 127000),
+    pay('m5', 254000),
+    pay('m6', 127000),
+  ];
+
+  it('settles every deposit due when the credits add up to them, however the bank split them', () => {
+    const [g] = matchPayoutGroups(credits, onFile, sav, name);
+    expect(g).toMatchObject({
+      status: 'settled',
+      accountId: 'nre37',
+      total: 1143000,
+      on: '2026-11-01',
+    });
+    if (g?.status !== 'settled') throw new Error('not settled');
+    expect(g.messageIds).toHaveLength(6);
+    expect(g.deposits.map((d) => d.depositId).sort()).toEqual(['a', 'b']);
+    expect(g.deposits.reduce((a, d) => a + d.amount, 0)).toBeCloseTo(1143000, 2);
+    expect(g.deposits.find((d) => d.depositId === 'a')!.amount).toBeCloseTo(635000, 0);
+  });
+
+  it('counts credits of the same amount as different credits: each e-mail is its own', () => {
+    const [g] = matchPayoutGroups(
+      credits.slice(0, 2),
+      [dep({ maturityAmount: 508000 })],
+      sav,
+      name,
+    );
+    expect(g).toMatchObject({ status: 'settled', total: 508000 });
+  });
+
+  it('waits, saying how much has come, while the credits fall short', () => {
+    const [g] = matchPayoutGroups(credits.slice(2, 4), onFile, sav, name);
+    expect(g).toMatchObject({ status: 'waiting', received: 254000, due: 1143000, deposits: 2 });
+  });
+
+  it('settles only the set the credits add up to, and leaves another deposit due that day open', () => {
+    const [g] = matchPayoutGroups(
+      credits.slice(0, 3),
+      [...onFile, dep({ assetId: 'c', maturityAmount: 900000 })],
+      sav,
+      name,
+    );
+    if (g?.status !== 'settled') throw new Error('not settled');
+    expect(g.deposits.map((d) => d.depositId)).toEqual(['a']);
+  });
+
+  it('does not choose between two different sets that fit', () => {
+    const [g] = matchPayoutGroups(
+      [pay('x', 600000)],
+      [
+        dep({ assetId: 'p', maturityAmount: 600000 }),
+        dep({ assetId: 'q', maturityAmount: 600000, maturityOn: '2026-10-30' }),
+      ],
+      sav,
+      name,
+    );
+    expect(g?.status).toBe('waiting');
+  });
+
+  it('never takes another person’s deposit for money into this account, nor one due weeks away', () => {
+    const [g] = matchPayoutGroups(
+      credits,
+      [
+        dep({ assetId: 'r', ownerId: 'ragini', linkedLast4: '0051', maturityAmount: 1143000 }),
+        dep({ assetId: 's', maturityOn: '2026-12-15', maturityAmount: 1143000 }),
+      ],
+      sav,
+      name,
+    );
+    expect(g).toMatchObject({ status: 'waiting', deposits: 0 });
+  });
+});
+
+describe('runInbox: payouts in several e-mails settle together', () => {
+  const ybl = (amount: string, ref: string) =>
+    `Dear Customer, An amount of INR ${amount} has been credited to your A/C. No. XX0037 on 01-NOV-2026 09:12:10 on account of Prin and Int auto_redeemSAMPLE NAME XX${ref} -01-NOV-2026-SAMPLE NAME. At YES BANK, we value your feedback.`;
+  const accounts: KnownAccount[] = [
+    {
+      assetId: 'nre37',
+      institution: 'YES Bank',
+      last4: '0037',
+      currency: 'INR',
+      type: 'bank_account',
+      ownerId: 'rupash',
+    },
+  ];
+  it('adds this run’s credits to the ones still waiting, settles the deposit, and marks every e-mail done', async () => {
+    const rows: InboxRow[] = [];
+    const updated: { id: string; outcome: string; reason: string }[] = [];
+    const settled: { depositId: string; amount: number }[] = [];
+    const lines: unknown[] = [];
+    const io: InboxIo = {
+      accounts: async () => accounts,
+      latestObservation: async () => null,
+      alreadySeen: async () => false,
+      record: async (r) => void rows.push(r),
+      apply: async () => undefined,
+      pdfText: async () => '',
+      deposits: async () => [dep({ assetId: 'fd9', principal: 250000, maturityAmount: 345107 })],
+      settleDeposit: async (s) => {
+        settled.push(s);
+        return 'settled';
+      },
+      addAlertLine: async (l) => void lines.push(l),
+      // read in an earlier run, still waiting
+      pendingPayouts: async () => [
+        {
+          messageId: 'old1',
+          subject: 'Fwd: YBL-TD Credit Alert',
+          text: ybl('95,107.00', '2222'),
+          fromDomain: 'yes.bank.in',
+          receivedOn: '2026-11-01',
+        },
+      ],
+      updateRow: async (id, r) => void updated.push({ id, outcome: r.outcome, reason: r.reason }),
+    };
+    const mail = (id: string, amount: string, ref: string) => ({
+      messageId: id,
+      from: 'YES BANK <alerts@yes.bank.in>',
+      subject: 'YBL-TD Credit Alert',
+      text: ybl(amount, ref),
+      receivedOn: '2026-11-01',
+      attachments: [],
+    });
+    const rep = await runInbox(
+      [mail('n1', '1,25,000.00', '1111'), mail('n2', '1,25,000.00', '3333')],
+      io,
+      { today: '2026-11-02', ai: null },
+    );
+    expect(rows.map((r) => r.outcome)).toEqual(['needs_review', 'needs_review']);
+    expect(settled).toEqual([expect.objectContaining({ depositId: 'fd9', amount: 345107 })]);
+    expect(updated.map((u) => u.id).sort()).toEqual(['n1', 'n2', 'old1']);
+    expect(updated.every((u) => u.outcome === 'applied')).toBe(true);
+    expect(updated[0]!.reason).toMatch(
+      /3 credits .* are the 1 deposits? at YES Bank due then; 1 marked matured/,
+    );
+    expect(lines).toHaveLength(3);
+    expect(rep.needsReview).toBe(0);
   });
 });
