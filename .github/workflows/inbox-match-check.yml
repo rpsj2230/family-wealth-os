@@ -31,3 +31,39 @@ jobs:
            where a.type in ('bank_account', 'third_party_held')
            order by i.name, a.identifier_last4;
           SQL
+      - name: Deposit payouts waiting for review, against the deposits that mature near them
+        # Every digit in an e-mail is shown as 9 and the greeting's name as X: only the wording is printed. For the deposits, only the
+        # day, status, whether a number is on file and yes/no answers: is its principal, its interest, or the two together one of
+        # the payouts waiting (amounts taken from those e-mails' reasons, never printed).
+        run: |
+          url="$(scripts/db-url.sh)"
+          psql "$url" -v ON_ERROR_STOP=0 <<'SQL'
+          \echo '== the wording of the payout e-mails waiting (digits as 9, names as X)'
+          select distinct left(regexp_replace(regexp_replace(
+                   substr(body_text, greatest(1, strpos(lower(body_text), 'credited') - 120), 420),
+                   '[0-9]', '9', 'g'), '(dear|mr\.?|mrs\.?|ms\.?)\s+[A-Za-z .]+', '\1 X', 'gi'), 420) as wording
+            from public.inbox_messages
+           where outcome = 'needs_review' and resolved_at is null and reason like 'a deposit paid back%';
+          \echo '== deposits at the same banks maturing within 45 days of a payout waiting'
+          with p as (
+            select distinct from_domain,
+                   replace(substring(reason from '₹([0-9,]+)'), ',', '')::numeric as amt,
+                   substring(reason from ' on ([0-9-]{10})')::date as paid_on
+              from public.inbox_messages
+             where outcome = 'needs_review' and resolved_at is null and reason like 'a deposit paid back%'
+          )
+          select i.name as bank, f.maturity_on, a.status, (f.fd_ref_last4 is not null) as has_number,
+                 exists (select 1 from p where abs(p.amt - f.principal) <= 2) as principal_is_a_payout,
+                 exists (select 1 from p where f.bank_maturity_amount is not null
+                         and abs(p.amt - (f.bank_maturity_amount - f.principal)) <= 2) as interest_is_a_payout,
+                 exists (select 1 from p where f.bank_maturity_amount is not null
+                         and abs(p.amt - f.bank_maturity_amount) <= f.bank_maturity_amount * 0.015) as whole_is_a_payout,
+                 (f.bank_maturity_amount is not null) as has_maturity_amount
+            from public.fixed_deposits f
+            join public.assets a on a.id = f.asset_id
+            left join public.institutions i on i.id = a.institution_id
+           where exists (select 1 from p where abs(f.maturity_on - p.paid_on) <= 45)
+             and (i.name ilike '%yes%' or i.name ilike '%rbl%' or i.name ilike '%equitas%' or i.name ilike '%jana%'
+                  or i.name ilike '%idfc%' or i.name ilike '%esaf%')
+           order by f.maturity_on;
+          SQL
