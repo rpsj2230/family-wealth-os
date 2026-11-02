@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadPortfolioData, type LoadedPortfolio } from './index';
 import { savingsMovesOf } from './ledger';
 import { loadSettings } from './settings';
+import { loadOpenDeposits, paybacksFromLines, settleDepositPayout } from './deposit-settle';
 import { loadNeeds, syncNeededTasks } from './needed-store';
 import { placeRemittances, syncRemittanceMoves } from './remittance-store';
 import { loadStatements, statementPicture, syncStatementMoves } from './statement-store';
@@ -53,12 +54,16 @@ export async function rebuildStatementMoves(
   removed: number;
   toAnswer: number;
   needed: { added: number; closed: number; open: number };
+  /** deposits the lines show were paid back, now marked matured */
+  settled: number;
 }> {
   const loaded = await loadPortfolioData(supabase, { householdId });
   const { config } = await loadSettings(supabase, householdId);
   const stored = await loadStatements(supabase, householdId);
   const picture = statementPicture(stored, loaded, config, positionFor(loaded, config, true));
   const r = await syncStatementMoves(supabase, householdId, picture.moves);
+  // a deposit the bank lines show was paid back is settled: marked matured, its money placed in the account it went into
+  const settled = await settleFromLines(supabase, householdId, picture.classified, stored.lines);
   // the transfers from Singapore the statements show, and the movements that follow from where they went
   await placeRemittances(
     supabase,
@@ -83,5 +88,29 @@ export async function rebuildStatementMoves(
     toAnswer,
   });
   const tasks = await syncNeededTasks(supabase, householdId, needs);
-  return { ...r, toAnswer, needed: tasks };
+  return { ...r, toAnswer, needed: tasks, settled };
+}
+
+/** The deposits the lines show were paid back (paybacksFromLines), settled; returns how many were. */
+async function settleFromLines(
+  supabase: SupabaseClient,
+  householdId: string,
+  classified: { id: string; cls: string; counterpart: string | null }[],
+  lines: { id: string; asset_id: string; txn_on: string; amount: number }[],
+): Promise<number> {
+  if (!classified.some((c) => c.cls === 'fd_proceeds' && c.counterpart)) return 0;
+  const open = await loadOpenDeposits(supabase, householdId);
+  if (open.length === 0) return 0;
+  const today = new Date().toISOString().slice(0, 10);
+  let n = 0;
+  for (const p of paybacksFromLines(classified, lines, open, today)) {
+    const amt = `₹${p.amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    const done = await settleDepositPayout(supabase, householdId, {
+      ...p,
+      source: 'statement',
+      note: `Paid back ${amt} on ${p.on}, from the bank's statement line`,
+    });
+    if (done === 'settled') n++;
+  }
+  return n;
 }

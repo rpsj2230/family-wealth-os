@@ -521,6 +521,8 @@ export interface KnownAccount {
   last4: string | null;
   currency: string;
   type: string;
+  /** whose account it is: used to find the account a deposit's payout went into */
+  ownerId?: string;
 }
 
 export type AccountMatch =

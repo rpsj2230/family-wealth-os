@@ -10,6 +10,7 @@ import { extractText, getDocumentProxy } from 'unpdf';
 import { connectDb, householdId, must, need } from './shared';
 import {
   PROVIDER_SHORT,
+  looksLikeDepositCredit,
   runInbox,
   type AiAttempt,
   type InboxIo,
@@ -21,7 +22,9 @@ import {
   importCasAttachments,
   importTaxFile,
   importBankStatementMail,
+  loadOpenDeposits,
   loadSettings,
+  settleDepositPayout,
   rebuildStatementMoves,
   saveAlertLine,
 } from '@fwos/data';
@@ -62,12 +65,13 @@ async function main() {
   );
 
   let alertLines = 0;
+  let settledDeposits = 0;
   const io: InboxIo = {
     async accounts() {
       const assets = must(
         await db
           .from('assets')
-          .select('id, type, currency, identifier_last4, institution_id')
+          .select('id, type, currency, identifier_last4, institution_id, owner_id')
           .eq('household_id', hh)
           .in('type', ['bank_account', 'third_party_held']),
         'assets',
@@ -84,7 +88,22 @@ async function main() {
         last4: (a.identifier_last4 as string | null) ?? null,
         currency: a.currency as string,
         type: a.type as string,
+        ownerId: a.owner_id as string,
       }));
+    },
+    // a deposit the bank says it paid back is settled here: the movement into the account and the status "matured"
+    deposits: () => loadOpenDeposits(db, hh),
+    async settleDeposit({ depositId, accountId, on, amount, note }) {
+      const r = await settleDepositPayout(db, hh, {
+        depositId,
+        accountId,
+        on,
+        amount,
+        source: 'email',
+        note,
+      });
+      if (r === 'settled') settledDeposits++;
+      return r;
     },
     async latestObservation(assetId) {
       const r = must(
@@ -110,13 +129,21 @@ async function main() {
     async alreadySeen(messageId) {
       const r = await db
         .from('inbox_messages')
-        .select('outcome, reason')
+        .select('outcome, reason, subject')
         .eq('household_id', hh)
         .eq('message_id', messageId)
         .limit(1);
       if (r.error) throw new Error(`seen check: ${r.error.message}`);
-      const row = (r.data ?? [])[0] as { outcome: string; reason: string | null } | undefined;
+      const row = (r.data ?? [])[0] as
+        { outcome: string; reason: string | null; subject: string | null } | undefined;
       if (!row) return false;
+      // a deposit's payout e-mail that was waiting for a balance before payouts were read: read once more, so it settles the deposit
+      if (
+        row.outcome === 'needs_review' &&
+        !/deposit paid back/i.test(row.reason ?? '') &&
+        looksLikeDepositCredit(row.subject ?? '', '')
+      )
+        return false;
       // a bank statement that waits for a password or an account's last four digits is read again on every run, so it goes in by
       // itself once they are saved
       return !(
@@ -355,7 +382,9 @@ async function main() {
   );
   for (const l of report.lines) console.log(' -', l);
   // lines from alerts are sorted at once by the rules, so the trail and the figures follow them today
-  if (alertLines > 0) {
+  if (settledDeposits > 0)
+    console.log(`Deposits paid back and marked matured: ${settledDeposits}.`);
+  if (alertLines > 0 || settledDeposits > 0) {
     const rb = await rebuildStatementMoves(db, hh);
     console.log(
       `New statement lines from bank e-mails: ${alertLines}. Movements: ${rb.added} added, ${rb.removed} replaced. Lines to answer: ${rb.toAnswer}.`,

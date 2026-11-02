@@ -29,6 +29,15 @@ import {
   type KnownAccount,
 } from './bank-email';
 import { looksLikeCas } from './cas';
+import {
+  buildDepositCreditAi,
+  looksLikeDepositCredit,
+  matchDepositCredit,
+  parseDepositCredit,
+  parseDepositCreditAi,
+  type DepositCredit,
+  type KnownDeposit,
+} from './deposit-credit';
 import { emailExcerpt } from './email-excerpt';
 import { senderAddress, unwrapForward } from './forwarded';
 import { looksLikeTaxFile } from './taxfiles';
@@ -103,6 +112,21 @@ export interface InboxIo {
   ): Promise<{ outcome: 'imported' | 'partial' | 'failed'; reason: string }>;
   /** Text of a PDF; throws if it is encrypted or unreadable. */
   pdfText(content: Uint8Array): Promise<string>;
+  /** The household's deposits, for matching a payout e-mail to the deposit it pays back; absent when this run does not settle them. */
+  deposits?(): Promise<KnownDeposit[]>;
+  /**
+   * A deposit paid back, read from the bank's own e-mail and matched to exactly one deposit: records where the money went (the account,
+   * when known) and marks the deposit matured, the same as "Confirm matured" plus "where the money went". Returns "already" when it
+   * was settled before (by you or an earlier run).
+   */
+  settleDeposit?(s: {
+    depositId: string;
+    accountId: string | null;
+    on: string;
+    amount: number;
+    messageId: string;
+    note: string;
+  }): Promise<'settled' | 'already'>;
   /** Saves the movement a bank alert reports as a statement line of the account; absent when this run does not keep lines. */
   addAlertLine?(line: {
     assetId: string;
@@ -180,6 +204,122 @@ export async function runInbox(
     }));
   };
 
+  /**
+   * A deposit paid back, from the bank's e-mail: read by rule (the AI only when the rule cannot), matched to one deposit, and settled
+   * when that is safe. `handled` is false when the e-mail turns out not to be one (it then goes on to the balance readers).
+   */
+  let depositsCache: KnownDeposit[] | null = null;
+  const settleFromEmail = async (
+    m: InboxMessage,
+    from: string,
+    domain: string,
+    hasBalance: boolean,
+  ): Promise<
+    | { handled: false }
+    | {
+        handled: true;
+        row: Omit<InboxRow, 'messageId' | 'receivedOn' | 'fromDomain' | 'subject' | 'bodyText'>;
+      }
+  > => {
+    const bank = bankForDomain(domain);
+    const verified = !!bank || !!m.reread;
+    let credit: DepositCredit | null = parseDepositCredit({
+      bank,
+      subject: m.subject,
+      text: m.text,
+      receivedOn: m.receivedOn,
+    });
+    if (!credit && chain && bank) {
+      const res = await callAi(chain, {
+        purpose: 'inbox_email',
+        build: (provider, key, model) =>
+          buildDepositCreditAi(provider, key, `${m.subject}\n${m.text}`, model),
+        parse: (provider, json) => {
+          const v = parseDepositCreditAi(provider, json, {
+            bank,
+            senderVerified: verified,
+            today: cfg.today,
+          });
+          return v === undefined ? null : { credit: v };
+        },
+      });
+      if (res.ok) {
+        report.lines.push(`ai: ${answeredBy(res)}`);
+        credit = res.value.credit;
+      }
+    }
+    if (!credit) return { handled: false };
+    const bankName =
+      accounts.find((a) => a.institution && senderMatchesBank(domain, a.institution))
+        ?.institution ?? credit.bank;
+    depositsCache ??= await io.deposits!();
+    const savings = accounts
+      .filter((a) => a.type === 'bank_account')
+      .map((a) => ({
+        assetId: a.assetId,
+        institution: a.institution,
+        ownerId: a.ownerId ?? '',
+        last4: a.last4,
+        currency: a.currency,
+      }));
+    const match = matchDepositCredit(credit, depositsCache, savings, bankName);
+    const amountText = `₹${credit.amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    if (match.status !== 'matched')
+      return {
+        handled: true,
+        row: {
+          outcome: 'needs_review',
+          reason:
+            match.status === 'ambiguous'
+              ? `a deposit paid back ${amountText} on ${credit.on}, but ${match.candidates.length} deposits fit; confirm which one matured`
+              : `a deposit paid back ${amountText} on ${credit.on}, but ${match.reason}`,
+          reading: null,
+          assetId: null,
+        },
+      };
+    if (!match.autoSettle)
+      return {
+        handled: true,
+        row: {
+          outcome: 'needs_review',
+          reason: `deposit paid back ${amountText} on ${credit.on}: ${match.hold}`,
+          reading: null,
+          assetId: match.depositId,
+        },
+      };
+    const note = `Paid back ${amountText} on ${credit.on}${credit.depositLast4 ? ` (deposit …${credit.depositLast4})` : ''}, from the bank's e-mail`;
+    const done = await io.settleDeposit!({
+      depositId: match.depositId,
+      accountId: match.accountId,
+      on: credit.on,
+      amount: credit.amount,
+      messageId: m.messageId,
+      note,
+    });
+    // the money into the account, as a line of it (an alert that also gives a balance makes its own line)
+    if (done === 'settled' && match.accountId && io.addAlertLine && !hasBalance)
+      await io.addAlertLine({
+        assetId: match.accountId,
+        date: credit.on,
+        amount: credit.amount,
+        balance: null,
+        words: `Deposit${credit.depositLast4 ? ` …${credit.depositLast4}` : ''} paid back`,
+        messageId: m.messageId,
+      });
+    return {
+      handled: true,
+      row: {
+        outcome: 'applied',
+        reason:
+          done === 'already'
+            ? `deposit paid back ${amountText} on ${credit.on}: already marked matured`
+            : `deposit paid back ${amountText} on ${credit.on}: marked matured${match.accountId ? ' and the money placed in the account it was paid into' : '; say which account it went into on Explain movements'}`,
+        reading: null,
+        assetId: match.depositId,
+      },
+    };
+  };
+
   // oldest first, so of two alerts of one day the later one is applied last and is the balance that counts
   const own0 = (cfg.trustedForwarders ?? []).map((a) => a.toLowerCase());
   const timeOf = (m: InboxMessage): string | null => {
@@ -252,6 +392,17 @@ export async function runInbox(
         attachments: m.attachments.map((a) => a.filename),
         receivedOn: m.receivedOn,
       });
+
+      // a deposit paid back ("YBL-TD Credit Alert", "FD closure proceeds credited"): the deposit is settled, so it is not asked about
+      let depositNote: string | null = null;
+      if (io.deposits && io.settleDeposit && looksLikeDepositCredit(m.subject, m.text)) {
+        const d = await settleFromEmail(m, from, domain, parsed.kind === 'balance');
+        if (d.handled && parsed.kind !== 'balance') {
+          await log(d.row);
+          continue;
+        }
+        depositNote = d.handled ? d.row.reason : null;
+      }
 
       // a movement alert that gives no balance (many UPI and card alerts): the movement still becomes a line of the account, by rule
       if (parsed.kind === 'unknown' && io.addAlertLine) {
@@ -496,7 +647,7 @@ ${m.text}`,
             ? { replaceSameDay: true }
             : {}),
         });
-        await log({ outcome: 'applied', reason: null, reading: r, assetId: match.assetId });
+        await log({ outcome: 'applied', reason: depositNote, reading: r, assetId: match.assetId });
       }
     } catch (e) {
       report.errors++;
