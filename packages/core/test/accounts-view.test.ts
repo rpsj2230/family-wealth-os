@@ -602,5 +602,32 @@ describe('a savings account updated by a deposit paid back into it', () => {
     expect(row.asOf).toBe('2026-11-01');
     expect(row.source.label).toMatch(/^Email, .* · deposit paid back$/);
     expect(row.balance?.asOf).toBe(observations.find((o) => o.asset_id === 'y-cash')!.as_of);
+    // the bank is still current only up to the balance's own day
+    const yb = b.find((x) => x.name === 'Yes Bank')!;
+    expect(yb.oldestUpdated).toBe(row.balance?.asOf);
+  });
+  it('a deposit booked from the account is its latest update too', () => {
+    const b = buildBankBlocks({
+      assets,
+      observations,
+      fds,
+      portfolio,
+      institutionNames: { eq: 'Equitas', yb: 'Yes Bank' },
+      today: new Date('2026-11-02T00:00:00Z'),
+      moves: [
+        {
+          fromAssetId: 'y-cash',
+          toAssetId: 'y-fd',
+          movedOn: '2026-10-30',
+          source: 'statement',
+          kind: 'fd_funding',
+          status: 'confirmed',
+        },
+      ],
+    });
+    const row = b
+      .flatMap((x) => x.sections.flatMap((s) => s.rows))
+      .find((r) => r.assetId === 'y-cash')!;
+    expect(row.source.label).toMatch(/^Statement, .* · deposit booked$/);
   });
 });

@@ -33,7 +33,17 @@ export default async function CashPage({
   const { supabase, householdId } = await loadContext();
   if (!householdId) return <p>Create your household on the dashboard first.</p>;
   const [
-    { today, assetRows, obsRows, fdRows, ownerName, portfolio, hideMaturedAfterDays, marketDates },
+    {
+      today,
+      assetRows,
+      obsRows,
+      fdRows,
+      ownerName,
+      portfolio,
+      hideMaturedAfterDays,
+      marketDates,
+      engine,
+    },
     inst,
     settings,
     offers,
@@ -56,6 +66,7 @@ export default async function CashPage({
     institutionNames: names,
     today,
     hideMaturedAfterDays,
+    moves: engine.moves,
   });
   const blocks = cashBlocks(who ? filterBlocksByOwner(all, who) : all);
   const rates = cashRatesFor(

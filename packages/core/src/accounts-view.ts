@@ -299,6 +299,7 @@ export interface BuildInput {
    * is what last changed it, so the row is "updated" then, by that source
    */
   moves?: {
+    fromAssetId?: string | null;
     toAssetId: string | null;
     movedOn: string;
     source: string;
@@ -436,7 +437,7 @@ export function buildBankBlocks(i: BuildInput): BankBlock[] {
                 .filter(
                   (m) =>
                     m.status === 'confirmed' &&
-                    m.toAssetId === a.id &&
+                    (m.toAssetId === a.id || m.fromAssetId === a.id) &&
                     m.movedOn > obs.as_of &&
                     m.movedOn <= todayIso,
                 )
@@ -445,7 +446,15 @@ export function buildBankBlocks(i: BuildInput): BankBlock[] {
             : undefined;
         if (!last || !obs) return { asOf: obs?.as_of ?? null, source: balanceTag, balance: null };
         const t = sourceTag(last.source, last.movedOn, false);
-        const what = last.kind === 'fd_proceeds' ? 'deposit paid back' : 'money moved in';
+        const into = last.toAssetId === a.id;
+        const what =
+          last.kind === 'fd_proceeds'
+            ? 'deposit paid back'
+            : last.kind === 'fd_funding'
+              ? 'deposit booked'
+              : into
+                ? 'money moved in'
+                : 'money moved out';
         return {
           asOf: last.movedOn,
           source: { ...t, label: `${t.label} · ${what}` },
@@ -587,10 +596,12 @@ export function buildBankBlocks(i: BuildInput): BankBlock[] {
       if (r.asOf && (!lastUpdated || r.asOf > lastUpdated)) lastUpdated = r.asOf;
       if (r.kind === 'cash') {
         accountsTotal++;
-        if (r.asOf && r.asOf >= monthStart) accountsCurrent++;
+        // the balance's own day: money moved in or out since does not make the balance current
+        const balanceOn = r.balance?.asOf ?? r.asOf;
+        if (balanceOn && balanceOn >= monthStart) accountsCurrent++;
         // an account with no balance at all makes the bank's oldest date unknown: it is "not updated"
-        if (!r.asOf) oldestUpdated = '0000-00-00';
-        else if (!oldestUpdated || r.asOf < oldestUpdated) oldestUpdated = r.asOf;
+        if (!balanceOn) oldestUpdated = '0000-00-00';
+        else if (!oldestUpdated || balanceOn < oldestUpdated) oldestUpdated = balanceOn;
       }
     }
     blocks.push({

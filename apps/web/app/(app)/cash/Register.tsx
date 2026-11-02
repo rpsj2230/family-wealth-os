@@ -96,7 +96,12 @@ export function CashRegister({
                     : '–'}
                 </td>
                 <td data-label="Updated">
-                  <UpdatedCell asOf={r.asOf} source={r.source} olderEmail={r.olderEmail ?? null} />
+                  <UpdatedCell
+                    asOf={r.asOf}
+                    source={r.source}
+                    olderEmail={r.olderEmail ?? null}
+                    balance={r.balance ?? null}
+                  />
                 </td>
               </tr>
             );

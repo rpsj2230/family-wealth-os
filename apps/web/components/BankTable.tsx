@@ -41,11 +41,14 @@ export function UpdatedCell({
   asOf,
   source,
   olderEmail = null,
+  balance = null,
 }: {
   asOf: string | null;
   source: { label: string; kind: 'auto' | 'manual' | 'calc' | 'import' | 'none' };
   /** an email or statement reading older than the value shown: it was fetched but does not count */
   olderEmail?: { asOf: string; amount: number; source?: 'email' | 'statement' } | null;
+  /** when a movement is newer than the balance: the balance's own day and source */
+  balance?: { asOf: string; source: { label: string } } | null;
 }) {
   const word =
     source.kind === 'calc'
@@ -69,6 +72,11 @@ export function UpdatedCell({
         >
           {olderEmail.source === 'statement' ? 'bank statement' : 'email'}{' '}
           {fmtDate(olderEmail.asOf)} is older
+        </span>
+      )}
+      {balance && (
+        <span className="updnote" title={`The last balance: ${balance.source.label}`}>
+          balance {fmtDate(balance.asOf)} · {balance.source.label.split(',')[0]?.toLowerCase()}
         </span>
       )}
     </div>
@@ -233,13 +241,12 @@ function Row({
         )}
       </td>
       <td className="upd">
-        <UpdatedCell asOf={r.asOf} source={r.source} olderEmail={r.olderEmail ?? null} />
-        {r.balance && (
-          <span className="updnote" title={`The last balance: ${r.balance.source.label}`}>
-            balance {fmtDate(r.balance.asOf)} ·{' '}
-            {r.balance.source.label.split(',')[0]?.toLowerCase()}
-          </span>
-        )}
+        <UpdatedCell
+          asOf={r.asOf}
+          source={r.source}
+          olderEmail={r.olderEmail ?? null}
+          balance={r.balance ?? null}
+        />
       </td>
       <td className="notes">
         {fd?.refLast4 && (
