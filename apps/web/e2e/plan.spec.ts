@@ -180,17 +180,30 @@ test.describe('New money (public sample)', () => {
 });
 
 test.describe('Goals (public sample)', () => {
-  test('a progress card per goal with funded share, monthly top-up and the funds set aside', async ({
+  test('each goal shows its target, collected, left, achieved share and whether this pace hits it', async ({
     page,
   }) => {
     await page.goto('/demo/goals');
     await expect(page.getByRole('heading', { name: 'Goals (sample)', level: 1 })).toBeVisible();
+    const all = page.getByRole('region', { name: 'All goals together' });
+    for (const k of ['All goals', 'Collected', 'Left to collect', 'At this pace'])
+      await expect(all.getByText(k, { exact: true })).toBeVisible();
+    const table = page.getByRole('table');
+    await expect(table.getByRole('row', { name: /Sample overseas education/ })).toContainText(
+      'Will miss',
+    );
+    await expect(table.getByRole('row', { name: /Sample wedding/ })).toContainText('Will hit');
+
     const edu = page.locator('article.gl-card', { hasText: 'Sample overseas education' });
-    await expect(edu.getByRole('img', { name: /set aside today/ })).toBeVisible();
-    await expect(edu.getByText('Extra needed each month')).toBeVisible();
+    for (const k of ['Goal', 'Collected', 'Left', 'Achieved'])
+      await expect(edu.getByText(k, { exact: true })).toBeVisible();
+    await expect(edu.getByRole('img', { name: /of the goal collected/ })).toBeVisible();
+    await expect(edu.getByText(/Falls short by/)).toBeVisible();
+    await expect(edu.getByText('To hit it on time, either')).toBeVisible();
+    await expect(edu.getByText(/late\.|not reached within/)).toBeVisible();
     await expect(edu.getByText('Sample Flexi Cap Fund')).toBeVisible();
     await expect(page.locator('article.gl-card', { hasText: 'Sample wedding' })).toContainText(
-      'On track',
+      'Hits the goal',
     );
     await expect(page.locator('article.gl-card', { hasText: 'Sample new flat' })).toContainText(
       'Set a target and a date',

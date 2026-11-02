@@ -1,4 +1,4 @@
-import { isCounted, projectGoal } from '@fwos/core';
+import { isCounted, goalPace, projectGoal } from '@fwos/core';
 import { loadContext } from '@/lib/data';
 import { DEFAULT_INFLATION, returnFor } from '@/lib/goals-view';
 import { loadPortfolio } from '@/lib/portfolio-data';
@@ -71,6 +71,15 @@ export default async function GoalsPage({
         ? Number(g.inflation_rate)
         : defaultInfl;
     const ret = returnFor(years);
+    const plan = {
+      targetToday: target,
+      targetDate: (g.target_date as string | null) ?? null,
+      inflation: infl,
+      allocatedNow: allocated,
+      monthlyContribution: monthly,
+      annualReturn: ret,
+      today: todayIso,
+    };
     return {
       id: g.id as string,
       name: g.name as string,
@@ -88,15 +97,8 @@ export default async function GoalsPage({
       allocated,
       monthly,
       funds,
-      proj: projectGoal({
-        targetToday: target,
-        targetDate: (g.target_date as string | null) ?? null,
-        inflation: infl,
-        allocatedNow: allocated,
-        monthlyContribution: monthly,
-        annualReturn: ret,
-        today: todayIso,
-      }),
+      proj: projectGoal(plan),
+      pace: goalPace(plan),
     };
   });
 

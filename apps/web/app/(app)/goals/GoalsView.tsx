@@ -1,10 +1,14 @@
 import Link from 'next/link';
-import { formatInr, goalCardFigures } from '@fwos/core';
+import { formatInr, goalCardFigures, goalProgress, goalsOverview } from '@fwos/core';
 import { PageHead } from '@/components/PageHead';
 import { Tabs } from '@/components/Tabs';
 import {
+  Amt,
   GoalCard,
   KIND_OPTIONS,
+  VERDICT_LABEL,
+  monthYear,
+  pctWords,
   type GoalActions,
   type GoalModel,
   type HoldingChoice,
@@ -47,9 +51,10 @@ export function GoalsView({
   title?: string;
 }) {
   const figs = goals.map((g) => goalCardFigures({ proj: g.proj, allocated: g.allocated }));
-  const short = figs.filter((f) => f.state === 'shortfall').length;
-  const onTrack = figs.filter((f) => f.state === 'on_track').length;
-  const unset = figs.filter((f) => f.state === 'no_target' || f.state === 'past_due').length;
+  const progress = goals.map((g) =>
+    goalProgress({ targetToday: g.targetToday, allocated: g.allocated, proj: g.proj }),
+  );
+  const all = goalsOverview(progress);
   const topUp = figs.reduce((s, f) => s + f.topUp, 0);
   const earmarked = goals.reduce((s, g) => s + g.allocated, 0);
   const free = choices.reduce((s, c) => s + c.freeValue, 0);
@@ -61,12 +66,14 @@ export function GoalsView({
     <>
       <PageHead
         title={title}
-        subtitle="What each goal needs, how much is set aside for it, and whether it will be enough. A holding can serve several goals, but its value is counted once: set-asides are shares of the same money."
+        subtitle="Each goal’s target, how much is collected for it, how much is left, and whether the current pace hits it on time. A holding can serve several goals; its value is counted once."
         pills={[
           { label: `${goals.length} goal${goals.length === 1 ? '' : 's'}`, tone: 'info' },
-          ...(onTrack > 0 ? [{ label: `${onTrack} on track`, tone: 'ok' as const }] : []),
-          ...(short > 0 ? [{ label: `${short} short`, tone: 'warn' as const }] : []),
-          ...(unset > 0 ? [{ label: `${unset} need a target`, tone: 'warn' as const }] : []),
+          ...(all.hit > 0 ? [{ label: `${all.hit} will hit`, tone: 'ok' as const }] : []),
+          ...(all.miss > 0 ? [{ label: `${all.miss} will miss`, tone: 'warn' as const }] : []),
+          ...(all.unset > 0
+            ? [{ label: `${all.unset} need a target`, tone: 'warn' as const }]
+            : []),
         ]}
         actions={
           addGoal ? (
@@ -84,24 +91,62 @@ export function GoalsView({
         </p>
       )}
 
-      <section className="kpis" aria-label="Goals at a glance">
-        <article className="kpi main">
-          <div className="kpi-label">Set aside for goals</div>
-          <div className="kpi-value">{formatInr(Math.round(earmarked))}</div>
-          <div className="kpi-sub muted">
-            {formatInr(Math.round(free))} not set aside for any goal
+      <section className="kpis gl-kpis" aria-label="All goals together">
+        <article className="kpi">
+          <div className="kpi-label">All goals</div>
+          <div className="kpi-value">
+            <Amt v={all.target} />
           </div>
+          <div className="kpi-sub muted">in today’s prices</div>
         </article>
         <article className="kpi">
-          <div className="kpi-label">Extra needed each month</div>
-          <div className="kpi-value">{topUp > 0 ? formatInr(topUp) : 'None'}</div>
+          <div className="kpi-label">Collected</div>
+          <div className="kpi-value">
+            <Amt v={all.collected} />
+          </div>
           <div className="kpi-sub muted">
-            {short > 0
-              ? `to close ${short} gap${short === 1 ? '' : 's'}`
-              : 'every goal with a target is covered'}
+            {all.achievedPct === null
+              ? 'no goal has a target yet'
+              : `${pctWords(all.achievedPct)} achieved`}
+          </div>
+          {all.achievedPct !== null && (
+            <div className="gl-meter now" aria-hidden="true">
+              <span style={{ width: `${Math.min(100, all.achievedPct)}%` }} />
+            </div>
+          )}
+        </article>
+        <article className="kpi">
+          <div className="kpi-label">Left to collect</div>
+          <div className="kpi-value">
+            <Amt v={all.left} />
+          </div>
+          <div className="kpi-sub muted">in today’s prices</div>
+        </article>
+        <article
+          className={`kpi ${all.miss > 0 ? 'gl-kpi-miss' : all.hit > 0 ? 'gl-kpi-hit' : ''}`}
+        >
+          <div className="kpi-label">At this pace</div>
+          <div className="kpi-value">
+            {all.hit} hit · {all.miss} miss
+          </div>
+          <div className="kpi-sub muted">
+            {all.miss > 0
+              ? `${formatInr(topUp)} more a month hits every goal on time`
+              : all.hit > 0
+                ? 'every goal with a target is hit on time'
+                : 'set a target and a date to see this'}
           </div>
         </article>
       </section>
+      {earmarked > all.collected + 0.5 || free > 0 ? (
+        <p className="muted small gl-note">
+          {formatInr(Math.round(free))} is not set aside for any goal yet
+          {earmarked > all.collected + 0.5
+            ? `; ${formatInr(Math.round(earmarked - all.collected))} set aside is beyond a target or on goals without one`
+            : ''}
+          .
+        </p>
+      ) : null}
 
       <Tabs
         base={base}
@@ -119,6 +164,104 @@ export function GoalsView({
               No goals yet. Add one below: a name is enough, and you can set a target and a date any
               time.
             </p>
+          )}
+          {goals.length > 0 && (
+            <section className="card gl-overview" aria-labelledby="gl-ov-h">
+              <h2 id="gl-ov-h">Every goal at a glance</h2>
+              <div className="gl-tablewrap">
+                <table className="tbl gl-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Goal</th>
+                      <th scope="col" className="num">
+                        Target
+                      </th>
+                      <th scope="col" className="num">
+                        Collected
+                      </th>
+                      <th scope="col" className="num">
+                        Left
+                      </th>
+                      <th scope="col">Achieved</th>
+                      <th scope="col" className="num">
+                        At this pace
+                      </th>
+                      <th scope="col">Hit or miss</th>
+                      <th scope="col" className="num">
+                        To hit: a month
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {goals.map((g, i) => {
+                      const pr = progress[i]!;
+                      const f = figs[i]!;
+                      return (
+                        <tr key={g.id}>
+                          <th scope="row">
+                            <a href={`#goal-${g.id}`}>{g.name}</a>
+                            <div className="muted small">
+                              {g.targetDate ? `by ${monthYear(g.targetDate)}` : 'no date set'}
+                            </div>
+                          </th>
+                          <td className="num" data-label="Target">
+                            {pr.target === null ? '—' : <Amt v={pr.target} />}
+                          </td>
+                          <td className="num" data-label="Collected">
+                            <Amt v={pr.collected} />
+                          </td>
+                          <td className="num" data-label="Left">
+                            {pr.left === null ? '—' : <Amt v={pr.left} />}
+                          </td>
+                          <td data-label="Achieved">
+                            {pr.achievedPct === null ? (
+                              '—'
+                            ) : (
+                              <span className="gl-mini">
+                                <span className="gl-meter now" aria-hidden="true">
+                                  <span style={{ width: `${Math.min(100, pr.achievedPct)}%` }} />
+                                </span>
+                                {pctWords(pr.achievedPct)}
+                              </span>
+                            )}
+                          </td>
+                          <td className="num" data-label="At this pace">
+                            {pr.projected === null ? (
+                              '—'
+                            ) : (
+                              <>
+                                <Amt v={pr.projected} />
+                                <div className="muted small">
+                                  of <Amt v={pr.costThen ?? 0} /> then
+                                </div>
+                              </>
+                            )}
+                          </td>
+                          <td data-label="Hit or miss">
+                            <span className={`gl-badge ${pr.verdict}`}>
+                              {VERDICT_LABEL[pr.verdict]}
+                            </span>
+                            {pr.marginToday !== null && (
+                              <div className="muted small">
+                                {pr.marginToday >= 0 ? 'spare ' : 'short '}
+                                <Amt v={Math.abs(pr.marginToday)} /> today’s ₹
+                              </div>
+                            )}
+                          </td>
+                          <td className="num" data-label="To hit: a month">
+                            {pr.verdict === 'miss'
+                              ? formatInr(f.topUp)
+                              : pr.verdict === 'hit'
+                                ? 'None'
+                                : '—'}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
           )}
           <div className="gl-grid">
             {goals.map((g) => (

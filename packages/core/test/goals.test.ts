@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocateToGoals } from '../src/goals';
+import { allocateToGoals, goalPace } from '../src/goals';
 
 describe('allocateToGoals', () => {
   const holdings = [{ assetId: 'f1', value: 80_000 }];
@@ -118,5 +118,60 @@ describe('projectGoal', () => {
     expect(projectGoal({ ...base, targetToday: null }).status).toBe('no_target');
     expect(projectGoal({ ...base, targetDate: null }).status).toBe('no_target');
     expect(projectGoal({ ...base, targetDate: '2025-01-01' }).status).toBe('past_due');
+  });
+});
+
+describe('goalPace', () => {
+  const base = {
+    targetToday: 1_000_000,
+    targetDate: '2031-01-01',
+    inflation: 0.06,
+    annualReturn: 0.1,
+    today: '2026-01-01',
+  };
+
+  it('a goal already covered is reached now, ahead of the date, and needs nothing today', () => {
+    const p = goalPace({ ...base, allocatedNow: 1_200_000, monthlyContribution: 0 });
+    expect(p.reachOn).toBe('2026-01-01');
+    expect(p.monthsLate).toBeLessThan(0);
+    expect(p.lumpToday).toBe(0);
+  });
+
+  it('a short goal is reached after its date, and the lump today closes the gap exactly', () => {
+    const g = { ...base, allocatedNow: 300_000, monthlyContribution: 5_000 };
+    const p = goalPace(g);
+    expect(p.monthsLate).toBeGreaterThan(0);
+    expect(p.reachOn! > '2031-01-01').toBe(true);
+    const topped = projectGoal({ ...g, allocatedNow: g.allocatedNow + p.lumpToday! });
+    expect(Math.abs(topped.gap!)).toBeLessThan(1);
+  });
+
+  it('the reach month is the first month the money covers the inflated cost', () => {
+    const g = { ...base, allocatedNow: 300_000, monthlyContribution: 5_000 };
+    const p = goalPace(g);
+    const m = 60 + p.monthsLate!;
+    const cost = (n: number) => g.targetToday * Math.pow(1 + g.inflation, n / 12);
+    expect(
+      futureValue(g.allocatedNow, g.monthlyContribution, g.annualReturn, m),
+    ).toBeGreaterThanOrEqual(cost(m));
+    expect(futureValue(g.allocatedNow, g.monthlyContribution, g.annualReturn, m - 1)).toBeLessThan(
+      cost(m - 1),
+    );
+  });
+
+  it('nothing set aside and nothing flowing in is never reached', () => {
+    const p = goalPace({ ...base, allocatedNow: 0, monthlyContribution: 0 });
+    expect(p.reachOn).toBeNull();
+    expect(p.monthsLate).toBeNull();
+  });
+
+  it('no target, no pace', () => {
+    expect(
+      goalPace({ ...base, targetToday: null, allocatedNow: 0, monthlyContribution: 0 }),
+    ).toEqual({
+      reachOn: null,
+      monthsLate: null,
+      lumpToday: null,
+    });
   });
 });

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { projectGoal } from '@fwos/core';
+import { goalPace, projectGoal } from '@fwos/core';
 import { GoalsView, parseGoalTab, type FreeHolding } from '@/app/(app)/goals/GoalsView';
 import type { GoalModel } from '@/app/(app)/goals/Parts';
 
@@ -24,6 +24,15 @@ const goal = (
 ): GoalModel => {
   const years = date ? (Date.parse(date) - Date.parse(TODAY)) / (365.25 * 86_400_000) : 0;
   const ret = years >= 8 ? 0.1 : years >= 4 ? 0.08 : 0.065;
+  const plan = {
+    targetToday: target,
+    targetDate: date,
+    inflation: infl,
+    allocatedNow: allocated,
+    monthlyContribution: monthly,
+    annualReturn: ret,
+    today: TODAY,
+  };
   return {
     id,
     name,
@@ -38,15 +47,8 @@ const goal = (
     allocated,
     monthly,
     funds,
-    proj: projectGoal({
-      targetToday: target,
-      targetDate: date,
-      inflation: infl,
-      allocatedNow: allocated,
-      monthlyContribution: monthly,
-      annualReturn: ret,
-      today: TODAY,
-    }),
+    proj: projectGoal(plan),
+    pace: goalPace(plan),
   };
 };
 

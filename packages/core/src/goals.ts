@@ -154,3 +154,46 @@ export function projectGoal(g: GoalPlan): GoalProjection {
         : 'Projected shortfall under these assumptions.',
   };
 }
+
+export interface GoalPace {
+  /** the month the money set aside, growing and topped up as now, first covers the cost then (also inflating); null if not within the horizon */
+  reachOn: string | null;
+  /** months from the target date to reachOn: negative = early, positive = late; null when not reached */
+  monthsLate: number | null;
+  /** a single amount set aside today that closes the gap by the target date (0 when on track) */
+  lumpToday: number | null;
+}
+
+/**
+ * The pace of a goal: with what is set aside now, the monthly amount that flows to it, and the assumed return, the first month its
+ * money covers its cost (the cost growing at the goal's inflation), and the one amount set aside today that would close the gap by
+ * the target date. Pure.
+ */
+export function goalPace(g: GoalPlan, horizonYears = 50): GoalPace {
+  if (!g.targetToday || g.targetToday <= 0 || !g.targetDate)
+    return { reachOn: null, monthsLate: null, lumpToday: null };
+  const years = (Date.parse(g.targetDate) - Date.parse(g.today)) / (365.25 * 86_400_000);
+  const targetMonths = Math.max(0, Math.round(years * 12));
+  const addMonths = (n: number) => {
+    const d = new Date(`${g.today.slice(0, 7)}-01T00:00:00Z`);
+    d.setUTCMonth(d.getUTCMonth() + n);
+    return d.toISOString().slice(0, 10);
+  };
+  let reach: number | null = null;
+  for (let m = 0; m <= horizonYears * 12; m++) {
+    const cost = g.targetToday * Math.pow(1 + g.inflation, m / 12);
+    if (futureValue(g.allocatedNow, g.monthlyContribution, g.annualReturn, m) >= cost) {
+      reach = m;
+      break;
+    }
+  }
+  // the gap and the months are the projection's own, so the lump below closes exactly the gap shown on the card
+  const proj = projectGoal(g);
+  const gap = proj.gap ?? 0;
+  const growth = Math.pow(1 + g.annualReturn, targetMonths / 12);
+  return {
+    reachOn: reach === null ? null : addMonths(reach),
+    monthsLate: reach === null ? null : reach - targetMonths,
+    lumpToday: years <= 0 ? null : gap > 0 ? gap / growth : 0,
+  };
+}
