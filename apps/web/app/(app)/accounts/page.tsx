@@ -88,6 +88,7 @@ export default async function AccountsPage({
     institutionNames: names,
     today,
     hideMaturedAfterDays,
+    moves: loaded.engine.moves,
   });
   // a deposit that matured long ago or is confirmed leaves the rows (never the totals: it is in none); ?matured=all lists it again, dimmed
   const { blocks, counts: hiddenCounts } = withoutHiddenDeposits(

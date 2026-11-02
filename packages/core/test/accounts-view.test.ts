@@ -568,3 +568,39 @@ describe('matured deposits in the rows', () => {
     expect(r.find((x) => x.assetId === 'unconf')!.fd!.listState).toBe('hidden'); // 25 days
   });
 });
+
+describe('a savings account updated by a deposit paid back into it', () => {
+  it('shows the payout as its latest update, the balance before it under it', () => {
+    const b = buildBankBlocks({
+      assets,
+      observations,
+      fds,
+      portfolio,
+      institutionNames: { eq: 'Equitas', yb: 'Yes Bank' },
+      today: new Date('2026-11-02T00:00:00Z'),
+      moves: [
+        {
+          toAssetId: 'y-cash',
+          movedOn: '2026-11-01',
+          source: 'email',
+          kind: 'fd_proceeds',
+          status: 'confirmed',
+        },
+        // a suggestion changes nothing
+        {
+          toAssetId: 'y-cash',
+          movedOn: '2026-11-02',
+          source: 'email',
+          kind: 'transfer',
+          status: 'suggested',
+        },
+      ],
+    });
+    const row = b
+      .flatMap((x) => x.sections.flatMap((s) => s.rows))
+      .find((r) => r.assetId === 'y-cash')!;
+    expect(row.asOf).toBe('2026-11-01');
+    expect(row.source.label).toMatch(/^Email, .* · deposit paid back$/);
+    expect(row.balance?.asOf).toBe(observations.find((o) => o.asset_id === 'y-cash')!.as_of);
+  });
+});

@@ -203,6 +203,8 @@ export interface BankRow {
    * which the current value includes and the balance on record does not yet
    */
   movedSince?: number | null;
+  /** when the latest movement is newer than the balance: the balance's own day and source, shown under the movement */
+  balance?: { asOf: string; source: SourceTag } | null;
   stale: boolean;
   holderName: string | null;
   fd: {
@@ -292,6 +294,17 @@ export interface BuildInput {
   today: Date;
   /** Settings: deposits.hideMaturedAfterDays (default 60) */
   hideMaturedAfterDays?: number;
+  /**
+   * the confirmed movements (a deposit paid back into an account, a transfer): a savings account's latest one after its last balance
+   * is what last changed it, so the row is "updated" then, by that source
+   */
+  moves?: {
+    toAssetId: string | null;
+    movedOn: string;
+    source: string;
+    kind: string;
+    status: string;
+  }[];
 }
 
 const daysBetween = (a: Date, b: Date) => Math.round((b.getTime() - a.getTime()) / 86_400_000);
@@ -408,14 +421,37 @@ export function buildBankBlocks(i: BuildInput): BankBlock[] {
       inNetWorth: !excludedIds.has(a.id) && !!v?.estimate,
       current: est,
       recorded: obs ? obs.amount : null,
-      asOf: obs?.as_of ?? null,
-      source: sourceTag(
-        obs?.source ?? null,
-        obs?.as_of ?? null,
-        a.type === 'fixed_deposit',
-        obs?.created_at ?? null,
-        todayIso,
-      ),
+      ...(() => {
+        const balanceTag = sourceTag(
+          obs?.source ?? null,
+          obs?.as_of ?? null,
+          a.type === 'fixed_deposit',
+          obs?.created_at ?? null,
+          todayIso,
+        );
+        // a deposit paid back into the account (or a transfer) after its last balance is what last changed it
+        const last =
+          a.type === 'bank_account' && obs
+            ? (i.moves ?? [])
+                .filter(
+                  (m) =>
+                    m.status === 'confirmed' &&
+                    m.toAssetId === a.id &&
+                    m.movedOn > obs.as_of &&
+                    m.movedOn <= todayIso,
+                )
+                .sort((x, y) => x.movedOn.localeCompare(y.movedOn))
+                .pop()
+            : undefined;
+        if (!last || !obs) return { asOf: obs?.as_of ?? null, source: balanceTag, balance: null };
+        const t = sourceTag(last.source, last.movedOn, false);
+        const what = last.kind === 'fd_proceeds' ? 'deposit paid back' : 'money moved in';
+        return {
+          asOf: last.movedOn,
+          source: { ...t, label: `${t.label} · ${what}` },
+          balance: { asOf: obs.as_of, source: balanceTag },
+        };
+      })(),
       movedSince:
         a.type === 'bank_account' && v?.detail?.savings?.moved ? v.detail.savings.moved : null,
       olderEmail: (() => {

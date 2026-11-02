@@ -222,11 +222,11 @@ function Row({
             {r.movedSince && Math.abs(r.movedSince) >= 1 && r.asOf ? (
               <span
                 className="curmoved"
-                title={`${r.movedSince > 0 ? '+' : '−'}${formatInr(Math.abs(Math.round(r.movedSince)))} confirmed money moved ${r.movedSince > 0 ? 'in' : 'out'} since the last balance (${fmtDate(r.asOf)}): a deposit paid back into it, or a transfer. Counted in the current value, not yet in a balance from the bank.`}
+                title={`${r.movedSince > 0 ? '+' : '−'}${formatInr(Math.abs(Math.round(r.movedSince)))} confirmed money moved ${r.movedSince > 0 ? 'in' : 'out'} since the last balance (${fmtDate(r.balance?.asOf ?? r.asOf)}): a deposit paid back into it, or a transfer. Counted in the current value, not yet in a balance from the bank.`}
               >
                 {r.movedSince > 0 ? '+' : '−'}
                 {formatInrCompact(Math.abs(r.movedSince))} {r.movedSince > 0 ? 'in' : 'out'} since{' '}
-                {fmtDate(r.asOf)}
+                {fmtDate(r.balance?.asOf ?? r.asOf)}
               </span>
             ) : null}
           </>
@@ -234,6 +234,12 @@ function Row({
       </td>
       <td className="upd">
         <UpdatedCell asOf={r.asOf} source={r.source} olderEmail={r.olderEmail ?? null} />
+        {r.balance && (
+          <span className="updnote" title={`The last balance: ${r.balance.source.label}`}>
+            balance {fmtDate(r.balance.asOf)} ·{' '}
+            {r.balance.source.label.split(',')[0]?.toLowerCase()}
+          </span>
+        )}
       </td>
       <td className="notes">
         {fd?.refLast4 && (
