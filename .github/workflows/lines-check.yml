@@ -1,0 +1,39 @@
+name: Statement lines of one account (read-only)
+# Read-only. One account's lines in a span: day, balance present, source file, answered or tagged, same-day same-amount twins. No amounts.
+on:
+  workflow_dispatch:
+    inputs:
+      bank:
+        description: a word of the bank's name
+        required: true
+      last4:
+        description: the account's last four digits
+        required: true
+      from:
+        description: first day (YYYY-MM-DD)
+        required: true
+      to:
+        description: last day (YYYY-MM-DD)
+        required: true
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_URL: https://imrrsvpqdazjojeescwl.supabase.co
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      LINES_BANK: ${{ inputs.bank }}
+      LINES_LAST4: ${{ inputs.last4 }}
+      LINES_FROM: ${{ inputs.from }}
+      LINES_TO: ${{ inputs.to }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @fwos/workers lines-check
