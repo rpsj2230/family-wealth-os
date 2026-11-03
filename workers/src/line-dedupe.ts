@@ -1,9 +1,9 @@
 /* eslint-disable no-console */
 /**
- * By hand: statement lines on file twice for one account: the same day, the same amount and the same balance after it (the same
- * movement), saved once with the narration as the standard rules read it and again as a bank's format reads it. One is kept: the one
- * answered or tagged by you, else the one from the earlier statement; its answer or tag is filled from the other when it has none. The
- * other goes. Movements are rebuilt after. "plan" writes nothing. Prints banks, last four digits, dates and counts only.
+ * By hand: movements on file twice for one account: lines of the same day and amount that came from two different files (a download
+ * kept before and the bank's e-mailed statement; the standard rules' reading and a bank format's). As many are kept as the one file
+ * that has most of them holds (two equal payments in one statement are two movements): the lines of the newest file, unless you
+ * answered or tagged others; an answer or tag on a line that goes is kept on the one that stays. Movements are rebuilt after. "plan" writes nothing. Prints banks, last four digits, dates and counts only.
  */
 import { createClient } from '@supabase/supabase-js';
 import { rebuildStatementMoves } from '@fwos/data';
@@ -29,7 +29,7 @@ interface Line {
   statement_id: string;
   txn_on: string;
   amount: number;
-  balance: number;
+  balance: number | null;
   answer: string | null;
   category: string | null;
 }
@@ -43,7 +43,6 @@ async function main() {
         .select(
           'id, household_id, asset_id, statement_id, txn_on, amount, balance, answer, category',
         )
-        .not('balance', 'is', null)
         .order('id')
         .range(from, from + 999),
       'lines',
@@ -58,10 +57,11 @@ async function main() {
   const when = new Map(stmts.map((s) => [s.id, s.uploaded_at]));
   const groups = new Map<string, Line[]>();
   for (const l of lines) {
-    const k = `${l.asset_id}|${l.txn_on}|${Number(l.amount).toFixed(2)}|${Number(l.balance).toFixed(2)}`;
+    const k = `${l.asset_id}|${l.txn_on}|${Number(l.amount).toFixed(2)}`;
     groups.set(k, [...(groups.get(k) ?? []), l]);
   }
-  const twice = [...groups.values()].filter((g) => g.length > 1);
+  // only lines from two or more files: within one file, equal lines are separate movements
+  const twice = [...groups.values()].filter((g) => new Set(g.map((l) => l.statement_id)).size > 1);
   const assets = twice.length
     ? (must(
         await db
@@ -84,28 +84,39 @@ async function main() {
   const households = new Set<string>();
   let removed = 0;
   for (const g of twice) {
+    const perFile = new Map<string, number>();
+    for (const l of g) perFile.set(l.statement_id, (perFile.get(l.statement_id) ?? 0) + 1);
+    const keepN = Math.max(...perFile.values());
+    // answered or tagged first, then a line with a balance, then the newest file's
     const sorted = [...g].sort(
       (a, b) =>
         Number(!!b.answer || !!b.category) - Number(!!a.answer || !!a.category) ||
-        (when.get(a.statement_id) ?? '').localeCompare(when.get(b.statement_id) ?? ''),
+        Number(b.balance !== null) - Number(a.balance !== null) ||
+        (when.get(b.statement_id) ?? '').localeCompare(when.get(a.statement_id) ?? ''),
     );
-    const [keep, ...rest] = sorted;
+    const keep = sorted.slice(0, keepN);
+    const rest = sorted.slice(keepN);
+    if (rest.length === 0) continue;
     console.log(
-      `- ${name.get(keep!.asset_id)} ${keep!.txn_on}: ${g.length} copies, ${rest.length} to remove`,
+      `- ${name.get(keep[0]!.asset_id)} ${keep[0]!.txn_on}: ${g.length} lines from ${perFile.size} files, ${rest.length} to remove`,
     );
     removed += rest.length;
     if (!apply) continue;
-    const answer = keep!.answer ?? rest.find((r) => r.answer)?.answer ?? null;
-    const category = keep!.category ?? rest.find((r) => r.category)?.category ?? null;
-    if (answer !== keep!.answer || category !== keep!.category)
+    // an answer or tag on a line that goes stays on one that is kept and has none
+    for (const r of rest.filter((x) => x.answer || x.category)) {
+      const k = keep.find((x) => !x.answer && !x.category);
+      if (!k) break;
       must(
         await db
           .from('statement_lines')
-          .update({ answer, category })
-          .eq('id', keep!.id)
+          .update({ answer: r.answer, category: r.category })
+          .eq('id', k.id)
           .select('id'),
         'keep answer',
       );
+      k.answer = r.answer;
+      k.category = r.category;
+    }
     must(
       await db
         .from('statement_lines')
@@ -117,7 +128,7 @@ async function main() {
         .select('id'),
       'remove copies',
     );
-    households.add(keep!.household_id);
+    households.add(keep[0]!.household_id);
   }
   console.log(`${apply ? 'Removed' : 'Would remove'} ${removed} copies.`);
   for (const hh of households) {
