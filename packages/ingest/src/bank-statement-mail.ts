@@ -49,7 +49,7 @@ export async function openBankStatement(
   return {
     ok: false,
     reason:
-      'None of the saved passwords opens it. Save the password this bank uses for its statements under Import > Gmail statements > Statement passwords; the next scan tries again.',
+      'None of the saved passwords opens it. Save the password this bank uses for this person under Settings > Statement passwords; the next scan tries again.',
   };
 }
 
@@ -82,6 +82,27 @@ export function bankFitsSender(bank: string, word: string): boolean {
       .split(/[^a-z0-9]+/)
       .filter(Boolean)[0] ?? '';
   return first.length >= 2 && word.startsWith(first);
+}
+
+/**
+ * The saved passwords in the order to try them on a statement from this sender: first each person's password saved for the sender's
+ * bank (and those people first), then everyone's other passwords as before. Nothing is dropped, so a statement still opens when the
+ * sender's bank is not recognised. Pure.
+ */
+export function orderForSender<T extends PasswordCandidate>(
+  candidates: readonly T[],
+  from: string,
+): T[] {
+  const word = senderBankWord(from);
+  const fits = (c: T) =>
+    word ? (c.banks ?? []).filter((b) => bankFitsSender(b.bank, word)).map((b) => b.password) : [];
+  return candidates
+    .map((c, i) => ({ c, i, first: fits(c) }))
+    .sort((a, b) => Number(b.first.length > 0) - Number(a.first.length > 0) || a.i - b.i)
+    .map(({ c, first }) => ({
+      ...c,
+      passwords: [...new Set([...first, ...c.passwords])],
+    }));
 }
 
 /** Does a text name this person (the first name, or any word of four letters or more of the name, as a whole word)? */

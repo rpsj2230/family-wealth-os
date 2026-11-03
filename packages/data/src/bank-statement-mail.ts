@@ -4,7 +4,12 @@
  * exactly as an upload is (saveBankStatement: new lines only, balances, the alert lines of those days replaced). The caller sorts
  * the lines again once the scan is done. The reason is one line, with no password, PAN or amount in it.
  */
-import { openBankStatement, pickStatementAccount, type StatementAccount } from '@fwos/ingest';
+import {
+  openBankStatement,
+  orderForSender,
+  pickStatementAccount,
+  type StatementAccount,
+} from '@fwos/ingest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadStatementCandidates } from './cas';
 import { saveBankStatement } from './statement-save';
@@ -58,10 +63,12 @@ export async function importBankStatementMail(
     attachments: { filename: string; content: Uint8Array }[];
   },
 ): Promise<BankMailResult> {
-  const [candidates, accounts] = await Promise.all([
+  const [allPasswords, accounts] = await Promise.all([
     loadStatementCandidates(db, hh),
     statementAccounts(db, hh),
   ]);
+  // the password saved for the sending bank is tried first; every other one still follows
+  const candidates = orderForSender(allPasswords, m.from ?? '');
   const problems: string[] = [];
   // a file's name may carry the whole account number: only its last four digits go into a reason
   const label = (f: string) => f.replace(/\d{5,}/g, (d) => `…${d.slice(-4)}`);

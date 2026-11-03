@@ -261,6 +261,19 @@ async function ConnectionsTab({ db }: { db: SupabaseClient }) {
   }));
   return (
     <>
+      <section className="card form" id="statement-passwords">
+        <h3>Statement passwords</h3>
+        <p className="muted small">
+          The password each bank gives each person&apos;s e-mailed statement, one per bank per
+          person, so every statement is opened and imported by itself. See at a glance which are
+          saved and which are missing.
+        </p>
+        <div className="saverow">
+          <Link className="btn" href="/settings/statement-passwords">
+            Open statement passwords
+          </Link>
+        </div>
+      </section>
       <section className="card form" id="alert-formats">
         <h3>Bank alert formats</h3>
         <p className="muted small">

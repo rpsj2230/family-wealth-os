@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  orderForSender,
   bankFitsSender,
   openBankStatement,
   namesPerson,
@@ -213,5 +214,43 @@ describe('pickStatementAccount: the holder’s name, the mailbox and the bank te
   it('names a person only by a whole word', () => {
     expect(namesPerson('MRS RAGINI SINGH', 'Ragini')).toBe(true);
     expect(namesPerson('RAGINIX', 'Ragini')).toBe(false);
+  });
+});
+
+describe('orderForSender: the password saved for the sending bank is tried first', () => {
+  const people = [
+    {
+      ownerId: 'asha',
+      passwords: ['ABCDE1234F', 'abcde1234f', 'ASHA0101', 'cust99'],
+      panLast4: '234F',
+      banks: [
+        { bank: 'HDFC Bank', password: 'ASHA0101' },
+        { bank: 'Yes Bank', password: 'cust99' },
+      ],
+    },
+    {
+      ownerId: 'ravi',
+      passwords: ['PQRST5678K', 'pqrst5678k', 'RAVI0202'],
+      panLast4: '678K',
+      banks: [{ bank: 'Yes Bank', password: 'RAVI0202' }],
+    },
+  ];
+
+  it('mail from Yes Bank: the people with a Yes Bank password come first, that password first', () => {
+    const out = orderForSender(people, 'estatement@yesbank.in');
+    expect(out.map((c) => c.passwords[0])).toEqual(['cust99', 'RAVI0202']);
+    // nothing is dropped
+    expect(out[0]!.passwords.sort()).toEqual([...people[0]!.passwords].sort());
+  });
+
+  it('mail from HDFC Bank: only Asha has a password for it, so she comes first', () => {
+    const out = orderForSender([...people].reverse(), 'alerts@hdfcbank.net');
+    expect(out[0]!.ownerId).toBe('asha');
+    expect(out[0]!.passwords[0]).toBe('ASHA0101');
+    expect(out[1]!.passwords[0]).toBe('PQRST5678K');
+  });
+
+  it('an unknown sender keeps the saved order', () => {
+    expect(orderForSender(people, 'someone@example.org')).toEqual(people);
   });
 });

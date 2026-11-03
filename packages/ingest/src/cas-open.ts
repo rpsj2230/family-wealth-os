@@ -11,7 +11,13 @@ import { splitByOwner, type SkippedFolios } from './cas-import';
 export const MAIL_PASSWORD_FAILED =
   "Could not open: none of the saved passwords fits. Ask for the statement again with your PAN as the password, or add this statement's password under Statement passwords.";
 
-export type PasswordCandidate = { ownerId: string; passwords: string[]; panLast4: string | null };
+export type PasswordCandidate = {
+  ownerId: string;
+  passwords: string[];
+  panLast4: string | null;
+  /** the passwords saved for one bank's statements of this person (also in `passwords`), to try first for mail from that bank */
+  banks?: { bank: string; password: string }[];
+};
 
 export type Opened =
   | {

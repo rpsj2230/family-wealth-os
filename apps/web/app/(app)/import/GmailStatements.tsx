@@ -327,7 +327,9 @@ export function GmailStatements({ model: m, demo = false }: { model: GmailModel;
       </details>
 
       <details className="disclose gm-help" id="statement-passwords">
-        <summary>Statement passwords (your banks’, and a fund statement not on your PAN)</summary>
+        <summary>
+          Statement passwords (a fund statement not on your PAN; banks’ are in Settings)
+        </summary>
         <p className="small">
           Some services choose a random password and e-mail it to you separately. If a statement
           could not be opened, type the password you were given for that person’s statement. It is
@@ -336,9 +338,10 @@ export function GmailStatements({ model: m, demo = false }: { model: GmailModel;
           statement again with your PAN as the password.
         </p>
         <p className="small">
-          Your banks’ monthly statements are read the same way: save here the password each bank
-          gives its statement for that person (often a mix of name and date of birth, or the
-          customer ID), and every statement the bank e-mails is imported by itself.
+          Your banks’ monthly statements need the password each bank gives each person: save those
+          under <Link href="/settings/statement-passwords">Settings → Statement passwords</Link>,
+          one per bank per person. The box below is for a fund statement whose password is not the
+          PAN.
         </p>
         <StatementPasswords people={people} disabled={demo || people.length === 0} />
       </details>

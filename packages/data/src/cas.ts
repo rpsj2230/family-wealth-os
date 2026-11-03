@@ -662,7 +662,9 @@ export async function markRequestsArrived(
 
 /**
  * Everyone's passwords for opening statements, for the background jobs (service role only): the saved PAN in capitals and in small
- * letters, then any extra statement passwords the person saved. Nothing here is ever logged or returned to a page.
+ * letters, then the passwords the person saved for each bank's statements (with the bank's name, so mail from that bank tries its own
+ * first), then any other statement passwords. A person with saved passwords but no PAN is included too. Nothing here is ever logged or
+ * returned to a page.
  */
 export async function loadStatementCandidates(
   db: SupabaseClient,
@@ -673,16 +675,38 @@ export async function loadStatementCandidates(
     'saved PANs',
   ) as { owner_id: string; pan: string }[];
   const extra = must(
-    await db.from('statement_passwords').select('owner_id, password').eq('household_id', hh),
+    await db
+      .from('statement_passwords')
+      .select('owner_id, password, institution_id')
+      .eq('household_id', hh),
     'statement passwords',
-  ) as { owner_id: string; password: string }[];
-  const byOwner = new Map<string, string[]>();
-  for (const e of extra) byOwner.set(e.owner_id, [...(byOwner.get(e.owner_id) ?? []), e.password]);
-  return pans.map((p) => ({
-    ownerId: p.owner_id,
-    passwords: [...new Set([p.pan, p.pan.toLowerCase(), ...(byOwner.get(p.owner_id) ?? [])])],
-    panLast4: p.pan.slice(-4),
-  }));
+  ) as { owner_id: string; password: string; institution_id: string | null }[];
+  const insts = must(
+    await db.from('institutions').select('id, name').eq('household_id', hh),
+    'banks',
+  ) as { id: string; name: string }[];
+  const bankName = new Map(insts.map((i) => [i.id, i.name]));
+  const pan = new Map(pans.map((p) => [p.owner_id, p.pan]));
+  const owners = [...new Set([...pans.map((p) => p.owner_id), ...extra.map((e) => e.owner_id)])];
+  return owners.map((ownerId) => {
+    const mine = extra.filter((e) => e.owner_id === ownerId);
+    const banks = mine
+      .filter((e) => e.institution_id && bankName.has(e.institution_id))
+      .map((e) => ({ bank: bankName.get(e.institution_id!)!, password: e.password }));
+    const p = pan.get(ownerId);
+    return {
+      ownerId,
+      passwords: [
+        ...new Set([
+          ...(p ? [p, p.toLowerCase()] : []),
+          ...banks.map((b) => b.password),
+          ...mine.filter((e) => !e.institution_id).map((e) => e.password),
+        ]),
+      ],
+      panLast4: p ? p.slice(-4) : null,
+      banks,
+    };
+  });
 }
 
 export interface CasMailResult {
