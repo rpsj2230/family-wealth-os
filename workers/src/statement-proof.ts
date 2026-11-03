@@ -127,7 +127,15 @@ async function main() {
             }
           }
           const extra = [...bag.values()].reduce((t, n) => t + n, 0);
-          const linesOk = found === s.lines.length;
+          // a line left over with the same day and amount as one of the statement's is the same movement on file twice
+          const pdfKeys = new Set(s.lines.map((l) => `${l.date}|${l.amount.toFixed(2)}`));
+          const twice = [...bag.entries()]
+            .filter(([k, n]) => n > 0 && pdfKeys.has(k))
+            .reduce((t, [, n]) => t + n, 0);
+          const extraDays = [...bag.entries()]
+            .filter(([, n]) => n > 0)
+            .map(([k]) => k.slice(0, 10));
+          const linesOk = found === s.lines.length && twice === 0;
           // 4. the balance on file for the statement's last day
           let balOk: boolean | null = null;
           let balNote = 'no closing balance printed';
@@ -160,7 +168,7 @@ async function main() {
             `  2 arithmetic: opening + ${s.lines.length} lines = closing: ${tick(arithOk)} (lines whose balance does not follow: ${s.breaks})`,
           );
           console.log(
-            `  3 lines on file: ${found} of ${s.lines.length} PDF lines found on the account: ${tick(linesOk)}${extra ? `; ${extra} other line(s) on file in these days (alerts or another statement)` : ''}`,
+            `  3 lines on file: ${found} of ${s.lines.length} PDF lines found on the account: ${tick(linesOk)}${extra ? `; ${extra} other line(s) on file in these days (${[...new Set(extraDays)].join(', ')}), ${twice} of them the same movement twice` : ''}`,
           );
           console.log(`  4 balance: ${balNote} equals the statement's closing: ${tick(balOk)}`);
         }
