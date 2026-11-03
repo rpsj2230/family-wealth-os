@@ -20,9 +20,20 @@ import { householdId, need } from './shared';
 
 let requests = 0;
 let rows = 0;
+// every answer is kept, so each loader can be run a second time with no network at all: that run is the work alone
+const recorded = new Map<string, { body: string; status: number; headers: [string, string][] }>();
+let replaying = false;
+const keyOf = (input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+  `${init?.method ?? 'GET'} ${typeof input === 'string' ? input : input instanceof URL ? input.href : input.url} ${typeof init?.body === 'string' ? init.body : ''} ${JSON.stringify(init?.headers ?? {}).match(/"range":"[^"]*"/i)?.[0] ?? ''}`;
 const counting: typeof fetch = async (input, init) => {
   requests++;
-  const r = await fetch(input, init);
+  const k = keyOf(input, init);
+  const hit = replaying ? recorded.get(k) : undefined;
+  if (hit) return new Response(hit.body, { status: hit.status, headers: hit.headers });
+  const live = await fetch(input, init);
+  const body = await live.text();
+  recorded.set(k, { body, status: live.status, headers: [...live.headers.entries()] });
+  const r = new Response(body, { status: live.status, headers: live.headers });
   const range = r.headers.get('content-range');
   const n = range
     ? Number(range.split('/')[0]!.split('-')[1]) - Number(range.split('-')[0]) + 1
@@ -34,10 +45,20 @@ const counting: typeof fetch = async (input, init) => {
 async function time<T>(label: string, f: () => Promise<T>): Promise<T> {
   requests = 0;
   rows = 0;
+  replaying = false;
   const t0 = performance.now();
   const out = await f();
+  const live = Math.round(performance.now() - t0);
+  const n = requests;
+  const m = rows;
+  // the same loader again on the answers already received: no network, so this is its own work
+  replaying = true;
+  const t1 = performance.now();
+  await f().catch(() => null);
+  const work = Math.round(performance.now() - t1);
+  replaying = false;
   console.log(
-    `${label.padEnd(34)} ${String(Math.round(performance.now() - t0)).padStart(6)} ms  ${String(requests).padStart(4)} requests  ${String(rows).padStart(6)} rows`,
+    `${label.padEnd(34)} ${String(live).padStart(6)} ms  ${String(n).padStart(4)} requests  ${String(m).padStart(6)} rows  work ${String(work).padStart(5)} ms`,
   );
   return out;
 }
