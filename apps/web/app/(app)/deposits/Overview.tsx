@@ -14,7 +14,7 @@ import {
   type MaturityYear,
   type PersonStyle,
 } from '@fwos/core';
-import { SplitBar, Stat, plural, whole } from '@/app/(app)/accounts/BankOverview';
+import { SplitBar, plural } from '@/app/(app)/accounts/BankOverview';
 import '@/app/(app)/accounts/bankoverview.css';
 import './overview.css';
 import { Extra, Extras, HeadlinePanel, Pill, Tile, signed } from '@/components/MoneyHeadline';
@@ -32,7 +32,6 @@ export function DepositOverviewPanel({
   banks,
   ladder,
   cover,
-  toConfirm,
   styles,
   scope = null,
   sample = false,
@@ -66,7 +65,6 @@ export function DepositOverviewPanel({
 }) {
   const to = (path: string) => (sample ? `/demo${path}` : path);
   const empty = o.deposits === 0;
-  const pctDone = o.interest.journey;
   const people = o.people.map((p) => ({ ...p, style: styles[p.ownerId] }));
   const typeNames = Object.fromEntries(Object.entries(styles).map(([id, st]) => [id, st.name]));
   const biggest = Math.max(1, ...ladder.map((s) => s.amount));
@@ -92,6 +90,22 @@ export function DepositOverviewPanel({
         testId="dv-current"
       >
         <div className="hl-pills">
+          <Pill
+            amount={o.today.change}
+            pct={o.today.changePct}
+            label={TERMS.todayChange.label}
+            why={ex['deposits.today']}
+            testId="dv-today"
+          />
+          {growth?.interestFy && (
+            <Pill
+              amount={growth.interestFy.deposits}
+              pct={null}
+              label={`${TERMS.interestEarned.label} this FY`}
+              why={ex['deposits.interestFy']}
+              testId="dv-interest-fy"
+            />
+          )}
           <Pill
             amount={o.profit}
             pct={o.profitPct}
@@ -216,91 +230,6 @@ export function DepositOverviewPanel({
       </HeadlinePanel>
 
       <div className="card bv dv">
-        <div className="bv-journey">
-          <WhyHead why={ex['deposits.journey']}>
-            <h3 className="bv-h">
-              {TERMS.invested.label} → {TERMS.currentValue.label} → {TERMS.maturityValue.label}
-            </h3>
-          </WhyHead>
-          {pctDone === null ? (
-            <p className="muted small">
-              No deposit has interest left to earn, so there is no journey to show.
-            </p>
-          ) : (
-            <>
-              <div
-                className="bv-track"
-                role="img"
-                aria-label={`${formatPct(pctDone, 0)} of the total interest earned so far: ${whole(o.interest.earned)} of ${whole(o.interest.total)}`}
-              >
-                <span className="bv-fill" style={{ width: `${pctDone * 100}%` }} />
-                <span className="bv-dot" style={{ left: `${pctDone * 100}%` }} />
-              </div>
-              <dl className="bv-ends">
-                <div>
-                  <dt>{TERMS.invested.label}</dt>
-                  <dd>{formatInrCompact(o.invested)}</dd>
-                </div>
-                <div className="mid">
-                  <dt>{TERMS.currentValue.label}</dt>
-                  <dd>{formatInrCompact(o.current)}</dd>
-                </div>
-                <div className="end">
-                  <dt>{TERMS.maturityValue.label}</dt>
-                  <dd>{formatInrCompact(o.maturity)}</dd>
-                </div>
-              </dl>
-              <p className="bv-jnote">
-                <strong>{formatPct(pctDone, 0)}</strong> of the total interest earned so far:{' '}
-                {formatInrCompact(o.interest.earned)} earned, {formatInrCompact(o.interest.toEarn)}{' '}
-                {TERMS.interestToCome.label.toLowerCase()}.
-              </p>
-            </>
-          )}
-        </div>
-
-        <dl className="bv-grid" aria-label="More figures">
-          <Stat
-            label={TERMS.todayChange.label}
-            value={`${o.today.change < 0 ? '−' : '+'}${formatInr(Math.abs(Math.round(o.today.change)))}`}
-            sub={
-              o.today.changePct !== null
-                ? `${formatPct(o.today.changePct, 2)} today · est.`
-                : 'est.'
-            }
-            why={ex['deposits.today']}
-          />
-          <Stat
-            label="Next maturity"
-            value={o.next ? formatInrCompact(o.next.amount) : '–'}
-            sub={
-              o.next
-                ? `${niceDate(o.next.date)} · ${o.next.days === 0 ? 'today' : `in ${plural(o.next.days, 'day')}`} · ${o.next.bank}${o.next.count > 1 ? ` and ${o.next.count - 1} more` : ''}`
-                : 'no deposit is running'
-            }
-            href={to('/deposits?tab=maturities')}
-            why={ex['deposits.next']}
-          />
-          <Stat
-            label="To confirm"
-            value={toConfirm === 0 ? 'None' : String(toConfirm)}
-            sub={toConfirm === 0 ? 'nothing waiting' : 'matured: say where the money went'}
-            tone={toConfirm > 0 ? 'warn' : undefined}
-            href={to('/deposits?tab=maturities')}
-            why={ex['deposits.toConfirm']}
-          />
-          <Stat
-            label="Largest bank"
-            value={banks[0] ? formatPct(banks[0].share, 0) : '–'}
-            sub={
-              banks[0]
-                ? `${banks[0].bank} holds ${formatInrCompact(banks[0].current)}`
-                : 'no bank yet'
-            }
-            why={ex['deposits.largest']}
-          />
-        </dl>
-
         {!empty && (
           <div className="dv-pair">
             <div className="dv-banks">

@@ -596,8 +596,10 @@ export function buildBankBlocks(i: BuildInput): BankBlock[] {
       if (r.asOf && (!lastUpdated || r.asOf > lastUpdated)) lastUpdated = r.asOf;
       if (r.kind === 'cash') {
         accountsTotal++;
-        // the balance's own day: money moved in or out since does not make the balance current
-        const balanceOn = r.balance?.asOf ?? r.asOf;
+        // the balance's own day; a movement the bank itself reported since (an alert, a statement line: a deposit paid back on the
+        // 1st) brings the account up to that day too, as its value follows it. A movement you typed does not.
+        const balanceOn =
+          r.balance && r.source.kind === 'auto' ? r.asOf : (r.balance?.asOf ?? r.asOf);
         if (balanceOn && balanceOn >= monthStart) accountsCurrent++;
         // an account with no balance at all makes the bank's oldest date unknown: it is "not updated"
         if (!balanceOn) oldestUpdated = '0000-00-00';

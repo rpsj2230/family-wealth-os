@@ -32,15 +32,20 @@ test.describe('Deposits: the overview (public sample)', () => {
       'Interest earned this FY',
       'Average interest rate',
       'XIRR',
-      'Next maturity',
-      'Largest bank',
       'Above insured limit',
     ]) {
       await expect(p.getByText(label, { exact: false }).first()).toBeVisible();
     }
     await expect(p.locator('.hl-asof')).toContainText('· est.');
     await expect(p.locator('.hl-asof')).toContainText('maturity amounts from the bank for');
-    // one pill as approved: Profit (interest earned) with its overall return and the XIRR
+    // the pills in order: today's change, interest earned this FY, then the profit with its overall return and the XIRR
+    const pills = await p
+      .locator('.hl-pills .hl-pill')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
+    expect(pills.slice(0, 3)).toEqual(['dv-today', 'dv-interest-fy', 'dv-profit']);
+    // the invested → current → maturity card is gone
+    await expect(p.getByText('of the total interest earned so far')).toHaveCount(0);
+    await expect(p.getByText('Largest bank')).toHaveCount(0);
     await expect(p.getByTestId('dv-profit')).toContainText(
       /\([+−][\d.]+% overall\) Profit \(interest earned\).*XIRR [\d.]+% a year/,
     );

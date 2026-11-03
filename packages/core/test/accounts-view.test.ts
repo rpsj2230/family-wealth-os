@@ -602,9 +602,9 @@ describe('a savings account updated by a deposit paid back into it', () => {
     expect(row.asOf).toBe('2026-11-01');
     expect(row.source.label).toMatch(/^Email, .* · deposit paid back$/);
     expect(row.balance?.asOf).toBe(observations.find((o) => o.asset_id === 'y-cash')!.as_of);
-    // the bank is still current only up to the balance's own day
+    // the bank's own e-mail of the payout brings the account up to that day
     const yb = b.find((x) => x.name === 'Yes Bank')!;
-    expect(yb.oldestUpdated).toBe(row.balance?.asOf);
+    expect(yb.oldestUpdated).toBe('2026-11-01');
   });
   it('a deposit booked from the account is its latest update too', () => {
     const b = buildBankBlocks({
