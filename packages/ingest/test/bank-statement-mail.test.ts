@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  firstNamed,
   orderForSender,
   bankFitsSender,
   openBankStatement,
@@ -80,12 +81,17 @@ describe('the account an e-mailed statement belongs to', () => {
     expect(bankFitsSender('AU Small Finance Bank', 'aubank')).toBe(true);
     expect(bankFitsSender('IDFC First Bank', 'aubank')).toBe(false);
   });
-  it('the last four digits, then whose password, then the bank', () => {
+  it('the last four digits, then the bank that sent it, then whose password opened it', () => {
     expect(pickStatementAccount(stmt('5678'), null, 'a@yesbank.in', accounts)).toMatchObject({
       ok: true,
       account: { id: 'y2' },
     });
+    // sent by HDFC itself: the HDFC account ending 1234, whoever's password opened it
     expect(pickStatementAccount(stmt('1234'), 'g', 'a@hdfcbank.net', accounts)).toMatchObject({
+      account: { id: 'h1' },
+    });
+    // forwarded from a family mailbox (no bank in the sender): whose password opened it decides
+    expect(pickStatementAccount(stmt('1234'), 'g', 'me@example.test', accounts)).toMatchObject({
       account: { id: 'y1' },
     });
     expect(pickStatementAccount(stmt('9999'), 'r', 'a@aubank.in', accounts)).toMatchObject({
@@ -252,5 +258,69 @@ describe('orderForSender: the password saved for the sending bank is tried first
 
   it('an unknown sender keeps the saved order', () => {
     expect(orderForSender(people, 'someone@example.org')).toEqual(people);
+  });
+});
+
+describe('a statement that comes to one person’s mailbox is put on the holder’s account, by what the PDF shows', () => {
+  const accts = [
+    {
+      id: 'r-hdfc',
+      ownerId: 'r',
+      last4: '4321',
+      bank: 'HDFC Bank',
+      currency: 'INR',
+      owner: 'Rupash',
+    },
+    {
+      id: 'v-idfc',
+      ownerId: 'v',
+      last4: '7788',
+      bank: 'IDFC First Bank',
+      currency: 'INR',
+      owner: 'Viraj',
+    },
+    {
+      id: 'r-yes',
+      ownerId: 'r',
+      last4: '9999',
+      bank: 'Yes Bank',
+      currency: 'INR',
+      owner: 'Rupash',
+    },
+  ];
+  it('the holder is the family member named first (a minor before the guardian; a joint account’s first holder)', () => {
+    expect(firstNamed('VIRAJ SINGH U/G RUPASH SINGH', ['Rupash', 'Viraj'])).toBe('Viraj');
+    expect(firstNamed('RUPASH SINGH & RAGINI SINGH', ['Ragini', 'Rupash'])).toBe('Rupash');
+    expect(firstNamed('Statement of account', ['Rupash'])).toBeNull();
+  });
+  it('Viraj’s statement that came to Rupash’s mailbox goes to Viraj’s account, by its number and name', () => {
+    const r = pickStatementAccount(
+      { last4: '7788', header: 'IDFC FIRST Bank\nVIRAJ SINGH U/G RUPASH SINGH' },
+      'r',
+      'estatement@idfcfirstbank.com',
+      accts,
+      'rupash@example.test',
+    );
+    expect(r).toMatchObject({ ok: true, account: { id: 'v-idfc' } });
+  });
+  it('a statement in Viraj’s name is never put on Rupash’s account, even when the last four digits match one of his', () => {
+    const r = pickStatementAccount(
+      { last4: '9999', header: 'Yes Bank\nVIRAJ SINGH U/G RUPASH SINGH' },
+      'r',
+      'estatements@yesbank.in',
+      accts,
+      'rupash@example.test',
+    );
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reason).toMatch(/in Viraj's name.*Rupash's/);
+  });
+  it('a statement that names nobody is placed by its number alone', () => {
+    const r = pickStatementAccount(
+      { last4: '4321', header: 'HDFC Bank statement' },
+      null,
+      'alerts@hdfcbank.net',
+      accts,
+    );
+    expect(r).toMatchObject({ ok: true, account: { id: 'r-hdfc' } });
   });
 });

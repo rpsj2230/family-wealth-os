@@ -17,6 +17,7 @@ import {
   type LoadedPortfolio,
 } from '@fwos/data';
 import {
+  firstNamed,
   isPasswordError,
   readBankStatementWithFormats,
   readPastedRows,
@@ -43,6 +44,8 @@ export interface StatementState {
   warnings?: string[];
   /** the account digits on the statement differ from the account chosen */
   mismatch?: string | null;
+  /** the statement is in this other family member's name, not the chosen account's holder */
+  holderMismatch?: string | null;
   /** what the new lines are, by class: count and sum */
   classes?: { label: string; count: number; total: number }[];
   /** recorded balances that the statement corrects */
@@ -123,6 +126,29 @@ async function read(
   }
 }
 
+/**
+ * When the statement is in another family member's name than the account's holder: that member's name (the holder named first in
+ * its heading, so a minor's statement with the guardian's name is the minor's). Null when it names the account's holder or nobody.
+ */
+async function otherHolder(
+  db: SupabaseClient,
+  assetId: string,
+  header: string | undefined,
+): Promise<string | null> {
+  if (!header) return null;
+  const [{ data: asset }, { data: people }] = await Promise.all([
+    db.from('assets').select('owner_id').eq('id', assetId).maybeSingle(),
+    db.from('owners').select('id, display_name'),
+  ]);
+  const list = (people ?? []) as { id: string; display_name: string }[];
+  const holder = firstNamed(
+    header,
+    list.map((p) => p.display_name),
+  );
+  const own = list.find((p) => p.id === (asset?.owner_id as string | undefined))?.display_name;
+  return holder && own && holder !== own ? holder : null;
+}
+
 /** The account's last four digits on file, for checking the statement belongs to it. */
 async function last4Of(db: SupabaseClient, assetId: string) {
   const { data } = await db
@@ -188,6 +214,7 @@ export async function previewStatement(
     fresh: freshIdx.length,
     warnings: s.warnings,
     mismatch: s.last4 && mine && s.last4 !== mine ? s.last4 : null,
+    holderMismatch: await otherHolder(db, assetId, s.header),
     classes: [...by.entries()]
       .map(([cls, g]) => ({ label: LINE_CLASS_LABEL[cls], count: g.count, total: g.total }))
       .sort((a, b) => Math.abs(b.total) - Math.abs(a.total)),
@@ -226,6 +253,12 @@ export async function saveStatement(_prev: StatementState, f: FormData): Promise
     return {
       stage: 'error',
       message: `The statement is for an account ending ${s.last4}, not ${mine}. Choose the right account, or tick that it is right.`,
+    };
+  const other = await otherHolder(db, assetId, s.header);
+  if (other && f.get('confirmMismatch') !== 'on')
+    return {
+      stage: 'error',
+      message: `The statement is in ${other}'s name, not the chosen account's holder. Choose ${other}'s account, or tick that it is right.`,
     };
   let added: number;
   let balances: number;

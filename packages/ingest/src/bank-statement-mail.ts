@@ -117,12 +117,37 @@ export function namesPerson(text: string, person: string | undefined): boolean {
 }
 
 /**
- * The one account a statement belongs to, by what it shows and how it came: the last four digits it prints; then whose password
- * opened it; the holder's name in its heading; whose mailbox it was sent to; and the bank the sender is. Each narrows the accounts
+ * The one account a statement belongs to, by what the PDF shows first and how it came last: the last four digits it prints; the bank
+ * that sent it; the holder's name in its heading; then whose password opened it; and whose mailbox it was sent to (several people's
+ * statements often come to one mailbox). The account it lands on must be the holder's: a statement in another family member's name is
+ * never put on it. Each narrows the accounts
  * only when it leaves one or more. A statement that prints no account number is placed when the rest leaves exactly one rupee
  * account at the sender's bank. Rupee accounts only (a bank in India sends these). Null with the reason when no single account
  * fits; nothing is then saved.
  */
+/**
+ * The holder a statement is in the name of: of the family's people, the one whose name comes first in its heading (a joint account
+ * prints its first holder first; a minor's account prints the minor before the guardian). Null when it names none of them.
+ */
+export function firstNamed(header: string, people: readonly string[]): string | null {
+  let best: { name: string; at: number } | null = null;
+  for (const name of new Set(people.filter(Boolean))) {
+    if (!namesPerson(header, name)) continue;
+    const words = name
+      .split(/\s+/)
+      .filter((w) => w.length >= 3)
+      .map((w) => w.replace(/[^A-Za-z]/g, ''));
+    const at = Math.min(
+      ...words.map((w) => {
+        const m = new RegExp(`\\b${w}\\b`, 'i').exec(header);
+        return m ? m.index : Infinity;
+      }),
+    );
+    if (!best || at < best.at) best = { name, at };
+  }
+  return best?.name ?? null;
+}
+
 export function pickStatementAccount(
   stmt: Pick<BankStatement, 'last4' | 'header'>,
   ownerId: string | null,
@@ -154,10 +179,29 @@ export function pickStatementAccount(
           'The statement does not print its account number, and no account at the sender’s bank is on record.',
       };
   }
-  if (fit.length > 1 && ownerId) fit = narrow(fit, (a) => a.ownerId === ownerId);
-  if (fit.length > 1 && stmt.header) fit = narrow(fit, (a) => namesPerson(stmt.header!, a.owner));
-  if (fit.length > 1 && to) fit = narrow(fit, (a) => namesPerson(to, a.owner));
+  // the PDF decides, in this order: the number it prints (above), the bank that sent it, the holder's name it prints; only then whose
+  // password opened it and whose mailbox it came to (several people's statements often come to one mailbox)
   if (fit.length > 1 && word) fit = narrow(fit, (a) => bankFitsSender(a.bank, word));
+  if (fit.length > 1 && stmt.header) fit = narrow(fit, (a) => namesPerson(stmt.header!, a.owner));
+  if (fit.length > 1 && ownerId) fit = narrow(fit, (a) => a.ownerId === ownerId);
+  if (fit.length > 1 && to) fit = narrow(fit, (a) => namesPerson(to, a.owner));
+  if (fit.length === 1) {
+    // the name it is in must be the account's holder: a statement that names one other person of the family is never put on this
+    // account (the same last four digits at two banks, or an account whose number is not on record yet)
+    const chosen = fit[0]!;
+    const holder = stmt.header
+      ? firstNamed(
+          stmt.header,
+          accounts.map((a) => a.owner ?? ''),
+        )
+      : null;
+    if (holder && chosen.owner && holder !== chosen.owner)
+      return {
+        ok: false,
+        reason: `The statement is in ${holder}'s name, but the account ending ${chosen.last4 ?? '?'} on record is ${chosen.owner}'s: add ${holder}'s account (with its last four digits) on the Accounts page, and the next scan reads it.`,
+      };
+    return { ok: true, account: chosen };
+  }
   return fit.length === 1
     ? { ok: true, account: fit[0]! }
     : {

@@ -168,6 +168,22 @@ export function BankStatementForm({
                 these and the month’s e-statement fills it in.
               </p>
             ))}
+          {p.holderMismatch && (
+            <p className="notice warn" data-testid="bs-holder">
+              The statement is in {p.holderMismatch}&apos;s name, not this account&apos;s holder.
+              Choose {p.holderMismatch}&apos;s account above, or tick below that it is right.
+              {!p.mismatch && (
+                <label className="rc-choice">
+                  <input
+                    type="checkbox"
+                    checked={confirm}
+                    onChange={(e) => setConfirm(e.target.checked)}
+                  />{' '}
+                  It is the right account
+                </label>
+              )}
+            </p>
+          )}
           {p.mismatch && (
             <p className="notice warn">
               The statement is for an account ending {p.mismatch}, which is not the account chosen.
