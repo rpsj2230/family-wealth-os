@@ -10,6 +10,7 @@
  * Only rows matching exactly these are touched. "plan" writes nothing. Prints counts and bank names only.
  */
 import { createClient } from '@supabase/supabase-js';
+import { bankFitsSender } from '@fwos/ingest';
 
 const need = (n: string) => {
   const v = process.env[n];
@@ -30,9 +31,12 @@ async function main() {
     id: string;
     name: string;
   }[];
-  const bankIds = (re: RegExp) => insts.filter((i) => re.test(i.name)).map((i) => i.id);
-  const rbl = bankIds(/^rbl/i);
-  const au = bankIds(/^au\b|au small/i);
+  // the banks as the mailbox job tells them apart (the sender's word: "rbl", "aubank")
+  const bankIds = (word: string) =>
+    insts.filter((i) => bankFitsSender(i.name, word)).map((i) => i.id);
+  const rbl = bankIds('rbl');
+  const au = bankIds('aubank');
+  console.log(`Banks matched: RBL ${rbl.length}, AU ${au.length}`);
 
   const rblAcc = must(
     await db
@@ -70,6 +74,7 @@ async function main() {
         'AU statements',
       ) as { id: string; from_on: string; to_on: string; line_count: number }[])
     : [];
+  console.log(`AU statements on the closed account from today's e-mails: ${auStmts.length}`);
   for (const s of auStmts)
     console.log(
       `AU statement on the closed account: ${s.from_on} to ${s.to_on}, ${s.line_count} lines`,
