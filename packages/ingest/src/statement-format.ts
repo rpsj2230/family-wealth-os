@@ -16,6 +16,7 @@ import {
   type BankStatement,
 } from './bank-statement';
 import { casPdfText } from './cas-pdf';
+import { maskedAccountTail } from './bank-statement-mail';
 
 export interface StatementFormat {
   id: string;
@@ -265,11 +266,13 @@ export async function readBankStatementWithFormats(
   bytes: Uint8Array,
   password: string | undefined,
   formats: readonly StatementFormat[],
-): Promise<BankStatement & { formatName: string | null; maskedLayout?: string }> {
+): Promise<
+  BankStatement & { formatName: string | null; maskedLayout?: string; accountTail?: string | null }
+> {
   if (statementFileKind(bytes) !== 'pdf')
     return { ...(await readBankStatement(bytes, password)), formatName: null };
   const text = await casPdfText(bytes, password);
   const s = readStatementWithFormats(text.split('\n'), formats);
   // kept with the statement only when it is not imported (no line read, or no account it fits)
-  return { ...s, maskedLayout: maskLayout(text) };
+  return { ...s, maskedLayout: maskLayout(text), accountTail: maskedAccountTail(text) };
 }

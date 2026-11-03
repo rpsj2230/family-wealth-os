@@ -116,6 +116,21 @@ export function last4FromFileName(name: string): string | null {
   return m ? m[1]! : null;
 }
 
+/**
+ * The visible end of an account number a bank prints masked ("15XXXXXXX258": the last three or four digits), from the whole statement
+ * text: the savings or current account's, not a deposit's (lines that name a deposit are passed over). Null when it prints none.
+ */
+export function maskedAccountTail(text: string): string | null {
+  const count = new Map<string, number>();
+  for (const line of text.split('\n')) {
+    if (/deposit|\bfd\b|term|loan/i.test(line)) continue;
+    for (const m of line.matchAll(/\b\d{0,6}[Xx*]{3,}(\d{3,4})\b/g))
+      count.set(m[1]!, (count.get(m[1]!) ?? 0) + 1);
+  }
+  const best = [...count.entries()].sort((a, b) => b[1] - a[1])[0];
+  return best ? best[0] : null;
+}
+
 /** Does a text name this person (the first name, or any word of four letters or more of the name, as a whole word)? */
 export function namesPerson(text: string, person: string | undefined): boolean {
   if (!person || !text) return false;
@@ -181,7 +196,12 @@ export function pickStatementAccount(
   };
   let fit = accounts.filter((a) => a.currency === 'INR');
   if (stmt.last4) {
-    const exact = fit.filter((a) => a.last4 === stmt.last4);
+    // a masked number may show only its last three digits: they match the end of the last four on record
+    const exact = fit.filter(
+      (a) =>
+        !!a.last4 &&
+        (a.last4 === stmt.last4 || (stmt.last4!.length === 3 && a.last4.endsWith(stmt.last4!))),
+    );
     if (exact.length === 0) {
       // the account may be on record without its number yet: one at the sender's bank, with no number, held by the person the
       // statement names

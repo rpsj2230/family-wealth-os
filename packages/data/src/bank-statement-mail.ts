@@ -97,9 +97,16 @@ export async function importBankStatementMail(
       problems.push(`${label(a.filename)}: no transaction lines were found in it.`);
       continue;
     }
-    // the PDF's own account number first; when it prints none, the one in the file's name ("..._XX4256.pdf")
+    // the PDF's own account number first; then one it prints masked ("15XXXXXXX258"); last, the digits in the file's name, which
+    // may be a customer ID rather than the account's
     const pick = pickStatementAccount(
-      { ...opened.stmt, last4: opened.stmt.last4 ?? last4FromFileName(a.filename) },
+      {
+        ...opened.stmt,
+        last4:
+          opened.stmt.last4 ??
+          (opened.stmt as { accountTail?: string | null }).accountTail ??
+          last4FromFileName(a.filename),
+      },
       opened.ownerId,
       m.from ?? '',
       accounts,

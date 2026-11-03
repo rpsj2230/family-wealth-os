@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   firstNamed,
   last4FromFileName,
+  maskedAccountTail,
   orderForSender,
   bankFitsSender,
   openBankStatement,
@@ -362,5 +363,48 @@ describe('an account on record without its number yet', () => {
         accts,
       ).ok,
     ).toBe(false);
+  });
+});
+
+describe('an account number printed masked, only its last three digits shown', () => {
+  const text = [
+    'Summary for Customer ID - 12344256',
+    'Account No Account Type Currency Balance',
+    '15XXXXXXX258 Savings Account INR 12,345.67',
+    '15XXXXXXX901 TERM DEPOSIT - NRE INR 5,00,000.00',
+    'Account Number Customer ID',
+    '15XXXXXXX258 12344256',
+  ].join('\n');
+  it('reads the savings account’s tail, not a deposit’s', () => {
+    expect(maskedAccountTail(text)).toBe('258');
+    expect(maskedAccountTail('Statement of account')).toBeNull();
+  });
+  it('a three-digit tail finds the account whose last four end with it, at the sender’s bank', () => {
+    const accts = [
+      {
+        id: 'a',
+        ownerId: 'r',
+        last4: '7258',
+        bank: 'IndusInd Bank',
+        currency: 'INR',
+        owner: 'Rupash',
+      },
+      {
+        id: 'b',
+        ownerId: 'g',
+        last4: '5400',
+        bank: 'IndusInd Bank',
+        currency: 'INR',
+        owner: 'Ragini',
+      },
+    ];
+    expect(
+      pickStatementAccount(
+        { last4: '258', header: 'x' },
+        null,
+        'Bank <estatement@indusind.com>',
+        accts,
+      ),
+    ).toMatchObject({ ok: true, account: { id: 'a' } });
   });
 });
