@@ -368,6 +368,10 @@ describe('an account on record without its number yet', () => {
 
 describe('an account number printed masked, only its last three digits shown', () => {
   const text = [
+    'STATEMENT OF CUSTOMER',
+    '1XXXX256',
+    '1XXXX256',
+    '1XXXX256',
     'Summary for Customer ID - 12344256',
     'Account No Account Type Currency Balance',
     '15XXXXXXX258 Savings Account INR 12,345.67',

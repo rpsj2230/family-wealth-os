@@ -121,13 +121,17 @@ export function last4FromFileName(name: string): string | null {
  * text: the savings or current account's, not a deposit's (lines that name a deposit are passed over). Null when it prints none.
  */
 export function maskedAccountTail(text: string): string | null {
-  const count = new Map<string, number>();
+  // an account number is 10 to 18 characters long; a customer ID printed masked ("1XXXX256") is shorter and is passed over
+  const seen = new Map<string, { len: number; n: number }>();
   for (const line of text.split('\n')) {
-    if (/deposit|\bfd\b|term|loan/i.test(line)) continue;
-    for (const m of line.matchAll(/\b\d{0,6}[Xx*]{3,}(\d{3,4})\b/g))
-      count.set(m[1]!, (count.get(m[1]!) ?? 0) + 1);
+    if (/deposit|\bfd\b|term|loan|customer/i.test(line)) continue;
+    for (const m of line.matchAll(/\b\d{0,8}[Xx*]{3,}(\d{3,4})\b/g)) {
+      if (m[0].length < 10 || m[0].length > 18) continue;
+      const cur = seen.get(m[1]!);
+      seen.set(m[1]!, { len: Math.max(cur?.len ?? 0, m[0].length), n: (cur?.n ?? 0) + 1 });
+    }
   }
-  const best = [...count.entries()].sort((a, b) => b[1] - a[1])[0];
+  const best = [...seen.entries()].sort((a, b) => b[1].len - a[1].len || b[1].n - a[1].n)[0];
   return best ? best[0] : null;
 }
 
