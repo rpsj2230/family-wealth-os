@@ -5,11 +5,50 @@ import { BottomNav, Sidebar } from '@/components/AppNav';
 import { PageHead } from '@/components/PageHead';
 import { DEMO_ACCOUNTS, demoAutomation, demoInbox } from '@/lib/demo-datain';
 import { INBOX_TABS, InboxBoard, type InboxTab } from '@/app/(app)/inbox/Board';
+import { bankStatementRows, fundStatementRows, statementReport } from '@/lib/statement-report';
 
 export const metadata: Metadata = {
   title: 'Sample bank emails',
   robots: { index: false, follow: false },
 };
+
+/** Invented statements that came by e-mail: one read, one waiting for its password, one in a layout not known yet, one fund statement. */
+const DEMO_REPORT = statementReport([
+  ...bankStatementRows([
+    {
+      receivedOn: '2026-10-05',
+      bank: 'Sample Jan Bank',
+      outcome: 'applied',
+      reason: 'Bank statement: 1 account, 23 new lines',
+    },
+    {
+      receivedOn: '2026-10-06',
+      bank: 'Sample Jan Bank',
+      outcome: 'needs_review',
+      reason: 'Bank statement not read: statement.pdf: None of the saved passwords opens it.',
+    },
+    {
+      receivedOn: '2026-10-07',
+      bank: 'Sample Equity Bank',
+      outcome: 'needs_review',
+      reason: 'Bank statement not read: estatement.pdf: no transaction lines were found in it.',
+      layoutId: '00000000-0000-0000-0000-00000000cc01',
+    },
+  ]),
+  ...fundStatementRows([
+    {
+      items: [
+        {
+          date: '2026-10-12',
+          registrar: 'CAMS',
+          person: 'Anil',
+          outcome: 'imported',
+          text: 'Imported: 6 funds, 14 new transactions',
+        },
+      ],
+    },
+  ]),
+]);
 
 async function noSignOut() {
   'use server';
@@ -26,7 +65,7 @@ export default async function DemoInbox({
   const sp = await searchParams;
   const tab: InboxTab = (INBOX_TABS as readonly string[]).includes(sp.tab ?? '')
     ? (sp.tab as InboxTab)
-    : 'review';
+    : 'overview';
   const filter = ((FILTERS as readonly string[]).includes(sp.f ?? '') ? sp.f : 'all') as
     SkipGroup | 'all';
   const kind = ((EMAIL_KINDS as readonly string[]).includes(sp.k ?? '') ? sp.k : 'all') as
@@ -49,7 +88,7 @@ export default async function DemoInbox({
           </p>
           <PageHead
             title="Bank emails"
-            subtitle="Forward bank alerts and statements to your Gmail label. Safe ones are recorded by themselves; anything uncertain waits here for you."
+            subtitle="Every bank e-mail under your Gmail label: alerts, balances and statements, how many came of each kind and what became of them. Safe ones are recorded by themselves; anything uncertain waits here for you."
             pills={[
               { label: '3 to review', tone: 'warn' },
               { label: 'Reader: Some emails failed', tone: 'warn' },
@@ -65,6 +104,7 @@ export default async function DemoInbox({
             automation={cards}
             label="FWOS/Inbox"
             aiReady={false}
+            report={DEMO_REPORT}
             demo
           />
         </main>

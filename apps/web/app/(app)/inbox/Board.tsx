@@ -4,6 +4,7 @@ import {
   EMAIL_KIND_LABEL,
   emailKind,
   explainEntry,
+  inboxSummary,
   longDate,
   queueOf,
   skipGroup,
@@ -14,13 +15,23 @@ import {
   type SkipGroup,
 } from '@fwos/core';
 import { AutomationCards } from '@/components/AutomationCards';
+import { StatementReport } from '@/components/StatementReport';
+import type { StatementReportRow } from '@/lib/statement-report';
 import { ListingTools } from '@/components/ListingTools';
 import { Tabs } from '@/components/Tabs';
 import { EntryTools } from './EntryTools';
 import { ReviewCard, RestoreButton } from './Parts';
 import '@/components/datain.css';
 
-export const INBOX_TABS = ['review', 'all', 'recorded', 'skipped', 'automation'] as const;
+export const INBOX_TABS = [
+  'overview',
+  'review',
+  'all',
+  'recorded',
+  'skipped',
+  'statements',
+  'automation',
+] as const;
 export type InboxTab = (typeof INBOX_TABS)[number];
 
 const SKIP_LABEL: Record<SkipGroup | 'all', string> = {
@@ -31,7 +42,10 @@ const SKIP_LABEL: Record<SkipGroup | 'all', string> = {
   problem: 'Reader problems',
 };
 
-/** The inbox as a review queue: what waits for you, what was recorded, what was set aside and why, and how the reader is doing. */
+/**
+ * The bank e-mails: an overview of how many of each kind came and what became of them; the review queue; every e-mail fetched, recorded
+ * and set aside (each with why); every statement that came by e-mail and what to do about one not read; and how the reader is doing.
+ */
 export function InboxBoard({
   base,
   tab,
@@ -42,6 +56,7 @@ export function InboxBoard({
   label,
   aiReady,
   kind = 'all',
+  report,
   demo = false,
 }: {
   base: string;
@@ -54,6 +69,8 @@ export function InboxBoard({
   automation: AutomationCard[];
   label: string;
   aiReady: boolean;
+  /** the statements that came by e-mail (bank and fund), read or not */
+  report?: { problems: StatementReportRow[]; read: StatementReportRow[] } | undefined;
   demo?: boolean;
 }) {
   const review = entries.filter((m) => queueOf(m) === 'review');
@@ -67,11 +84,22 @@ export function InboxBoard({
     problem: 0,
   };
   for (const m of skipped) counts[skipGroup(m)!]++;
-  const shownSkipped = filter === 'all' ? skipped : skipped.filter((m) => skipGroup(m) === filter);
   const ofKind = (list: InboxEntry[]) =>
     kind === 'all' ? list : list.filter((m) => emailKind(m) === kind);
+  const shownSkipped = ofKind(
+    filter === 'all' ? skipped : skipped.filter((m) => skipGroup(m) === filter),
+  );
+  const summary = inboxSummary(entries);
+  const stmtCame = report ? report.problems.length + report.read.length : 0;
+  const settingsBase = demo ? '/demo/settings' : '/settings';
   const kindBar = (list: InboxEntry[]) => (
-    <KindBar base={base} tab={tab} kind={kind} entries={list} />
+    <KindBar
+      base={base}
+      tab={tab}
+      kind={kind}
+      entries={list}
+      extra={tab === 'skipped' && filter !== 'all' ? `&f=${filter}` : ''}
+    />
   );
 
   return (
@@ -80,13 +108,125 @@ export function InboxBoard({
         base={base}
         current={tab}
         tabs={[
+          { key: 'overview', label: 'Overview' },
           { key: 'review', label: 'Needs your review', badge: review.length },
           { key: 'all', label: 'All fetched', badge: entries.length || null },
           { key: 'recorded', label: 'Recorded' },
           { key: 'skipped', label: 'Skipped', badge: counts.problem || null },
+          { key: 'statements', label: 'Statements', badge: report?.problems.length || null },
           { key: 'automation', label: 'Automation' },
         ]}
       />
+
+      {tab === 'overview' && (
+        <section aria-label="Overview">
+          <p className="muted small">
+            Every e-mail the reader fetched from the label <strong>{label}</strong>
+            {summary.from && summary.to
+              ? `, ${longDate(summary.from)} to ${longDate(summary.to)}`
+              : ''}
+            , by kind: how many came, how many were recorded, how many wait for you, how many needed
+            nothing (or you ignored) and how many failed. Each number opens those e-mails.
+          </p>
+          <div className="ib-wrap">
+            <table className="tbl ib-summary">
+              <caption className="sr-only">E-mails by kind</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Kind</th>
+                  <th scope="col" className="num">
+                    Came
+                  </th>
+                  <th scope="col" className="num">
+                    Recorded
+                  </th>
+                  <th scope="col" className="num">
+                    Waiting for you
+                  </th>
+                  <th scope="col" className="num">
+                    Nothing to record
+                  </th>
+                  <th scope="col" className="num">
+                    Failed
+                  </th>
+                  <th scope="col">Latest</th>
+                </tr>
+              </thead>
+              <tbody>
+                {summary.rows.map((r) => {
+                  const cell = (n: number, href: string, label: string, tone = '') =>
+                    n === 0 ? (
+                      <span className="muted">0</span>
+                    ) : (
+                      <Link
+                        href={href}
+                        className={tone}
+                        aria-label={`${n} ${label}: ${EMAIL_KIND_LABEL[r.kind]}`}
+                      >
+                        {n}
+                      </Link>
+                    );
+                  const k = `&k=${r.kind}`;
+                  return (
+                    <tr key={r.kind} className={r.came === 0 ? 'ib-none' : ''}>
+                      <th scope="row">{EMAIL_KIND_LABEL[r.kind]}</th>
+                      <td className="num" data-label="Came">
+                        {cell(r.came, `${base}?tab=all${k}`, 'came')}
+                      </td>
+                      <td className="num" data-label="Recorded">
+                        {cell(r.recorded, `${base}?tab=recorded${k}`, 'recorded', 'ib-ok')}
+                      </td>
+                      <td className="num" data-label="Waiting">
+                        {cell(r.waiting, `${base}?tab=review${k}`, 'waiting', 'ib-warn')}
+                      </td>
+                      <td className="num" data-label="Nothing to do">
+                        {cell(r.setAside, `${base}?tab=skipped${k}`, 'set aside')}
+                      </td>
+                      <td className="num" data-label="Failed">
+                        {cell(r.failed, `${base}?tab=skipped&f=problem${k}`, 'failed', 'ib-bad')}
+                      </td>
+                      <td data-label="Latest">{r.last ? longDate(r.last) : '—'}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row">All e-mails</th>
+                  <td className="num" data-label="Came">
+                    {summary.total.came}
+                  </td>
+                  <td className="num" data-label="Recorded">
+                    {summary.total.recorded}
+                  </td>
+                  <td className="num" data-label="Waiting">
+                    {summary.total.waiting}
+                  </td>
+                  <td className="num" data-label="Nothing to do">
+                    {summary.total.setAside}
+                  </td>
+                  <td className="num" data-label="Failed">
+                    {summary.total.failed}
+                  </td>
+                  <td data-label="Latest">{summary.to ? longDate(summary.to) : '—'}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          {report && (
+            <p className={`notice ${report.problems.length ? 'warn' : 'ok'} ib-stmts`}>
+              <strong>Statements, last six months:</strong> {stmtCame} came by e-mail
+              {stmtCame > 0
+                ? `, ${report.read.length} read${report.problems.length ? `, ${report.problems.length} not read` : ''}`
+                : ''}
+              .{' '}
+              <Link href={`${base}?tab=statements`}>
+                {report.problems.length ? 'See what to do' : 'See them by bank'}
+              </Link>
+            </p>
+          )}
+        </section>
+      )}
 
       {tab === 'review' && (
         <section aria-label="Needs your review">
@@ -165,7 +305,7 @@ export function InboxBoard({
             {(Object.keys(SKIP_LABEL) as (SkipGroup | 'all')[]).map((k) => (
               <Link
                 key={k}
-                href={`${base}?tab=skipped${k === 'all' ? '' : `&f=${k}`}`}
+                href={`${base}?tab=skipped${k === 'all' ? '' : `&f=${k}`}${kind === 'all' ? '' : `&k=${kind}`}`}
                 className={`fchip ${filter === k ? 'on' : ''}`}
                 aria-current={filter === k ? 'true' : undefined}
                 scroll={false}
@@ -174,7 +314,26 @@ export function InboxBoard({
               </Link>
             ))}
           </nav>
+          {kindBar(filter === 'all' ? skipped : skipped.filter((m) => skipGroup(m) === filter))}
           <MessageList entries={shownSkipped} demo={demo} empty="Nothing here." />
+        </section>
+      )}
+
+      {tab === 'statements' && (
+        <section aria-label="Statements" id="report">
+          <p className="muted small">
+            Every bank statement and fund statement (CAS) that came by e-mail in the last six
+            months, by bank, and what became of each. They are read by each bank’s format (
+            <Link href={`${settingsBase}/statement-passwords#formats`}>Statement formats</Link>), by
+            the standard rules when no format fits, and by the AI only for the balance of a layout
+            the rules do not know. One that was not read is tried again on every run, so it goes in
+            by itself once what it waits for is added.
+          </p>
+          {report ? (
+            <StatementReport report={report} settingsBase={settingsBase} />
+          ) : (
+            <p className="empty card">The statements could not be loaded.</p>
+          )}
         </section>
       )}
 
@@ -197,14 +356,20 @@ export function InboxBoard({
                 with the reason.
               </li>
               <li>
+                Bank statements (PDF) are opened with the passwords under{' '}
+                <Link href={`${settingsBase}/statement-passwords`}>Statement passwords</Link> and
+                read by each bank’s format; each goes on the account whose number it prints.
+              </li>
+              <li>
                 Fund statements (CAS) and Form 26AS or AIS files sent to the same label are imported
                 by themselves; see <Link href="/import">Import</Link>.
               </li>
             </ol>
             {!aiReady && (
               <p className="small">
-                PDF bank statements need an AI key that is switched on: add a free one in{' '}
-                <Link href="/settings#email">Settings, Connections</Link>.
+                A statement whose layout no format knows has only its balance read, by the AI, and
+                no AI key is switched on: add a free one in{' '}
+                <Link href="/settings#email">Settings, Connections</Link>, or add the bank’s format.
               </p>
             )}
           </div>
@@ -275,11 +440,14 @@ function KindBar({
   tab,
   kind,
   entries,
+  extra = '',
 }: {
   base: string;
   tab: InboxTab;
   kind: EmailKind | 'all';
   entries: InboxEntry[];
+  /** more of the address to keep (the skipped tab's reason) */
+  extra?: string;
 }) {
   const count = new Map<EmailKind, number>();
   for (const m of entries) count.set(emailKind(m), (count.get(emailKind(m)) ?? 0) + 1);
@@ -288,7 +456,7 @@ function KindBar({
   return (
     <nav className="outcomebar" aria-label="Show one kind of e-mail">
       <Link
-        href={`${base}?tab=${tab}`}
+        href={`${base}?tab=${tab}${extra}`}
         className={`fchip ${kind === 'all' ? 'on' : ''}`}
         aria-current={kind === 'all' ? 'true' : undefined}
         scroll={false}
@@ -298,7 +466,7 @@ function KindBar({
       {kinds.map((k) => (
         <Link
           key={k}
-          href={`${base}?tab=${tab}&k=${k}`}
+          href={`${base}?tab=${tab}${extra}&k=${k}`}
           className={`fchip ${kind === k ? 'on' : ''} ${(count.get(k) ?? 0) === 0 ? 'none' : ''}`}
           aria-current={kind === k ? 'true' : undefined}
           scroll={false}
@@ -313,9 +481,9 @@ function KindBar({
 /** What an empty kind means, and where to look instead. */
 function emptyKind(kind: EmailKind): string {
   if (kind === 'cas')
-    return 'No fund statement came under the label. Fund statements are also read straight from your mailbox: every one, read or not, is listed under Settings → Statement passwords → Statements received by e-mail.';
+    return 'No fund statement came under the label. Fund statements are also read straight from your mailbox: every one, read or not, is listed under the Statements tab.';
   if (kind === 'statement')
-    return 'No bank statement came under the label yet. Make sure your banks’ e-statements get the label (Automation tab); every one, read or not, is also listed under Settings → Statement passwords.';
+    return 'No bank statement came under the label yet. Make sure your banks’ e-statements get the label (Automation tab); every one, read or not, is listed under the Statements tab.';
   if (kind === 'tax') return 'No Form 26AS or AIS came under the label.';
   return 'No email of this kind.';
 }

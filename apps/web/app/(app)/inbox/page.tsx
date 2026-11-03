@@ -10,6 +10,8 @@ import {
 import { PageHead } from '@/components/PageHead';
 import { loadAutomation } from '@/lib/automation';
 import { loadContext } from '@/lib/data';
+import { loadStatementReport } from '@/lib/statement-report-load';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { INBOX_TABS, InboxBoard, type InboxTab } from './Board';
 
 export const dynamic = 'force-dynamic';
@@ -24,7 +26,7 @@ export default async function InboxPage({
   const sp = await searchParams;
   const tab: InboxTab = (INBOX_TABS as readonly string[]).includes(sp.tab ?? '')
     ? (sp.tab as InboxTab)
-    : 'review';
+    : 'overview';
   const filter = ((FILTERS as readonly string[]).includes(sp.f ?? '') ? sp.f : 'all') as
     SkipGroup | 'all';
   const kind = ((EMAIL_KINDS as readonly string[]).includes(sp.k ?? '') ? sp.k : 'all') as
@@ -33,7 +35,7 @@ export default async function InboxPage({
   if (!householdId) return <p>Create your household on the dashboard first.</p>;
   const iso = new Date().toISOString().slice(0, 10);
 
-  const [msgs, assets, insts, owners, cfg, auto] = await Promise.all([
+  const [msgs, assets, insts, owners, cfg, auto, report] = await Promise.all([
     supabase
       .from('inbox_messages')
       .select(
@@ -50,6 +52,7 @@ export default async function InboxPage({
     supabase.from('owners').select('id, display_name'),
     supabase.from('integration_settings').select('inbox_label').maybeSingle(),
     loadAutomation(supabase, iso),
+    loadStatementReport(supabase as unknown as SupabaseClient, householdId),
   ]);
 
   // a message you applied is recognised by the balance it left behind
@@ -102,11 +105,19 @@ export default async function InboxPage({
     <>
       <PageHead
         title="Bank emails"
-        subtitle="Forward bank alerts and statements to your Gmail label. Safe ones are recorded by themselves; anything uncertain waits here for you."
+        subtitle="Every bank e-mail under your Gmail label: alerts, balances and statements, how many came of each kind and what became of them. Safe ones are recorded by themselves; anything uncertain waits here for you."
         pills={[
           auto.inboxWaiting > 0
             ? { label: `${auto.inboxWaiting} to review`, tone: 'warn' }
             : { label: 'Nothing to review', tone: 'ok' },
+          ...(report.problems.length > 0
+            ? [
+                {
+                  label: `${report.problems.length} statement${report.problems.length === 1 ? '' : 's'} not read`,
+                  tone: 'bad' as const,
+                },
+              ]
+            : []),
           ...(emailCard ? [{ label: `Reader: ${emailCard.status}`, tone: emailCard.tone }] : []),
         ]}
         actions={
@@ -125,6 +136,7 @@ export default async function InboxPage({
         automation={auto.cards}
         label={settings?.inbox_label ?? 'FWOS/Inbox'}
         aiReady={auto.aiReady}
+        report={report}
       />
     </>
   );

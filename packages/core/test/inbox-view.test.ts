@@ -10,6 +10,8 @@ import {
   rankAccounts,
   skipGroup,
   type AccountChoice,
+  EMAIL_KINDS,
+  inboxSummary,
   type InboxEntry,
   type InboxReading,
 } from '../src';
@@ -262,5 +264,41 @@ describe('emailKind: the Bank emails page groups each e-mail by kind', () => {
     expect(emailKind(e({ subject: 'Balance in your account', reading: true }))).toBe('balance');
     expect(emailKind(e({ subject: 'Your monthly e-statement' }))).toBe('statement');
     expect(emailKind(e({ subject: 'Update your KYC' }))).toBe('other');
+  });
+});
+
+describe('inboxSummary', () => {
+  const e = (over: Partial<InboxEntry>): InboxEntry => ({
+    id: Math.random().toString(36),
+    receivedOn: '2026-11-01',
+    fromDomain: 'hdfcbank.bank.in',
+    subject: 'Account update',
+    outcome: 'applied',
+    reason: 'balance recorded',
+    reading: null,
+    assetId: null,
+    resolvedAt: null,
+    recordedByYou: false,
+    bodyText: null,
+    ...over,
+  });
+  it('counts each kind by what happened, every kind listed, with the totals and the days spanned', () => {
+    const s = inboxSummary([
+      e({ reason: 'Bank statement: 1 account, 3 new lines', receivedOn: '2026-11-03' }),
+      e({
+        outcome: 'needs_review',
+        reason: 'Bank statement not read: a.pdf: None of the saved passwords opens it.',
+      }),
+      e({ outcome: 'error', reason: 'Bank statement not read: boom', receivedOn: '2026-10-20' }),
+      e({ outcome: 'ignored', reason: 'not newer than the value on record', subject: 'Balance' }),
+    ]);
+    const st = s.rows.find((r) => r.kind === 'statement')!;
+    expect([st.came, st.recorded, st.waiting, st.failed, st.setAside]).toEqual([3, 1, 1, 1, 0]);
+    expect(st.last).toBe('2026-11-03');
+    expect(s.rows.map((r) => r.kind)).toEqual([...EMAIL_KINDS]);
+    expect(s.rows.find((r) => r.kind === 'cas')!.came).toBe(0);
+    expect(s.total.came).toBe(4);
+    expect(s.total.setAside).toBe(1);
+    expect([s.from, s.to]).toEqual(['2026-10-20', '2026-11-03']);
   });
 });

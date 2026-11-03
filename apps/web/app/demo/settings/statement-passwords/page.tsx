@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { StatementPasswordsView } from '@/app/(app)/settings/statement-passwords/View';
 import { statementPasswordGrid } from '@/lib/statement-password-grid';
-import { bankStatementRows, fundStatementRows, statementReport } from '@/lib/statement-report';
 import { BUILT_IN_STATEMENT_FORMATS, effectiveStatementFormats } from '@fwos/ingest';
 
 export const metadata: Metadata = {
@@ -98,44 +97,6 @@ export default async function DemoStatementPasswords({
           { ownerId: A, panSaved: true, extra: 0 },
           { ownerId: B, panSaved: false, extra: 1 },
         ]}
-        report={statementReport([
-          ...bankStatementRows([
-            {
-              receivedOn: '2026-10-05',
-              bank: 'Sample Jan Bank',
-              outcome: 'applied',
-              reason: 'Bank statement: 1 account, 23 new lines',
-            },
-            {
-              receivedOn: '2026-10-06',
-              bank: 'Sample Jan Bank',
-              outcome: 'needs_review',
-              reason:
-                'Bank statement not read: statement.pdf: None of the saved passwords opens it.',
-            },
-            {
-              receivedOn: '2026-10-07',
-              bank: 'Sample Equity Bank',
-              outcome: 'needs_review',
-              reason:
-                'Bank statement not read: estatement.pdf: no transaction lines were found in it.',
-              layoutId: '00000000-0000-0000-0000-00000000cc01',
-            },
-          ]),
-          ...fundStatementRows([
-            {
-              items: [
-                {
-                  date: '2026-10-12',
-                  registrar: 'CAMS',
-                  person: 'Anil',
-                  outcome: 'imported',
-                  text: 'Imported: 6 funds, 14 new transactions',
-                },
-              ],
-            },
-          ]),
-        ])}
       />
     </main>
   );

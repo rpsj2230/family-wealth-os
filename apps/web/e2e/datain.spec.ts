@@ -87,8 +87,53 @@ test.describe('Monthly update (public sample)', () => {
 });
 
 test.describe('Bank emails (public sample)', () => {
-  test('the review queue explains each message and offers apply or ignore', async ({ page }) => {
+  test('the overview counts each kind of e-mail by what became of it; each number opens them', async ({
+    page,
+  }) => {
     await page.goto('/demo/inbox');
+    await expect(page.getByRole('link', { name: 'Overview' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    const table = page.getByRole('table', { name: 'E-mails by kind' });
+    // every kind is listed, those that never came too
+    for (const k of [
+      'Deposit (FD) alerts',
+      'Credit / debit alerts',
+      'Balance alerts',
+      'Bank statements',
+      'Fund statements (CAS)',
+    ])
+      await expect(table.getByRole('rowheader', { name: k })).toBeVisible();
+    await expect(table.getByRole('rowheader', { name: 'All e-mails' })).toBeVisible();
+    await expect(page.locator('.ib-stmts')).toContainText('Statements, last six months:');
+    await expect(page.locator('.ib-stmts')).toContainText('2 not read');
+    await table.getByRole('link', { name: /waiting: Balance alerts/ }).click();
+    await expect(page).toHaveURL(/tab=review&k=balance/);
+    await noOverflow(page);
+  });
+
+  test('statements: by bank, what was not read and what to do, and a format made from a layout', async ({
+    page,
+  }) => {
+    await page.goto('/demo/inbox?tab=statements');
+    const report = page.locator('#report');
+    await expect(
+      report
+        .getByRole('table', { name: 'Statements by bank' })
+        .getByRole('row', { name: /Sample Jan Bank/ }),
+    ).toContainText('Password missing');
+    await expect(report.getByText('Format not known yet').first()).toBeVisible();
+    await expect(report.getByText(/tried again on every run/).first()).toBeVisible();
+    await report.getByText('Read (2)').click();
+    await expect(report.getByText('Fund statement · Anil')).toBeVisible();
+    await report.getByRole('link', { name: 'Make a format from its layout' }).click();
+    await expect(page).toHaveURL(/statement-passwords\?layout=/);
+    await noOverflow(page);
+  });
+
+  test('the review queue explains each message and offers apply or ignore', async ({ page }) => {
+    await page.goto('/demo/inbox?tab=review');
     await expect(page.getByRole('heading', { name: 'Bank emails', level: 1 })).toBeVisible();
     await expect(page.getByRole('link', { name: /Needs your review/ })).toHaveAttribute(
       'aria-current',
@@ -110,7 +155,7 @@ test.describe('Bank emails (public sample)', () => {
   });
 
   test('a sample apply says it is a sample', async ({ page }) => {
-    await page.goto('/demo/inbox');
+    await page.goto('/demo/inbox?tab=review');
     await page
       .getByRole('button', { name: /^Approve: record/ })
       .first()
@@ -121,7 +166,7 @@ test.describe('Bank emails (public sample)', () => {
   test('when no account fits it says so and asks you to choose, with no Approve button', async ({
     page,
   }) => {
-    await page.goto('/demo/inbox');
+    await page.goto('/demo/inbox?tab=review');
     const card = page.locator('article.inbox-card', { hasText: 'account ending 4455' });
     await expect(card).toContainText(
       'I cannot tell which it is, so I am not guessing: please choose.',
@@ -135,7 +180,7 @@ test.describe('Bank emails (public sample)', () => {
   test('an email nothing could be read from waits with boxes to type the balance and its date', async ({
     page,
   }) => {
-    await page.goto('/demo/inbox');
+    await page.goto('/demo/inbox?tab=review');
     const card = page.locator('article.inbox-card', {
       hasText: 'Transaction alert for your account',
     });

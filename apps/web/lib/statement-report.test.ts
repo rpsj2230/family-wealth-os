@@ -4,6 +4,8 @@ import {
   fundStatementRows,
   statementReport,
   statementStatus,
+  statementsBySender,
+  type StatementReportRow,
 } from './statement-report';
 
 describe('statements report', () => {
@@ -132,5 +134,29 @@ describe('statements report', () => {
     ]);
     expect(r.problems.map((p) => p.from)).toEqual(['C', 'A']);
     expect(r.read.map((p) => p.from)).toEqual(['B']);
+  });
+});
+
+describe('statementsBySender', () => {
+  it('counts each sender’s statements, the ones with something not read first', () => {
+    const row = (from: string, date: string, status: StatementReportRow['status']) => ({
+      date,
+      kind: 'bank' as const,
+      from,
+      person: null,
+      status,
+      what: '',
+      todo: status === 'read' ? null : 'x',
+    });
+    const out = statementsBySender([
+      row('Alpha Bank', '2026-10-01', 'read'),
+      row('Alpha Bank', '2026-11-01', 'read'),
+      row('Zeta Bank', '2026-10-05', 'read'),
+      row('Zeta Bank', '2026-11-02', 'password'),
+    ]);
+    expect(out.map((s) => [s.from, s.came, s.read, s.notRead, s.last, s.waitsFor])).toEqual([
+      ['Zeta Bank', 2, 1, 1, '2026-11-02', 'password'],
+      ['Alpha Bank', 2, 2, 0, '2026-11-01', null],
+    ]);
   });
 });

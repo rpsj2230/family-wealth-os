@@ -409,3 +409,60 @@ export function emailKind(
   if (/statement/i.test(subject)) return 'statement';
   return 'other';
 }
+
+/** How the e-mails of one kind fared: how many came, were recorded, wait for you, were set aside, or failed. */
+export interface KindSummary {
+  kind: EmailKind;
+  came: number;
+  /** recorded by the reader or by you (a statement imported, a balance or movement taken in) */
+  recorded: number;
+  /** waiting for you to apply or ignore */
+  waiting: number;
+  /** nothing to record (not a balance, older than what you have) or ignored by you */
+  setAside: number;
+  /** the reader could not process it */
+  failed: number;
+  /** the day the latest one came */
+  last: string | null;
+}
+
+/**
+ * The e-mails fetched, by kind (deposit alerts, credit and debit alerts, balance alerts, bank statements, fund statements, tax, other),
+ * every kind listed even when none came, with the totals and the days they span. Pure.
+ */
+export function inboxSummary(entries: readonly InboxEntry[]): {
+  rows: KindSummary[];
+  total: Omit<KindSummary, 'kind'>;
+  from: string | null;
+  to: string | null;
+} {
+  const empty = (): Omit<KindSummary, 'kind'> => ({
+    came: 0,
+    recorded: 0,
+    waiting: 0,
+    setAside: 0,
+    failed: 0,
+    last: null,
+  });
+  const by = new Map<EmailKind, Omit<KindSummary, 'kind'>>(EMAIL_KINDS.map((k) => [k, empty()]));
+  const total = empty();
+  let from: string | null = null;
+  for (const m of entries) {
+    const q = queueOf(m);
+    for (const s of [by.get(emailKind(m))!, total]) {
+      s.came++;
+      if (q === 'recorded') s.recorded++;
+      else if (q === 'review') s.waiting++;
+      else if (q === 'problem') s.failed++;
+      else s.setAside++;
+      if (m.receivedOn && (!s.last || m.receivedOn > s.last)) s.last = m.receivedOn;
+    }
+    if (m.receivedOn && (!from || m.receivedOn < from)) from = m.receivedOn;
+  }
+  return {
+    rows: EMAIL_KINDS.map((k) => ({ kind: k, ...by.get(k)! })),
+    total,
+    from,
+    to: total.last,
+  };
+}

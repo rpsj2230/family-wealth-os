@@ -1,5 +1,5 @@
 /**
- * The statements report on Settings > Statement passwords: every statement that came by e-mail, the banks' (logged by the inbox job,
+ * The statements report on Bank emails > Statements: every statement that came by e-mail, the banks' (logged by the inbox job,
  * each with a reason starting "Bank statement") and the fund statements (CAS, logged by the statement scan), with what happened and,
  * for one that was not read, what to do. Statements are read by rule first; one that was not read is tried again on every
  * run, so it goes in by itself once what it waits for is added. One whose layout the rules do not know has its balance read by the AI and
@@ -51,12 +51,12 @@ const TODO: Record<
 > = {
   password: (kind, from) =>
     kind === 'bank'
-      ? `Save the password ${from} gives this person's statement, in the grid above.`
-      : 'Save the password of this fund statement (Fund statements row above), or ask for it again with your PAN as the password.',
+      ? `Save the password ${from} gives this person's statement under Settings → Statement passwords.`
+      : 'Save the password of this fund statement under Settings → Statement passwords (Fund statements row), or ask for it again with your PAN as the password.',
   account: () =>
     'Add the account, or its last four digits, on the Accounts page (Edit → More details).',
   format: () =>
-    'The rules do not know this layout yet. It is kept and tried again on every run; once its format is added it goes in by itself.',
+    'The rules do not know this layout yet. It is kept and tried again on every run; once its format is added (Settings → Statement passwords → Statement formats) it goes in by itself.',
   other: () => 'Open it under Bank emails to see the whole e-mail.',
 };
 
@@ -146,4 +146,46 @@ export function statementReport(rows: readonly StatementReportRow[]): {
     problems: rows.filter((r) => r.status !== 'read').sort(newest),
     read: rows.filter((r) => r.status === 'read').sort(newest),
   };
+}
+
+/** One sender's statements: how many came, were read, and were not; and the day the latest came. */
+export interface StatementSender {
+  from: string;
+  kind: 'bank' | 'fund';
+  came: number;
+  read: number;
+  notRead: number;
+  last: string;
+  /** what the latest one that was not read waits for */
+  waitsFor: StatementStatus | null;
+}
+
+/** The statements by bank or registrar, the ones with something not read first, then by name. Pure. */
+export function statementsBySender(rows: readonly StatementReportRow[]): StatementSender[] {
+  const by = new Map<string, StatementSender>();
+  for (const r of [...rows].sort((a, b) => b.date.localeCompare(a.date))) {
+    const key = `${r.kind}|${r.from}`;
+    const s =
+      by.get(key) ??
+      by
+        .set(key, {
+          from: r.from,
+          kind: r.kind,
+          came: 0,
+          read: 0,
+          notRead: 0,
+          last: r.date,
+          waitsFor: null,
+        })
+        .get(key)!;
+    s.came++;
+    if (r.status === 'read') s.read++;
+    else {
+      s.notRead++;
+      s.waitsFor ??= r.status;
+    }
+  }
+  return [...by.values()].sort(
+    (a, b) => Number(b.notRead > 0) - Number(a.notRead > 0) || a.from.localeCompare(b.from),
+  );
 }

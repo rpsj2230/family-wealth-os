@@ -58,20 +58,6 @@ test.describe('Statement passwords (public sample)', () => {
     await expect(page.getByRole('combobox', { name: 'Bank or statement' })).toHaveValue('fund');
   });
 
-  test('every statement that came by e-mail is listed; one not read says why and what to do', async ({
-    page,
-  }) => {
-    await page.goto('/demo/settings/statement-passwords');
-    await expect(page.getByText('2 statements not read')).toBeVisible();
-    const report = page.locator('#report');
-    await expect(report.getByText('Password missing')).toBeVisible();
-    await expect(report.getByText('Format not known yet')).toBeVisible();
-    await expect(report.getByText(/tried again on every run/).first()).toBeVisible();
-    await report.getByText('Read (2)').click();
-    await expect(report.getByText('Fund statement · Anil')).toBeVisible();
-    await noOverflow(page);
-  });
-
   test('statement formats: each bank shows what reads it; a format is tested on a sample before saving', async ({
     page,
   }) => {
@@ -102,12 +88,9 @@ test.describe('Statement passwords (public sample)', () => {
   test('a statement not read offers to make a format from its layout, with every digit masked', async ({
     page,
   }) => {
-    await page.goto('/demo/settings/statement-passwords');
-    await page
-      .locator('#report')
-      .getByRole('link', { name: 'Make a format from its layout' })
-      .click();
-    await expect(page).toHaveURL(/layout=/);
+    await page.goto(
+      '/demo/settings/statement-passwords?layout=00000000-0000-0000-0000-00000000cc01',
+    );
     const editor = page.getByRole('form', { name: 'Format new' });
     await expect(editor.getByLabel('Bank', { exact: true })).toHaveValue('Sample Equity Bank');
     const sample = await editor.getByLabel(/Sample: the statement/).inputValue();

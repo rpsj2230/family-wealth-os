@@ -69,3 +69,81 @@
 .fchip.none:not(.on) {
   opacity: 0.6;
 }
+
+/* Overview: the e-mails by kind */
+.ib-wrap {
+  overflow-x: auto;
+}
+.ib-summary th[scope='row'] {
+  font-weight: 600;
+  white-space: nowrap;
+  padding-right: 12px;
+}
+.ib-summary td.num a {
+  font-weight: 600;
+}
+.ib-summary a.ib-ok {
+  color: var(--ok-fg);
+}
+.ib-summary a.ib-warn {
+  color: var(--warn-fg);
+}
+.ib-summary a.ib-bad {
+  color: var(--bad-fg, var(--warn-fg));
+}
+.ib-summary tr.ib-none th {
+  color: var(--muted);
+  font-weight: 500;
+}
+.ib-summary tfoot th,
+.ib-summary tfoot td {
+  border-top: 2px solid var(--border);
+  font-weight: 700;
+}
+.ib-stmts {
+  margin-top: 12px;
+}
+@media (max-width: 560px) {
+  .ib-summary thead {
+    display: none;
+  }
+  .ib-summary,
+  .ib-summary tbody,
+  .ib-summary tfoot,
+  .ib-summary tr {
+    display: block;
+  }
+  .ib-summary tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .ib-summary th[scope='row'] {
+    grid-column: 1 / -1;
+    white-space: normal;
+    padding: 0;
+  }
+  .ib-summary td,
+  .ib-summary td.num {
+    border: 0;
+    padding: 0;
+    text-align: left;
+    min-width: 0;
+  }
+  .ib-summary td::before {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    content: attr(data-label);
+    display: block;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--muted);
+  }
+  .ib-summary tfoot th,
+  .ib-summary tfoot td {
+    border-top: 0;
+  }
+}
