@@ -1,0 +1,268 @@
+/**
+ * Statement formats you can change (Settings > Statement passwords > Statement formats): for one bank's PDF statement, the words that
+ * mark it as that bank's, where its table of transactions starts and ends, the lines to leave out, the order of day and month in its
+ * dates, and whether a narration runs on below the date line or starts above it. The statement reader (readStatementText) then reads
+ * the lines the format keeps, by the same rules as always: a line that starts with a date and ends with money is a transaction, and
+ * the balance moving from one line to the next says what moved. A statement no format fits is read by those rules alone.
+ *
+ * Kept with each statement that could not be read: its layout with every digit masked (maskLayout), so a format can be made from it
+ * on the page without anyone seeing an amount or an account number. Pure.
+ */
+import {
+  readBankStatement,
+  readStatementText,
+  statementFileKind,
+  statementPeriod,
+  type BankStatement,
+} from './bank-statement';
+import { casPdfText } from './cas-pdf';
+
+export interface StatementFormat {
+  id: string;
+  /** the bank it is for, as you call it ("HDFC Bank") */
+  bank: string;
+  name: string;
+  /** words that all appear in the first lines of this bank's statement (any case); none means the format is never picked */
+  identify: string[];
+  /** words of the line the transactions start after (the table's heading); null to start at the top */
+  tableStart: string | null;
+  /** words of the line the transactions end at (a total, a closing balance, an end-of-statement note); null to read to the end */
+  tableEnd: string | null;
+  /** lines with any of these words are left out (a page heading repeated on every page, a footer) */
+  skip: string[];
+  /** the order of the numbers in its dates: day-month-year (India) or month-day-year */
+  dateOrder: 'dmy' | 'mdy';
+  /** a narration longer than one line runs on below the date line (most banks) or starts above it */
+  wrap: 'after' | 'before';
+  enabled: boolean;
+  /** a statement in this format (its text, digits masked or not) to test the format against */
+  sample: string;
+}
+
+export const FORMAT_LIMITS = {
+  words: 12,
+  wordLength: 80,
+  sample: 20_000,
+};
+
+/** The words of a comma-separated list, trimmed, without empties or repeats. */
+export function formatWords(s: string): string[] {
+  return [
+    ...new Set(
+      s
+        .split(/[,\n]/)
+        .map((w) => w.trim().replace(/\s+/g, ' '))
+        .filter((w) => w.length > 0)
+        .map((w) => w.slice(0, FORMAT_LIMITS.wordLength)),
+    ),
+  ].slice(0, FORMAT_LIMITS.words);
+}
+
+const has = (line: string, words: string) => line.toLowerCase().includes(words.toLowerCase());
+
+/** What is wrong with a format, in words; [] when it can be saved. */
+export function formatProblems(
+  f: Pick<StatementFormat, 'bank' | 'name' | 'identify' | 'sample'>,
+): string[] {
+  const out: string[] = [];
+  if (f.bank.trim().length < 2) out.push('Say which bank this format is for.');
+  if (f.name.trim().length < 2) out.push('Give the format a name.');
+  if (f.identify.length === 0)
+    out.push(
+      'Add at least one phrase the statement always prints (the bank’s name as it appears on the statement), so the format is used only for it.',
+    );
+  if (f.sample.length > FORMAT_LIMITS.sample)
+    out.push('The sample is too long: keep its first pages.');
+  return out;
+}
+
+/** The first enabled format whose words all appear in the statement's first lines; null when none does. */
+export function pickFormat(
+  textLines: readonly string[],
+  formats: readonly StatementFormat[],
+): StatementFormat | null {
+  const top = textLines.slice(0, 60).join('\n');
+  return (
+    formats.find(
+      (f) => f.enabled && f.identify.length > 0 && f.identify.every((w) => has(top, w)),
+    ) ?? null
+  );
+}
+
+const LEAD_NUM_DATE = /^(\s*)(\d{1,2})([/\-. ])(\d{1,2})([/\-. ])(\d{4}|\d{2})(?!\d)/;
+const LEAD_ANY_DATE = /^\s*(\d{1,2}[/\-. ](?:\d{1,2}|[A-Za-z]{3,4})[/\-. ,]*(?:\d{4}|\d{2}))(?!\d)/;
+const MONEY = /(?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{2}/;
+
+/**
+ * The lines the reader should read, by the format: the heading block (for the period, the account number and the opening balance),
+ * then the table between its start and its end, without the lines to leave out; dates turned to day-month-year; a narration that
+ * starts above its date line moved onto it.
+ */
+export function applyFormat(textLines: readonly string[], f: StatementFormat): string[] {
+  const kept = textLines.filter((l) => !f.skip.some((w) => has(l, w)));
+  let start = 0;
+  if (f.tableStart) {
+    const at = kept.findIndex((l) => has(l, f.tableStart!));
+    if (at >= 0) start = at + 1;
+  }
+  let end = kept.length;
+  if (f.tableEnd) {
+    const at = kept.findIndex((l, i) => i >= start && has(l, f.tableEnd!));
+    if (at >= 0) end = at;
+  }
+  // the heading block keeps no line that starts with a date and carries money, so nothing above the table is read as a transaction;
+  // the period ("01/10/2026 to 31/10/2026") and an opening balance written there are kept
+  const head = kept
+    .slice(0, start)
+    .filter(
+      (l) => !LEAD_ANY_DATE.test(l) || !MONEY.test(l) || /opening|brought forward|b\/f/i.test(l),
+    );
+  let table = kept.slice(start, end);
+  if (f.dateOrder === 'mdy')
+    table = table.map((l) =>
+      l.replace(
+        LEAD_NUM_DATE,
+        (_m, sp: string, a: string, s1: string, b: string, s2: string, y: string) =>
+          `${sp}${b}${s1}${a}${s2}${y}`,
+      ),
+    );
+  if (f.wrap === 'before') {
+    const out: string[] = [];
+    let pending: string[] = [];
+    for (const l of table) {
+      const m = LEAD_ANY_DATE.exec(l);
+      if (!m) {
+        if (l.trim() && !MONEY.test(l)) pending.push(l.trim());
+        else out.push(l);
+        continue;
+      }
+      const at = m[0].length;
+      out.push(pending.length ? `${l.slice(0, at)} ${pending.join(' ')} ${l.slice(at)}` : l);
+      pending = [];
+    }
+    table = out;
+  }
+  // what follows the table (a closing balance, a summary) is not read: some print a closing balance that would look like a line
+  return [...head, ...table];
+}
+
+/**
+ * Reads a PDF statement's text: by the first format that fits, else by the standard rules. A format that finds no line while the
+ * standard rules find some gives way to them, with a warning, so a format that has gone stale never loses a statement.
+ */
+export function readStatementWithFormats(
+  textLines: string[],
+  formats: readonly StatementFormat[] = [],
+): BankStatement & { formatName: string | null } {
+  const f = pickFormat(textLines, formats);
+  const plain = () => readStatementText(textLines);
+  if (!f) return { ...plain(), formatName: null };
+  const byFormat = readStatementText(applyFormat(textLines, f));
+  if (byFormat.lines.length > 0) return { ...byFormat, formatName: f.name };
+  const fallback = plain();
+  if (fallback.lines.length > 0)
+    return {
+      ...fallback,
+      formatName: null,
+      warnings: [
+        ...fallback.warnings,
+        `The format "${f.name}" found no lines in this statement; it was read by the standard rules. Check the format.`,
+      ],
+    };
+  return { ...byFormat, formatName: f.name };
+}
+
+/** A format tried on its sample: what it reads, to show before saving. */
+export interface FormatTest {
+  /** the format fits the sample (its words are there) */
+  fits: boolean;
+  lines: number;
+  from: string | null;
+  to: string | null;
+  /** the statement's printed period, when found */
+  period: string | null;
+  /** lines whose balance does not follow from the one before */
+  breaks: number;
+  warnings: string[];
+  /** the first lines read, to check by eye */
+  first: { date: string; narration: string; amount: number; balance: number | null }[];
+  /** lines in the table that start with a date and carry money: what a masked sample can still show */
+  rows: number;
+  /** the first of those lines, as printed */
+  firstRows: string[];
+  /** the sample's amounts are masked (all 9s): what moved cannot be checked */
+  masked: boolean;
+}
+
+export function testFormat(f: StatementFormat, sample: string): FormatTest {
+  const textLines = sample.replace(/\r\n?/g, '\n').split('\n');
+  const fits = pickFormat(textLines, [{ ...f, enabled: true }]) !== null;
+  const applied = applyFormat(textLines, f);
+  const s = readStatementText(applied);
+  const p = statementPeriod(applied.slice(0, 40).join('\n'));
+  const tableRows = applied.filter((l) => LEAD_ANY_DATE.test(l) && MONEY.test(l));
+  const amounts = sample.match(/(?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{2}/g) ?? [];
+  return {
+    rows: tableRows.length,
+    firstRows: tableRows.slice(0, 6).map((l) => l.trim().slice(0, 140)),
+    masked: amounts.length > 0 && amounts.every((a) => /^[9,.]+$/.test(a)),
+    fits,
+    lines: s.lines.length,
+    from: s.from,
+    to: s.to,
+    period: p ? `${p.from} to ${p.to}` : null,
+    breaks: s.breaks,
+    warnings: s.warnings,
+    first: s.lines.slice(0, 6).map((l) => ({
+      date: l.date,
+      narration: l.narration.slice(0, 80),
+      amount: Math.round((l.credit - l.debit) * 100) / 100,
+      balance: l.balance,
+    })),
+  };
+}
+
+/**
+ * A statement's layout with its amounts and numbers masked: the shape of its lines (where the dates, the amounts and the words sit)
+ * without an amount, a balance or an account number. The dates are kept, so the layout can be tested; every other digit becomes 9.
+ * Kept with a statement that could not be read, to make a format from.
+ */
+export function maskLayout(text: string, maxLines = 90, maxChars = 6000): string {
+  // a date as statements print it: 02/10/2026, 02-10-26, 02.10.2026 (four-digit year), 02-Oct-2026, 02 Oct 26
+  const DATE =
+    /\b(?:\d{1,2}[/-]\d{1,2}[/-](?:\d{4}|\d{2})|\d{1,2}\.\d{1,2}\.\d{4}|\d{1,2}[ -/]?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[ -/,]*(?:\d{4}|\d{2}))\b/gi;
+  const mask = (l: string) => {
+    let out = '';
+    let at = 0;
+    for (const m of l.matchAll(DATE)) {
+      out += l.slice(at, m.index).replace(/\d/g, '9') + m[0];
+      at = m.index! + m[0].length;
+    }
+    return out + l.slice(at).replace(/\d/g, '9');
+  };
+  return text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((l) => l.replace(/\s+$/, ''))
+    .filter((l) => l.trim().length > 0)
+    .slice(0, maxLines)
+    .map(mask)
+    .join('\n')
+    .slice(0, maxChars);
+}
+
+/**
+ * Opens and reads any statement file, as readBankStatement does, with the formats for a PDF: the first format that fits, else the
+ * standard rules. A PDF that yields no line also returns its layout with every digit masked, to make a format from.
+ */
+export async function readBankStatementWithFormats(
+  bytes: Uint8Array,
+  password: string | undefined,
+  formats: readonly StatementFormat[],
+): Promise<BankStatement & { formatName: string | null; maskedLayout?: string }> {
+  if (statementFileKind(bytes) !== 'pdf')
+    return { ...(await readBankStatement(bytes, password)), formatName: null };
+  const text = await casPdfText(bytes, password);
+  const s = readStatementWithFormats(text.split('\n'), formats);
+  return s.lines.length === 0 && !s.from ? { ...s, maskedLayout: maskLayout(text) } : s;
+}

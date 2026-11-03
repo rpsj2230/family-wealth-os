@@ -1,6 +1,14 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import {
+  FORMAT_LIMITS,
+  formatProblems,
+  formatWords,
+  testFormat,
+  type FormatTest,
+  type StatementFormat,
+} from '@fwos/ingest';
 import { loadContext } from '@/lib/data';
 import type { FormResult } from '../actions';
 
@@ -75,5 +83,111 @@ export async function clearFundPasswords(f: FormData): Promise<void> {
   const owner = String(f.get('owner') ?? '');
   if (!UUID.test(owner)) return;
   await supabase.rpc('clear_statement_passwords', { p_household: householdId, p_owner: owner });
+  revalidatePath(PATH);
+}
+
+/** What the form sends for a statement format, read and checked. */
+function formatFromForm(f: FormData): StatementFormat {
+  const text = (k: string, max: number) =>
+    String(f.get(k) ?? '')
+      .replace(/\r\n/g, '\n')
+      .trim()
+      .slice(0, max);
+  return {
+    id: text('id', 40),
+    bank: text('bank', 60),
+    name: text('name', 120),
+    identify: formatWords(text('identify', 1000)),
+    tableStart: text('tableStart', 200) || null,
+    tableEnd: text('tableEnd', 200) || null,
+    skip: formatWords(text('skip', 1000)),
+    dateOrder: text('dateOrder', 3) === 'mdy' ? 'mdy' : 'dmy',
+    wrap: text('wrap', 6) === 'before' ? 'before' : 'after',
+    enabled: f.get('enabled') === 'on',
+    sample: String(f.get('sample') ?? '').slice(0, FORMAT_LIMITS.sample + 1),
+  };
+}
+
+export interface FormatTestResult {
+  ok: boolean;
+  message: string;
+  test?: FormatTest;
+}
+
+/** Tries a format on its sample: what it reads (nothing is saved). */
+export async function testStatementFormat(
+  _p: FormatTestResult | null,
+  f: FormData,
+): Promise<FormatTestResult> {
+  const fmt = formatFromForm(f);
+  if (fmt.sample.trim().length === 0)
+    return { ok: false, message: 'Paste a statement (its text) in Sample to test the format on.' };
+  const test = testFormat(fmt, fmt.sample);
+  const n = (k: number) => `${k} transaction line${k === 1 ? '' : 's'}`;
+  if (test.lines > 0)
+    return {
+      ok: true,
+      message: `Read ${n(test.lines)}${test.breaks ? `, ${test.breaks} where the balance does not follow` : ''}.`,
+      test,
+    };
+  if (test.rows > 0)
+    return {
+      ok: true,
+      message: test.masked
+        ? `Found ${n(test.rows)} in the table. The sample's amounts are masked, so what moved is checked on the bank's next real statement.`
+        : `Found ${n(test.rows)} in the table, but their balances do not move from one line to the next: check where the table starts and ends.`,
+      test,
+    };
+  return {
+    ok: false,
+    message: 'No transaction line was found in the sample with this format.',
+    test,
+  };
+}
+
+/** Saves a statement format (a new one, or a change to one of yours). */
+export async function saveStatementFormat(_p: FormResult | null, f: FormData): Promise<FormResult> {
+  const { supabase, householdId } = await loadContext();
+  if (!householdId) return { ok: false, message: 'Create your household first.' };
+  const fmt = formatFromForm(f);
+  const problems = formatProblems(fmt);
+  if (problems.length) return { ok: false, message: problems.join(' ') };
+  const row = {
+    bank: fmt.bank,
+    name: fmt.name,
+    identify: fmt.identify,
+    table_start: fmt.tableStart,
+    table_end: fmt.tableEnd,
+    skip: fmt.skip,
+    date_order: fmt.dateOrder,
+    wrap: fmt.wrap,
+    sample: fmt.sample || null,
+    enabled: fmt.enabled,
+    updated_at: new Date().toISOString(),
+  };
+  const { error } =
+    fmt.id && UUID.test(fmt.id)
+      ? await supabase
+          .from('statement_formats')
+          .update(row)
+          .eq('id', fmt.id)
+          .eq('household_id', householdId)
+      : await supabase.from('statement_formats').insert({ ...row, household_id: householdId });
+  if (error) return { ok: false, message: 'That could not be saved.' };
+  revalidatePath(PATH);
+  return {
+    ok: true,
+    message:
+      'Saved. The next statement from this bank is read with it; a statement it could not read before is tried again on the next run.',
+  };
+}
+
+/** Removes one of your statement formats; that bank's statements are read by the standard rules again. */
+export async function deleteStatementFormat(f: FormData): Promise<void> {
+  const { supabase, householdId } = await loadContext();
+  if (!householdId) return;
+  const id = String(f.get('id') ?? '');
+  if (!UUID.test(id)) return;
+  await supabase.from('statement_formats').delete().eq('id', id).eq('household_id', householdId);
   revalidatePath(PATH);
 }

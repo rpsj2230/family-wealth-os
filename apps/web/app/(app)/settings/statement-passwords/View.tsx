@@ -2,6 +2,10 @@ import Link from 'next/link';
 import { PageHead } from '@/components/PageHead';
 import type { statementPasswordGrid } from '@/lib/statement-password-grid';
 import { STATUS_LABEL, type StatementReportRow } from '@/lib/statement-report';
+import type { StatementFormat } from '@fwos/ingest';
+import type { FormResult } from '../actions';
+import type { FormatTestResult } from './actions';
+import { FormatEditor } from './FormatEditor';
 import { PasswordForm } from './PasswordForm';
 import '../settings.css';
 import './statement-passwords.css';
@@ -29,6 +33,12 @@ export function StatementPasswordsView({
   report,
   remove,
   clearFund,
+  formats,
+  formatBanks,
+  newFormat,
+  saveFormat,
+  testFormat,
+  deleteFormat,
 }: {
   people: { id: string; name: string }[];
   banks: { id: string; name: string }[];
@@ -44,6 +54,14 @@ export function StatementPasswordsView({
   /** absent on the public sample */
   remove?: ((f: FormData) => Promise<void>) | undefined;
   clearFund?: ((f: FormData) => Promise<void>) | undefined;
+  /** your statement formats, and the banks you hold with the last day their statements on file cover */
+  formats: StatementFormat[];
+  formatBanks: { name: string; statementsTo: string | null }[];
+  /** a new format started from a statement that could not be read: its bank and its masked layout */
+  newFormat?: { bank: string; sample: string } | null | undefined;
+  saveFormat?: ((p: FormResult | null, f: FormData) => Promise<FormResult>) | undefined;
+  testFormat?: ((p: FormatTestResult | null, f: FormData) => Promise<FormatTestResult>) | undefined;
+  deleteFormat?: ((f: FormData) => Promise<void>) | undefined;
 }) {
   const sample = !remove;
   const cellHref = (ownerId: string, bankId: string) =>
@@ -211,6 +229,97 @@ export function StatementPasswordsView({
         </p>
       </section>
 
+      <section className="card" aria-labelledby="sf-h" id="formats">
+        <h2 id="sf-h">Statement formats by bank</h2>
+        <p className="muted small">
+          How each bank’s PDF statement is laid out. A statement is read with the first format whose
+          phrases it prints, and by the standard rules when no format fits (they read most banks: a
+          line that starts with a date and ends with the balance). Add or change a format when a
+          bank’s statement is not read, or when a bank changes its layout; test it on a sample
+          before saving. A format that finds nothing gives way to the standard rules, so a statement
+          is never lost to a stale format.
+        </p>
+        <div className="sp-wrap">
+          <table className="tbl sf-table">
+            <thead>
+              <tr>
+                <th scope="col">Bank</th>
+                <th scope="col">Read with</th>
+                <th scope="col">Statements on file up to</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                ...formatBanks,
+                ...formats
+                  .filter(
+                    (f) => !formatBanks.some((b) => b.name.toLowerCase() === f.bank.toLowerCase()),
+                  )
+                  .map((f) => ({ name: f.bank, statementsTo: null })),
+              ].map((b) => {
+                const mine = formats.filter((f) => f.bank.toLowerCase() === b.name.toLowerCase());
+                return (
+                  <tr key={b.name}>
+                    <th scope="row">{b.name}</th>
+                    <td data-label="Read with">
+                      {mine.length === 0
+                        ? 'Standard rules'
+                        : mine.map((f) => `${f.name}${f.enabled ? '' : ' (off)'}`).join(', ')}
+                    </td>
+                    <td data-label="Statements on file up to">
+                      {b.statementsTo ? day(b.statementsTo) : 'none yet'}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {formats.map((f) => (
+          <details key={f.id} className="disclose sf-item">
+            <summary>
+              {f.bank}: {f.name}
+              {f.enabled ? '' : ' (off)'}
+            </summary>
+            <FormatEditor format={f} save={saveFormat} test={testFormat} />
+            {deleteFormat && (
+              <form action={deleteFormat} className="sf-delete">
+                <input type="hidden" name="id" value={f.id} />
+                <button className="linkbtn">Remove this format</button>
+                <span className="muted small">
+                  {' '}
+                  The bank’s statements are then read by the standard rules.
+                </span>
+              </form>
+            )}
+          </details>
+        ))}
+        <details className="disclose sf-item" open={!!newFormat}>
+          <summary>
+            {newFormat
+              ? `New format for ${newFormat.bank}, from a statement not read`
+              : 'Add a format'}
+          </summary>
+          <FormatEditor
+            format={{
+              id: '',
+              bank: newFormat?.bank ?? '',
+              name: '',
+              identify: [],
+              tableStart: null,
+              tableEnd: null,
+              skip: [],
+              dateOrder: 'dmy',
+              wrap: 'after',
+              enabled: true,
+              sample: newFormat?.sample ?? '',
+            }}
+            save={saveFormat}
+            test={testFormat}
+          />
+        </details>
+      </section>
+
       <section className="card" aria-labelledby="sp-rep-h" id="report">
         <h2 id="sp-rep-h">Statements received by e-mail</h2>
         <p className="muted small">
@@ -222,12 +331,12 @@ export function StatementPasswordsView({
         {report.problems.length === 0 ? (
           <p className="notice ok">Every statement that came by e-mail was read.</p>
         ) : (
-          <ReportTable rows={report.problems} caption="Not read: what to do" />
+          <ReportTable rows={report.problems} caption="Not read: what to do" base={base} />
         )}
         {report.read.length > 0 && (
           <details className="disclose">
             <summary>Read ({report.read.length})</summary>
-            <ReportTable rows={report.read} caption="Read" />
+            <ReportTable rows={report.read} caption="Read" base={base} />
           </details>
         )}
       </section>
@@ -235,7 +344,15 @@ export function StatementPasswordsView({
   );
 }
 
-function ReportTable({ rows, caption }: { rows: StatementReportRow[]; caption: string }) {
+function ReportTable({
+  rows,
+  caption,
+  base = '/settings',
+}: {
+  rows: StatementReportRow[];
+  caption: string;
+  base?: string;
+}) {
   return (
     <div className="sp-wrap">
       <table className="tbl sp-report">
@@ -263,7 +380,19 @@ function ReportTable({ rows, caption }: { rows: StatementReportRow[]; caption: s
                 <span className="sp-state">{STATUS_LABEL[r.status]}</span>
                 <span className="muted small">{r.what}</span>
               </td>
-              {rows.some((x) => x.todo) && <td data-label="What to do">{r.todo ?? ''}</td>}
+              {rows.some((x) => x.todo) && (
+                <td data-label="What to do">
+                  {r.todo ?? ''}
+                  {r.layoutId && (
+                    <>
+                      {' '}
+                      <Link href={`${base}/statement-passwords?layout=${r.layoutId}#formats`}>
+                        Make a format from its layout
+                      </Link>
+                    </>
+                  )}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>

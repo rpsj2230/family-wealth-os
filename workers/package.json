@@ -27,7 +27,8 @@
     "bank-tidy": "tsx src/bank-tidy.ts",
     "lending": "tsx src/lending.ts",
     "statement-rules": "tsx src/statement-rules.ts",
-    "zero-check": "tsx src/zero-check.ts"
+    "zero-check": "tsx src/zero-check.ts",
+    "layout-check": "tsx src/layout-check.ts"
   },
   "dependencies": {
     "@fwos/core": "workspace:*",

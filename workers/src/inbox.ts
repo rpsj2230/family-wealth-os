@@ -170,6 +170,7 @@ async function main() {
           r.outcome === 'failed'
             ? r.reason
             : `Bank statement: ${r.accounts} account${r.accounts === 1 ? '' : 's'}, ${r.lines} new line${r.lines === 1 ? '' : 's'}${r.reason ? ` (${r.reason})` : ''}`,
+        ...(r.layout ? { layout: r.layout } : {}),
       };
     },
     async record(row) {
@@ -186,6 +187,8 @@ async function main() {
             reading: row.reading,
             asset_id: row.assetId,
             body_text: row.bodyText,
+            // a statement not read keeps its layout (digits masked) to make a format from; read again, it is cleared
+            layout_text: row.layoutText ?? null,
             rescan_requested_at: null,
           },
           { onConflict: 'household_id,message_id' },

@@ -71,4 +71,41 @@ test.describe('Statement passwords (public sample)', () => {
     await expect(report.getByText('Fund statement · Anil')).toBeVisible();
     await noOverflow(page);
   });
+
+  test('statement formats: each bank shows what reads it; a format is tested on a sample before saving', async ({
+    page,
+  }) => {
+    await page.goto('/demo/settings/statement-passwords');
+    const section = page.locator('#formats');
+    await expect(section.getByRole('heading', { name: 'Statement formats by bank' })).toBeVisible();
+    const table = section.getByRole('table');
+    await expect(table.getByRole('row', { name: /Sample Jan Bank/ })).toContainText(
+      'Sample Jan Bank savings',
+    );
+    await expect(table.getByRole('row', { name: /Sample Equity Bank/ })).toContainText(
+      'Standard rules',
+    );
+    await section.getByText('Sample Jan Bank: Sample Jan Bank savings').click();
+    await expect(section.getByLabel(/Phrases the statement always prints/).first()).toHaveValue(
+      'Sample Jan Bank',
+    );
+    await noOverflow(page);
+  });
+
+  test('a statement not read offers to make a format from its layout, with every digit masked', async ({
+    page,
+  }) => {
+    await page.goto('/demo/settings/statement-passwords');
+    await page
+      .locator('#report')
+      .getByRole('link', { name: 'Make a format from its layout' })
+      .click();
+    await expect(page).toHaveURL(/layout=/);
+    const editor = page.getByRole('form', { name: 'Format new' });
+    await expect(editor.getByLabel('Bank', { exact: true })).toHaveValue('Sample Equity Bank');
+    const sample = await editor.getByLabel(/Sample: the statement/).inputValue();
+    expect(sample).toContain('99/99/9999');
+    expect(sample).not.toMatch(/[0-8]/);
+    await noOverflow(page);
+  });
 });

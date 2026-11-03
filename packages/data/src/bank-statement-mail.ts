@@ -7,12 +7,14 @@
 import {
   openBankStatement,
   orderForSender,
+  readBankStatementWithFormats,
   pickStatementAccount,
   type StatementAccount,
 } from '@fwos/ingest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadStatementCandidates } from './cas';
 import { saveBankStatement } from './statement-save';
+import { loadStatementFormats } from './statement-formats';
 
 export interface BankMailResult {
   outcome: 'imported' | 'partial' | 'failed';
@@ -22,6 +24,8 @@ export interface BankMailResult {
   accounts: number;
   /** lines that were not on file before */
   lines: number;
+  /** a statement that opened but no line could be read from: its layout with every digit masked, to make a format from */
+  layout?: string;
 }
 
 /** The household's rupee bank accounts, with the bank's name, for placing a statement. */
@@ -63,10 +67,15 @@ export async function importBankStatementMail(
     attachments: { filename: string; content: Uint8Array }[];
   },
 ): Promise<BankMailResult> {
-  const [allPasswords, accounts] = await Promise.all([
+  const [allPasswords, accounts, formats] = await Promise.all([
     loadStatementCandidates(db, hh),
     statementAccounts(db, hh),
+    loadStatementFormats(db, hh),
   ]);
+  // each PDF is read by the first of your formats that fits it, else by the standard rules
+  const read = (b: Uint8Array, password?: string) =>
+    readBankStatementWithFormats(b, password, formats);
+  let layout: string | undefined;
   // the password saved for the sending bank is tried first; every other one still follows
   const candidates = orderForSender(allPasswords, m.from ?? '');
   const problems: string[] = [];
@@ -76,13 +85,14 @@ export async function importBankStatementMail(
   const saved = new Set<string>();
   let lines = 0;
   for (const a of m.attachments) {
-    const opened = await openBankStatement(a.content, candidates);
+    const opened = await openBankStatement(a.content, candidates, read);
     if (!opened.ok) {
       problems.push(`${label(a.filename)}: ${opened.reason}`);
       continue;
     }
     // a statement with no line still counts when it prints its period: nothing moved in it
     if (opened.stmt.lines.length === 0 && !opened.stmt.from) {
+      layout ??= (opened.stmt as { maskedLayout?: string }).maskedLayout;
       problems.push(`${label(a.filename)}: no transaction lines were found in it.`);
       continue;
     }
@@ -115,5 +125,6 @@ export async function importBankStatementMail(
     ownerIds: [...owners],
     accounts: saved.size,
     lines,
+    ...(layout ? { layout } : {}),
   };
 }

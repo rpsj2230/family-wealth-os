@@ -77,6 +77,8 @@ export interface InboxRow {
   assetId: string | null;
   /** the kept copy of the email text (see email-excerpt.ts) */
   bodyText: string;
+  /** a statement that could not be read: its layout with every digit masked, to make a format from */
+  layoutText?: string | null;
 }
 
 export interface InboxIo {
@@ -115,7 +117,7 @@ export interface InboxIo {
    */
   bankStatementImport?(
     m: InboxMessage,
-  ): Promise<{ outcome: 'imported' | 'partial' | 'failed'; reason: string }>;
+  ): Promise<{ outcome: 'imported' | 'partial' | 'failed'; reason: string; layout?: string }>;
   /** Text of a PDF; throws if it is encrypted or unreadable. */
   pdfText(content: Uint8Array): Promise<string>;
   /** The household's deposits, for matching a payout e-mail to the deposit it pays back; absent when this run does not settle them. */
@@ -411,6 +413,7 @@ export async function runInbox(
       let depositNote: string | null = null;
       // a statement the rules could not read and the AI read for its balance: said first on its line, so the statements report lists it
       let statementNote: string | null = null;
+      let statementLayout: string | null = null;
       const log = async (row0: Omit<InboxRow, keyof typeof base>) => {
         const row1 =
           depositNote && row0.reason !== depositNote
@@ -425,7 +428,11 @@ export async function runInbox(
               ),
             }
           : row1;
-        await io.record({ ...base, ...row });
+        await io.record({
+          ...base,
+          ...row,
+          ...(statementLayout && !row.layoutText ? { layoutText: statementLayout } : {}),
+        });
         if (row.outcome === 'applied') report.applied++;
         else if (row.outcome === 'needs_review') report.needsReview++;
         else if (row.outcome === 'ignored') report.ignored++;
@@ -569,9 +576,11 @@ export async function runInbox(
         // holder's name), every line saved. Only when the rules do not know the statement's layout is the AI asked, for its balance;
         // it stays on the statements report ("read by AI") so a rule can be written for that layout. A statement that is locked or
         // fits no account waits for that instead: the AI cannot open a locked PDF either. One not read is tried again on every run.
-        const res = io.bankStatementImport
-          ? await io.bankStatementImport(m)
-          : { outcome: 'failed' as const, reason: 'this run does not import statements' };
+        const res: { outcome: 'imported' | 'partial' | 'failed'; reason: string; layout?: string } =
+          io.bankStatementImport
+            ? await io.bankStatementImport(m)
+            : { outcome: 'failed', reason: 'this run does not import statements' };
+        const layoutText = res.layout ? { layoutText: res.layout } : {};
         const layoutUnknown = res.outcome === 'failed' && !WAITS_FOR_YOU.test(res.reason);
         const pdf =
           m.attachments.find((a) => a.filename === parsed.hint) ??
@@ -586,10 +595,12 @@ export async function runInbox(
               ),
             reading: null,
             assetId: null,
+            ...layoutText,
           });
           continue;
         }
         source = 'statement';
+        statementLayout = res.layout ?? null;
         statementNote = `${STATEMENT_BY_AI}${res.reason}`.slice(0, 200);
         try {
           readings = await readWithAi(

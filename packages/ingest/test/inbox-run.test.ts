@@ -750,3 +750,28 @@ describe('runInbox: two alerts of the same day', () => {
     expect(applied[1]!.receivedAt).toBe('2026-10-28T09:43:00.000Z');
   });
 });
+
+describe('runInbox: a statement not read keeps its masked layout', () => {
+  it('the layout the importer returns is recorded with the line', async () => {
+    const { io, rows } = fakeIo({
+      bankStatementImport: async () => ({
+        outcome: 'failed',
+        reason: 's.pdf: no transaction lines were found in it.',
+        layout: 'Sample Bank\n99/99/9999 UPI 999.99 9,999.99',
+      }),
+    });
+    await runInbox(
+      [
+        msg({
+          messageId: 's9',
+          subject: 'Your account statement',
+          text: 'Statement attached.',
+          attachments: [{ filename: 's.pdf', content: new Uint8Array([1]) }],
+        }),
+      ],
+      io,
+      cfgNoAi,
+    );
+    expect(rows[0]!.layoutText).toBe('Sample Bank\n99/99/9999 UPI 999.99 9,999.99');
+  });
+});

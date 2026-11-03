@@ -20,6 +20,8 @@ export interface StatementReportRow {
   what: string;
   /** what to do about it; null when it was read */
   todo: string | null;
+  /** the logged e-mail that kept this statement's layout (digits masked), to make a format from */
+  layoutId?: string;
 }
 
 export const STATUS_LABEL: Record<StatementStatus, string> = {
@@ -65,6 +67,8 @@ export function bankStatementRows(
     bank: string;
     outcome: string;
     reason: string | null;
+    /** the logged e-mail's id, when it kept the statement's layout */
+    layoutId?: string | null;
   }[],
 ): StatementReportRow[] {
   return msgs
@@ -81,6 +85,7 @@ export function bankStatementRows(
           status: 'format' as const,
           what: `Balance read by AI; its lines were not read. ${reason.replace(/^Bank statement read by AI \([^)]*\):\s*/, '')}`,
           todo: TODO.format('bank', m.bank),
+          ...(m.layoutId ? { layoutId: m.layoutId } : {}),
         };
       const read = m.outcome === 'applied' || !/^Bank statement not read/.test(reason);
       const status = statementStatus(reason, read && m.outcome !== 'needs_review');
@@ -92,6 +97,7 @@ export function bankStatementRows(
         status,
         what: reason.replace(/^Bank statement( not read)?:\s*/, ''),
         todo: status === 'read' ? null : TODO[status]('bank', m.bank),
+        ...(m.layoutId && status !== 'read' ? { layoutId: m.layoutId } : {}),
       };
     });
 }

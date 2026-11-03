@@ -8,6 +8,7 @@ import {
   conflictingBalances,
   lineKeys,
   loadSettings,
+  loadStatementFormats,
   loadStatements,
   pageAll,
   rebuildStatementMoves,
@@ -17,7 +18,7 @@ import {
 } from '@fwos/data';
 import {
   isPasswordError,
-  readBankStatement,
+  readBankStatementWithFormats,
   readPastedRows,
   type BankStatement,
 } from '@fwos/ingest';
@@ -100,7 +101,13 @@ async function read(
   if (!(file instanceof File)) return { error: 'Choose the statement file first.' };
   const password = String(f.get('password') ?? '') || undefined;
   try {
-    const s = await readBankStatement(new Uint8Array(await file.arrayBuffer()), password);
+    // read by the first of your statement formats that fits it (Settings > Statement passwords), else the standard rules
+    const formats = await loadStatementFormats(db, householdId);
+    const s = await readBankStatementWithFormats(
+      new Uint8Array(await file.arrayBuffer()),
+      password,
+      formats,
+    );
     // a statement with no line still counts when it prints its period: nothing moved in it
     if (s.lines.length === 0 && !s.from)
       return { error: s.warnings[0] ?? 'No transaction lines were found in that file.' };

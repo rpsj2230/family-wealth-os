@@ -21,11 +21,40 @@ const BANKS = [
 const [A, B] = PEOPLE.map((p) => p.id) as [string, string];
 const [J, E, C] = BANKS.map((b) => b.id) as [string, string, string];
 
+/** An invented statement layout with every digit masked, as one that could not be read is kept. */
+const SAMPLE_LAYOUT = [
+  'Sample Equity Bank Ltd',
+  'Statement of account for the period 99/99/9999 to 99/99/9999',
+  'Account No: XXXXXX9999',
+  'Opening Balance 99,999.99',
+  'Txn Date Description Debit Credit Balance',
+  '99/99/9999 UPI/SHOP 999.99 9,999.99',
+  'Page 9 of 9',
+  '99/99/9999 NEFT IN 9,999.99 99,999.99',
+  'Closing Balance 99,999.99',
+].join('\n');
+
+const FORMATS = [
+  {
+    id: '00000000-0000-0000-0000-00000000dd01',
+    bank: 'Sample Jan Bank',
+    name: 'Sample Jan Bank savings',
+    identify: ['Sample Jan Bank'],
+    tableStart: 'Date Particulars Withdrawals Deposits Balance',
+    tableEnd: 'Closing Balance',
+    skip: ['Page'],
+    dateOrder: 'dmy' as const,
+    wrap: 'after' as const,
+    enabled: true,
+    sample: '',
+  },
+];
+
 /** Public preview of Settings > Statement passwords with invented banks and people. Nothing is stored and no password exists. */
 export default async function DemoStatementPasswords({
   searchParams,
 }: {
-  searchParams: Promise<{ owner?: string; bank?: string }>;
+  searchParams: Promise<{ owner?: string; bank?: string; layout?: string }>;
 }) {
   const sp = await searchParams;
   const grid = statementPasswordGrid(
@@ -58,6 +87,12 @@ export default async function DemoStatementPasswords({
         owner={sp.owner}
         bank={sp.bank}
         base="/demo/settings"
+        formats={FORMATS}
+        formatBanks={BANKS.map((b, i) => ({
+          name: b.name,
+          statementsTo: i === 2 ? null : '2026-09-30',
+        }))}
+        newFormat={sp.layout ? { bank: 'Sample Equity Bank', sample: SAMPLE_LAYOUT } : null}
         fund={[
           { ownerId: A, panSaved: true, extra: 0 },
           { ownerId: B, panSaved: false, extra: 1 },
@@ -83,6 +118,7 @@ export default async function DemoStatementPasswords({
               outcome: 'needs_review',
               reason:
                 'Bank statement not read: estatement.pdf: no transaction lines were found in it.',
+              layoutId: '00000000-0000-0000-0000-00000000cc01',
             },
           ]),
           ...fundStatementRows([
