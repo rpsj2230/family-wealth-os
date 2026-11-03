@@ -151,7 +151,7 @@ Run on 28 Oct 2026:
 | Data unit tests | 21 passed |
 | Web unit tests | 449 passed |
 | SQL tests (fresh Postgres 16, every migration, row level security) | All passed, including `99_money_moves` and `99_fund_line_kinds` |
-| Browser tests (phone, tablet, desktop) | Full suite: 936 passed, 3 skipped. Every page changed since was re-run and passed. CI runs the full suite on every push. |
+| Browser tests (phone, tablet, desktop) | Full suite: 936 passed, 3 skipped. Every page changed since was re-run and passed. CI runs the full suite weekly and on demand (Actions → CI → Run workflow); every change is run through it locally before it is pushed. |
 | Lint | Clean |
 | Live numbers check (read-only, real database) | Every check passed: kinds and people add up to net worth; Home equals the portfolio; net worth = own money + profit; the ledger equals the portfolio; the engine equals the portfolio for every kind. |
 

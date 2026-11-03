@@ -65,7 +65,7 @@ The restore refuses to run if the target database already contains data, and it 
 
 ## How it is tested
 
-`scripts/backup/selftest.sh` (run in CI on every push) builds a sample database, dumps it, verifies the restore, encrypts, restores into an empty database and compares row counts, and checks that the tool refuses: running without a key, restoring into a non-empty database, and decrypting with the wrong key.
+`scripts/backup/selftest.sh` (run in CI whenever the database or backup scripts change, and weekly) builds a sample database, dumps it, verifies the restore, encrypts, restores into an empty database and compares row counts, and checks that the tool refuses: running without a key, restoring into a non-empty database, and decrypting with the wrong key.
 
 ## Restore drill
 
