@@ -2,13 +2,7 @@ import Link from 'next/link';
 import { longDate } from '@fwos/core';
 import { REQUEST_PAGES, bankSenderDomains } from '@fwos/ingest';
 import { lastScanText, runTimesText, type GmailModel } from '@/lib/gmail-statements';
-import {
-  CancelRequest,
-  RequestStatement,
-  ScanNow,
-  StatementPasswords,
-  SwitchButton,
-} from './GmailForms';
+import { CancelRequest, RequestStatement, ScanNow, SwitchButton } from './GmailForms';
 import './gmail.css';
 
 const OUTCOME = {
@@ -71,7 +65,6 @@ export function GmailStatements({ model: m, demo = false }: { model: GmailModel;
       : m.waiting
         ? { tone: 'info', text: 'Scan requested' }
         : { tone: 'ok', text: 'On' };
-  const people = m.people.map((p) => ({ id: p.id, name: p.name, passwords: p.passwords }));
   return (
     <section className="card gm" id="gmail-statements" aria-labelledby="gm-title">
       <header className="gm-head">
@@ -326,25 +319,14 @@ export function GmailStatements({ model: m, demo = false }: { model: GmailModel;
         </p>
       </details>
 
-      <details className="disclose gm-help" id="statement-passwords">
-        <summary>
-          Statement passwords (a fund statement not on your PAN; banks’ are in Settings)
-        </summary>
-        <p className="small">
-          Some services choose a random password and e-mail it to you separately. If a statement
-          could not be opened, type the password you were given for that person’s statement. It is
-          saved write-only, like the PAN: it cannot be read back or seen again, only removed, and
-          the app never reads a password out of an e-mail. The easier way is to ask for the
-          statement again with your PAN as the password.
-        </p>
-        <p className="small">
-          Your banks’ monthly statements need the password each bank gives each person: save those
-          under <Link href="/settings/statement-passwords">Settings → Statement passwords</Link>,
-          one per bank per person. The box below is for a fund statement whose password is not the
-          PAN.
-        </p>
-        <StatementPasswords people={people} disabled={demo || people.length === 0} />
-      </details>
+      <p className="small" id="statement-passwords">
+        A fund statement opens with the PAN. Every statement password (each bank’s, per person, and
+        a fund statement asked for with another password) is saved in one place:{' '}
+        <Link href={demo ? '/demo/settings/statement-passwords' : '/settings/statement-passwords'}>
+          Settings → Statement passwords
+        </Link>
+        , which also lists every statement that came by e-mail and any that was not read.
+      </p>
     </section>
   );
 }

@@ -146,11 +146,11 @@ async function main() {
         looksLikeDepositCredit(row.subject ?? '', '')
       )
         return false;
-      // a bank statement that waits for a password or an account's last four digits is read again on every run, so it goes in by
-      // itself once they are saved
+      // a bank statement that was not read (a password, an account's last four digits, or a format the rules do not know yet) is read
+      // again on every run, so it goes in by itself once what it waits for is added
       return !(
         row.outcome === 'needs_review' &&
-        /saved passwords|No account ending/i.test(row.reason ?? '')
+        /^Bank statement not read|saved passwords|No account ending/i.test(row.reason ?? '')
       );
     },
     async bankStatementImport(m) {

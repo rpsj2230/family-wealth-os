@@ -1,5 +1,12 @@
 import Link from 'next/link';
-import type { AccountChoice, InboxEntry, InboxReading, SkipGroup } from '@fwos/core';
+import {
+  EMAIL_KINDS,
+  type AccountChoice,
+  type EmailKind,
+  type InboxEntry,
+  type InboxReading,
+  type SkipGroup,
+} from '@fwos/core';
 import { PageHead } from '@/components/PageHead';
 import { loadAutomation } from '@/lib/automation';
 import { loadContext } from '@/lib/data';
@@ -12,7 +19,7 @@ const FILTERS = ['all', 'notbalance', 'older', 'dismissed', 'problem'] as const;
 export default async function InboxPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; f?: string }>;
+  searchParams: Promise<{ tab?: string; f?: string; k?: string }>;
 }) {
   const sp = await searchParams;
   const tab: InboxTab = (INBOX_TABS as readonly string[]).includes(sp.tab ?? '')
@@ -20,6 +27,8 @@ export default async function InboxPage({
     : 'review';
   const filter = ((FILTERS as readonly string[]).includes(sp.f ?? '') ? sp.f : 'all') as
     SkipGroup | 'all';
+  const kind = ((EMAIL_KINDS as readonly string[]).includes(sp.k ?? '') ? sp.k : 'all') as
+    EmailKind | 'all';
   const { supabase, householdId } = await loadContext();
   if (!householdId) return <p>Create your household on the dashboard first.</p>;
   const iso = new Date().toISOString().slice(0, 10);
@@ -110,6 +119,7 @@ export default async function InboxPage({
         base="/inbox"
         tab={tab}
         filter={filter}
+        kind={kind}
         entries={entries}
         accounts={accounts}
         automation={auto.cards}

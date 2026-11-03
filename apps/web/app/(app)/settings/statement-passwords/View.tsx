@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { PageHead } from '@/components/PageHead';
 import type { statementPasswordGrid } from '@/lib/statement-password-grid';
+import { STATUS_LABEL, type StatementReportRow } from '@/lib/statement-report';
 import { PasswordForm } from './PasswordForm';
 import '../settings.css';
 import './statement-passwords.css';
@@ -24,7 +25,10 @@ export function StatementPasswordsView({
   owner,
   bank,
   base,
+  fund,
+  report,
   remove,
+  clearFund,
 }: {
   people: { id: string; name: string }[];
   banks: { id: string; name: string }[];
@@ -33,8 +37,13 @@ export function StatementPasswordsView({
   bank?: string | undefined;
   /** '/settings' or '/demo/settings' */
   base: string;
+  /** fund statements (CAS): whether the PAN is saved (it is tried first) and how many other passwords are */
+  fund: { ownerId: string; panSaved: boolean; extra: number }[];
+  /** every statement that came by e-mail, problems first */
+  report: { problems: StatementReportRow[]; read: StatementReportRow[] };
   /** absent on the public sample */
   remove?: ((f: FormData) => Promise<void>) | undefined;
+  clearFund?: ((f: FormData) => Promise<void>) | undefined;
 }) {
   const sample = !remove;
   const cellHref = (ownerId: string, bankId: string) =>
@@ -46,12 +55,20 @@ export function StatementPasswordsView({
       </p>
       <PageHead
         title="Statement passwords"
-        subtitle="The password each bank gives each person’s e-mailed statement. Save one per bank per person and every statement the bank e-mails is opened and imported by itself. Passwords are never shown again, only whether one is saved."
+        subtitle="The password of each person’s e-mailed statements: one per bank per person, and for fund statements (CAS). Every statement is then opened and read by itself: by rule first, and by AI only for a layout the rules do not know yet. Passwords are never shown again, only whether one is saved. Below: every statement that came by e-mail, and what to do about any that was not read."
         pills={[
           { label: `${grid.saved} saved`, tone: 'ok' },
           ...(grid.missing > 0
             ? [{ label: `${grid.missing} missing`, tone: 'warn' as const }]
             : [{ label: 'none missing', tone: 'ok' as const }]),
+          ...(report.problems.length > 0
+            ? [
+                {
+                  label: `${report.problems.length} statement${report.problems.length === 1 ? '' : 's'} not read`,
+                  tone: 'bad' as const,
+                },
+              ]
+            : []),
         ]}
       />
 
@@ -143,19 +160,114 @@ export function StatementPasswordsView({
                     })}
                   </tr>
                 ))}
+                <tr className="sp-fund">
+                  <th scope="row">
+                    Fund statements (CAS)
+                    <span className="muted small sp-sub">CAMS, KFintech, CDSL, NSDL</span>
+                  </th>
+                  {people.map((p) => {
+                    const f = fund.find((x) => x.ownerId === p.id);
+                    const ok = !!f?.panSaved || (f?.extra ?? 0) > 0;
+                    return (
+                      <td key={p.id} className={ok ? 'sp-ok' : 'sp-miss'} data-label={p.name}>
+                        <span className="sp-state">
+                          {f?.panSaved ? '✓ PAN saved' : 'PAN not saved'}
+                          {f && f.extra > 0 ? ` · ${f.extra} other` : ''}
+                        </span>
+                        <span className="sp-acts">
+                          {f?.panSaved ? null : (
+                            <Link href={`${base}?tab=people`}>Save the PAN</Link>
+                          )}
+                          <Link
+                            href={cellHref(p.id, 'fund')}
+                            aria-label={`Add a fund statement password for ${p.name}`}
+                          >
+                            Add
+                          </Link>
+                          {f && f.extra > 0 && (
+                            <form action={clearFund}>
+                              <input type="hidden" name="owner" value={p.id} />
+                              <button
+                                disabled={sample}
+                                className="linkbtn"
+                                aria-label={`Remove the fund statement passwords for ${p.name}`}
+                              >
+                                Remove
+                              </button>
+                            </form>
+                          )}
+                        </span>
+                      </td>
+                    );
+                  })}
+                </tr>
               </tbody>
             </table>
           </div>
         )}
         <p className="muted small">
-          A password for a statement not from a bank (a fund statement whose password is not the
-          PAN) is saved under{' '}
-          <Link href={`${base === '/settings' ? '' : '/demo'}/import?tab=cas#statement-passwords`}>
-            Import → Fund statement
-          </Link>
-          .
+          A fund statement opens with the PAN, in capitals or small letters; save another password
+          only when the statement was asked for with a different one.
         </p>
       </section>
+
+      <section className="card" aria-labelledby="sp-rep-h" id="report">
+        <h2 id="sp-rep-h">Statements received by e-mail</h2>
+        <p className="muted small">
+          Every bank statement and fund statement the mailbox jobs found in the last six months.
+          They are read by rule first; the AI is asked only for the balance of a layout the rules do
+          not know yet, and that statement is listed here so its layout can be added. One that was
+          not read is tried again on every run.
+        </p>
+        {report.problems.length === 0 ? (
+          <p className="notice ok">Every statement that came by e-mail was read.</p>
+        ) : (
+          <ReportTable rows={report.problems} caption="Not read: what to do" />
+        )}
+        {report.read.length > 0 && (
+          <details className="disclose">
+            <summary>Read ({report.read.length})</summary>
+            <ReportTable rows={report.read} caption="Read" />
+          </details>
+        )}
+      </section>
     </>
+  );
+}
+
+function ReportTable({ rows, caption }: { rows: StatementReportRow[]; caption: string }) {
+  return (
+    <div className="sp-wrap">
+      <table className="tbl sp-report">
+        <caption className="sr-only">{caption}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Came on</th>
+            <th scope="col">From</th>
+            <th scope="col">What happened</th>
+            {rows.some((r) => r.todo) && <th scope="col">What to do</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={`${r.date}-${r.from}-${i}`} className={`sp-r-${r.status}`}>
+              <td data-label="Came on">{day(r.date)}</td>
+              <td data-label="From">
+                {r.from}
+                <span className="muted small sp-sub">
+                  {r.kind === 'fund' ? 'Fund statement' : 'Bank statement'}
+                  {r.person ? ` · ${r.person}` : ''}
+                </span>
+              </td>
+              <td data-label="What happened">
+                <span className="sp-state">{STATUS_LABEL[r.status]}</span>
+                <span className="muted small">{r.what}</span>
+              </td>
+              {rows.some((x) => x.todo) && <td data-label="What to do">{r.todo ?? ''}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

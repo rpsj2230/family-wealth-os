@@ -27,7 +27,7 @@ test.describe('Statement passwords (public sample)', () => {
         .nth(1),
     ).toContainText('No account');
     // passwords are never shown: the box is a password field and the page holds no saved password
-    await expect(page.getByLabel(/The password this bank gives/)).toHaveAttribute(
+    await expect(page.getByLabel(/The password of this person/)).toHaveAttribute(
       'type',
       'password',
     );
@@ -41,9 +41,34 @@ test.describe('Statement passwords (public sample)', () => {
     await expect(page.getByRole('combobox', { name: 'Person', exact: true })).toHaveValue(
       '00000000-0000-0000-0000-00000000aa02',
     );
-    await expect(page.getByRole('combobox', { name: 'Bank', exact: true })).toHaveValue(
-      '00000000-0000-0000-0000-00000000bb01',
-    );
+    await expect(
+      page.getByRole('combobox', { name: 'Bank or statement', exact: true }),
+    ).toHaveValue('00000000-0000-0000-0000-00000000bb01');
+    await noOverflow(page);
+  });
+
+  test('fund statements (CAS) have their own row: the PAN opens them, other passwords can be added', async ({
+    page,
+  }) => {
+    await page.goto('/demo/settings/statement-passwords');
+    const row = page.getByRole('row', { name: /Fund statements \(CAS\)/ });
+    await expect(row.getByRole('cell').nth(0)).toContainText('PAN saved');
+    await expect(row.getByRole('cell').nth(1)).toContainText('PAN not saved · 1 other');
+    await row.getByRole('link', { name: 'Add a fund statement password for Anil' }).click();
+    await expect(page.getByRole('combobox', { name: 'Bank or statement' })).toHaveValue('fund');
+  });
+
+  test('every statement that came by e-mail is listed; one not read says why and what to do', async ({
+    page,
+  }) => {
+    await page.goto('/demo/settings/statement-passwords');
+    await expect(page.getByText('2 statements not read')).toBeVisible();
+    const report = page.locator('#report');
+    await expect(report.getByText('Password missing')).toBeVisible();
+    await expect(report.getByText('Format not known yet')).toBeVisible();
+    await expect(report.getByText(/tried again on every run/).first()).toBeVisible();
+    await report.getByText('Read (2)').click();
+    await expect(report.getByText('Fund statement · Anil')).toBeVisible();
     await noOverflow(page);
   });
 });

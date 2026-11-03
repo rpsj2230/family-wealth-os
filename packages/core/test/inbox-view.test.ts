@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  emailKind,
   canReadAgain,
   inboxProposal,
   certainAccount,
@@ -220,5 +221,46 @@ describe('inboxProposal: what I suggest for a balance waiting for review', () =>
     const e = explainEntry(msg({ reading: null, reason: 'something odd' }));
     expect(e.headline).toBe('A statement could not be finished');
     expect(e.next).toContain('I suggest');
+  });
+});
+
+describe('emailKind: the Bank emails page groups each e-mail by kind', () => {
+  const e = (o: {
+    fromDomain?: string;
+    subject?: string;
+    reason?: string | null;
+    reading?: boolean;
+  }) => ({
+    fromDomain: o.fromDomain ?? 'hdfcbank.net',
+    subject: o.subject ?? '',
+    reason: o.reason ?? null,
+    reading: o.reading ? ({} as never) : null,
+  });
+  it('reads the reader’s own words first', () => {
+    expect(emailKind(e({ reason: 'Bank statement: 1 account, 4 new lines' }))).toBe('statement');
+    expect(
+      emailKind(
+        e({ reason: 'Bank statement not read: x.pdf: None of the saved passwords opens it.' }),
+      ),
+    ).toBe('statement');
+    expect(
+      emailKind(e({ reason: 'deposit paid back ₹5,00,000 on 2026-11-01: marked matured' })),
+    ).toBe('deposit');
+    expect(
+      emailKind(
+        e({ reason: 'money out saved as a line of the account (this alert gives no balance)' }),
+      ),
+    ).toBe('movement');
+  });
+  it('then the sender and the subject', () => {
+    expect(
+      emailKind(e({ fromDomain: 'camsonline.com', subject: 'Consolidated Account Statement' })),
+    ).toBe('cas');
+    expect(emailKind(e({ subject: 'Form 26AS for AY 2026-27' }))).toBe('tax');
+    expect(emailKind(e({ subject: 'Your FD has matured' }))).toBe('deposit');
+    expect(emailKind(e({ subject: 'Rs 500 debited from your account' }))).toBe('movement');
+    expect(emailKind(e({ subject: 'Balance in your account', reading: true }))).toBe('balance');
+    expect(emailKind(e({ subject: 'Your monthly e-statement' }))).toBe('statement');
+    expect(emailKind(e({ subject: 'Update your KYC' }))).toBe('other');
   });
 });

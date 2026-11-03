@@ -1,11 +1,15 @@
 import Link from 'next/link';
 import {
+  EMAIL_KINDS,
+  EMAIL_KIND_LABEL,
+  emailKind,
   explainEntry,
   longDate,
   queueOf,
   skipGroup,
   type AccountChoice,
   type AutomationCard,
+  type EmailKind,
   type InboxEntry,
   type SkipGroup,
 } from '@fwos/core';
@@ -37,11 +41,14 @@ export function InboxBoard({
   automation,
   label,
   aiReady,
+  kind = 'all',
   demo = false,
 }: {
   base: string;
   tab: InboxTab;
   filter: SkipGroup | 'all';
+  /** the kind of e-mail shown (deposit alerts, statements, …); 'all' for every kind */
+  kind?: EmailKind | 'all';
   entries: InboxEntry[];
   accounts: AccountChoice[];
   automation: AutomationCard[];
@@ -61,6 +68,11 @@ export function InboxBoard({
   };
   for (const m of skipped) counts[skipGroup(m)!]++;
   const shownSkipped = filter === 'all' ? skipped : skipped.filter((m) => skipGroup(m) === filter);
+  const ofKind = (list: InboxEntry[]) =>
+    kind === 'all' ? list : list.filter((m) => emailKind(m) === kind);
+  const kindBar = (list: InboxEntry[]) => (
+    <KindBar base={base} tab={tab} kind={kind} entries={list} />
+  );
 
   return (
     <>
@@ -99,7 +111,8 @@ export function InboxBoard({
                 Each message below could not be recorded safely by itself. Apply it to an account,
                 or ignore it. Applying counts as this month’s value for that account.
               </p>
-              {review.map((m) => (
+              {kindBar(review)}
+              {ofKind(review).map((m) => (
                 <ReviewCard key={m.id} entry={m} accounts={accounts} demo={demo} />
               ))}
             </>
@@ -115,7 +128,12 @@ export function InboxBoard({
             be recorded under <Link href={`${base}?tab=review`}>Needs your review</Link>, typing the
             number when nothing could be read.
           </p>
-          <MessageList entries={entries} demo={demo} empty="No email has been fetched yet." />
+          {kindBar(entries)}
+          <MessageList
+            entries={ofKind(entries)}
+            demo={demo}
+            empty={kind === 'all' ? 'No email has been fetched yet.' : 'No email of this kind.'}
+          />
         </section>
       )}
 
@@ -124,10 +142,15 @@ export function InboxBoard({
           <p className="muted small">
             Balances and statements that were taken in, by the reader or by you.
           </p>
+          {kindBar(recorded)}
           <MessageList
-            entries={recorded}
+            entries={ofKind(recorded)}
             demo={demo}
-            empty="Nothing has been recorded from email yet."
+            empty={
+              kind === 'all'
+                ? 'Nothing has been recorded from email yet.'
+                : 'No email of this kind.'
+            }
           />
         </section>
       )}
@@ -207,6 +230,7 @@ function MessageList({
       listCols={[
         { key: 'date', label: 'Date' },
         { key: 'from', label: 'From' },
+        { key: 'kind', label: 'Kind' },
         { key: 'outcome', label: 'Result' },
       ]}
     >
@@ -220,12 +244,14 @@ function MessageList({
               data-item
               data-f-date={m.receivedOn ?? ''}
               data-f-from={m.fromDomain ?? ''}
+              data-f-kind={EMAIL_KIND_LABEL[emailKind(m)]}
               data-f-outcome={e.headline}
               className={`inbox-card ${q}`}
             >
               <h3>{m.subject || '(no subject)'}</h3>
               <p className="muted small meta">
-                From {m.fromDomain || 'unknown sender'}
+                <span className="chip tiny">{EMAIL_KIND_LABEL[emailKind(m)]}</span> From{' '}
+                {m.fromDomain || 'unknown sender'}
                 {m.receivedOn ? ` · ${longDate(m.receivedOn)}` : ''}
               </p>
               <p>
@@ -240,5 +266,46 @@ function MessageList({
         })}
       </ul>
     </ListingTools>
+  );
+}
+
+/** Chips to show one kind of e-mail (deposit alerts, credit and debit alerts, statements, …), each with how many there are. */
+function KindBar({
+  base,
+  tab,
+  kind,
+  entries,
+}: {
+  base: string;
+  tab: InboxTab;
+  kind: EmailKind | 'all';
+  entries: InboxEntry[];
+}) {
+  const count = new Map<EmailKind, number>();
+  for (const m of entries) count.set(emailKind(m), (count.get(emailKind(m)) ?? 0) + 1);
+  const kinds = EMAIL_KINDS.filter((k) => (count.get(k) ?? 0) > 0 || k === kind);
+  if (entries.length === 0) return null;
+  return (
+    <nav className="outcomebar" aria-label="Show one kind of e-mail">
+      <Link
+        href={`${base}?tab=${tab}`}
+        className={`fchip ${kind === 'all' ? 'on' : ''}`}
+        aria-current={kind === 'all' ? 'true' : undefined}
+        scroll={false}
+      >
+        All kinds <span className="muted small">{entries.length}</span>
+      </Link>
+      {kinds.map((k) => (
+        <Link
+          key={k}
+          href={`${base}?tab=${tab}&k=${k}`}
+          className={`fchip ${kind === k ? 'on' : ''}`}
+          aria-current={kind === k ? 'true' : undefined}
+          scroll={false}
+        >
+          {EMAIL_KIND_LABEL[k]} <span className="muted small">{count.get(k) ?? 0}</span>
+        </Link>
+      ))}
+    </nav>
   );
 }

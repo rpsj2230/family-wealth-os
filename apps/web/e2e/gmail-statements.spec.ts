@@ -94,18 +94,12 @@ test.describe('Import > Fund statement: read my statements from Gmail (public sa
     await noOverflow(page);
   });
 
-  test('statement passwords are write-only: only a count is shown', async ({ page }) => {
+  test('statement passwords live in one place: Settings, linked from here', async ({ page }) => {
     const card = await open(page);
-    await card
-      .getByText('Statement passwords (a fund statement not on your PAN; banks’ are in Settings)')
-      .click();
-    await expect(card.getByText('Anil: 1 saved')).toBeVisible();
-    await expect(card.getByText('Beena: none saved')).toBeVisible();
-    await expect(card.locator('input[name=statementPassword]')).toHaveAttribute('type', 'password');
-    await expect(card.getByText(/never reads a password out of an e-mail/)).toBeVisible();
+    await expect(card.locator('input[name=statementPassword]')).toHaveCount(0);
     await expect(
       card.getByRole('link', { name: 'Settings → Statement passwords' }),
-    ).toHaveAttribute('href', '/settings/statement-passwords');
+    ).toHaveAttribute('href', '/demo/settings/statement-passwords');
     await noOverflow(page);
   });
 
@@ -141,9 +135,6 @@ for (const width of [412, 810]) {
     const card = await open(page);
     await page.addStyleTag({ content: '* { font-family: "DejaVu Sans", sans-serif !important; }' });
     await card.getByText('How to get statements in your Gmail').click();
-    await card
-      .getByText('Statement passwords (a fund statement not on your PAN; banks’ are in Settings)')
-      .click();
     await noOverflow(page);
     await page.goto('/demo/settings?tab=connections');
     await page.addStyleTag({ content: '* { font-family: "DejaVu Sans", sans-serif !important; }' });

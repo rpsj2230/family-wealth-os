@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { runInbox, type InboxIo, type InboxMessage, type InboxRow } from '../src/inbox-run';
+import {
+  runInbox,
+  statementReason,
+  type InboxIo,
+  type InboxMessage,
+  type InboxRow,
+} from '../src/inbox-run';
 import { createAiChain, type AiKeyEntry } from '../src/ai-chain';
 import type { BalanceReading, KnownAccount } from '../src/bank-email';
 import { failure, fakeAiFetch, type FakeReply } from './fake-ai';
@@ -228,7 +234,7 @@ describe('runInbox: rule-based alerts', () => {
   });
 });
 
-describe('runInbox: statements read by AI', () => {
+describe('runInbox: statements are read by rule first; the AI only when the rules do not know the layout', () => {
   const stmt = (o: Partial<InboxMessage> = {}) =>
     msg({
       messageId: 's1',
@@ -237,7 +243,7 @@ describe('runInbox: statements read by AI', () => {
       attachments: [{ filename: 'stmt.pdf', content: new Uint8Array([1]) }],
       ...o,
     });
-  const aiReply = (amount: number | string, last4 = '7240', asOf = '2026-10-25') => ({
+  const aiReply = (amount: number, last4 = '7240', asOf = '2026-10-25') => ({
     choices: [
       {
         message: {
@@ -248,53 +254,79 @@ describe('runInbox: statements read by AI', () => {
       },
     ],
   });
-  const ai = () => chainReplying(() => aiReply(12000)).chain;
+  const unknownLayout = async () => ({
+    outcome: 'failed' as const,
+    reason: 'stmt.pdf: no transaction lines were found in it.',
+  });
 
-  it('applies a plausible AI reading from the bank’s own address, recorded as a statement', async () => {
-    const { io, applied } = fakeIo();
-    const r = await runInbox([stmt()], io, { today: '2026-10-26', ai: ai() });
+  it('read by rule: every line goes in and the AI is never asked', async () => {
+    const { chain, fake } = chainReplying(() => aiReply(12000));
+    const { io, rows } = fakeIo({
+      bankStatementImport: async () => ({
+        outcome: 'imported',
+        reason: 'Bank statement: 1 account, 3 new lines',
+      }),
+    });
+    await runInbox([stmt({ from: 'statements@smallbank.example' })], io, {
+      today: '2026-10-26',
+      ai: chain,
+    });
+    expect(rows[0]).toMatchObject({
+      outcome: 'applied',
+      reason: 'Bank statement: 1 account, 3 new lines',
+    });
+    expect(fake.chatCalls()).toHaveLength(0);
+  });
+
+  it('a layout the rules do not know: the AI reads its balance, and the line says so for the report', async () => {
+    const { chain } = chainReplying(() => aiReply(12000));
+    const { io, rows, applied } = fakeIo({ bankStatementImport: unknownLayout });
+    const r = await runInbox([stmt()], io, { today: '2026-10-26', ai: chain });
     expect(r.applied).toBe(1);
     expect(applied[0]).toMatchObject({ source: 'statement' });
     expect(applied[0]!.reading.source).toBe('ai');
+    expect(rows[0]!.reason).toMatch(/^Bank statement read by AI \(layout not known to the rules\)/);
   });
 
-  it('sends an implausible amount to review', async () => {
-    const { io, applied } = fakeIo();
-    const big = chainReplying(() => aiReply(900_000)).chain;
-    const r = await runInbox([stmt()], io, { today: '2026-10-26', ai: big });
-    expect(applied).toHaveLength(0);
-    expect(r.needsReview).toBe(1);
-  });
-
-  it('sends a statement from an unverified sender to review even if the amount is fine', async () => {
-    const { io, applied } = fakeIo();
-    const r = await runInbox([stmt({ from: 'someone@gmail.com' })], io, {
-      today: '2026-10-26',
-      ai: ai(),
+  it('a locked statement, or one that fits no account, waits for you: the AI is not asked', async () => {
+    const { chain, fake } = chainReplying(() => aiReply(12000));
+    const { io, rows } = fakeIo({
+      bankStatementImport: async () => ({
+        outcome: 'failed',
+        reason: 'stmt.pdf: None of the saved passwords opens it.',
+      }),
     });
+    const r = await runInbox([stmt()], io, { today: '2026-10-26', ai: chain });
+    expect(r.needsReview).toBe(1);
+    expect(rows[0]!.reason).toBe(
+      'Bank statement not read: stmt.pdf: None of the saved passwords opens it.',
+    );
+    expect(fake.chatCalls()).toHaveLength(0);
+  });
+
+  it('a layout the rules do not know and no AI key on: it waits, saying why', async () => {
+    const { io, rows } = fakeIo({ bankStatementImport: unknownLayout });
+    await runInbox([stmt()], io, cfgNoAi);
+    expect(rows[0]).toMatchObject({ outcome: 'needs_review' });
+    expect(rows[0]!.reason).toMatch(/^Bank statement not read: .*no AI key is on/);
+  });
+
+  it('an implausible AI balance still goes to review', async () => {
+    const { chain } = chainReplying(() => aiReply(900_000));
+    const { io, applied } = fakeIo({ bankStatementImport: unknownLayout });
+    const r = await runInbox([stmt()], io, { today: '2026-10-26', ai: chain });
     expect(applied).toHaveLength(0);
     expect(r.needsReview).toBe(1);
   });
 
-  it('explains when there is no AI key, or the PDF is password-protected', async () => {
-    const a = fakeIo();
-    await runInbox([stmt()], a.io, cfgNoAi);
-    expect(a.rows[0]!.reason).toContain('AI key');
-    const b = fakeIo({
-      pdfText: async () => {
-        throw new Error('password required');
-      },
-    });
-    await runInbox([stmt()], b.io, { today: '2026-10-26', ai: ai() });
-    expect(b.rows[0]!.reason).toContain('password-protected');
-  });
-
-  it('never trusts an AI answer that fails validation', async () => {
-    const { io, applied } = fakeIo();
-    const junk = chainReplying(() => aiReply('abc')).chain;
-    const r = await runInbox([stmt()], io, { today: '2026-10-26', ai: junk });
-    expect(applied).toHaveLength(0);
-    expect(r.needsReview).toBe(1);
+  it('every statement e-mail is recorded under "Bank statement", read or not', () => {
+    expect(
+      statementReason({ outcome: 'partial', reason: 'Bank statement: 1 account, 2 new lines' }),
+    ).toMatch(/^Bank statement: /);
+    expect(statementReason({ outcome: 'imported', reason: '' })).toBe('Bank statement: imported');
+    expect(statementReason({ outcome: 'failed', reason: '' })).toBe(
+      'Bank statement not read: no reason given',
+    );
   });
 });
 

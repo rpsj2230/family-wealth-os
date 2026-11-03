@@ -1,7 +1,9 @@
 import { loadContext } from '@/lib/data';
 import { accountsOrder } from '@/lib/accounts-order';
 import { statementPasswordGrid } from '@/lib/statement-password-grid';
-import { removeBankPassword } from './actions';
+import { bankForDomain } from '@fwos/ingest';
+import { bankStatementRows, fundStatementRows, statementReport } from '@/lib/statement-report';
+import { clearFundPasswords, removeBankPassword } from './actions';
 import { StatementPasswordsView } from './View';
 
 export const dynamic = 'force-dynamic';
@@ -21,14 +23,32 @@ export default async function StatementPasswordsPage({
   const sp = await searchParams;
   const { supabase, householdId } = await loadContext();
   if (!householdId) return <p>Create your household on the dashboard first.</p>;
-  const [own, inst, held, saved] = await Promise.all([
-    supabase.from('owners').select('id, display_name').order('created_at'),
+  const since = new Date(Date.now() - 183 * 86_400_000).toISOString().slice(0, 10);
+  const [own, inst, held, saved, counts, mails, scans] = await Promise.all([
+    supabase.from('owners').select('id, display_name, pan_last4').order('created_at'),
     supabase.from('institutions').select('id, name'),
     supabase
       .from('assets')
       .select('id, type, owner_id, institution_id, sort_order, status')
       .in('type', ['bank_account', 'fixed_deposit']),
     supabase.rpc('bank_statement_passwords', { p_household: householdId }),
+    supabase.rpc('statement_password_counts', { p_household: householdId }),
+    // every statement e-mail the inbox job logged (each reason starts "Bank statement"), and the fund statement scans
+    supabase
+      .from('inbox_messages')
+      .select('received_on, from_domain, outcome, reason')
+      .eq('household_id', householdId)
+      .ilike('reason', 'Bank statement%')
+      .gte('received_on', since)
+      .order('received_on', { ascending: false })
+      .limit(300),
+    supabase
+      .from('statement_scans')
+      .select('finished_at, detail')
+      .eq('household_id', householdId)
+      .not('finished_at', 'is', null)
+      .order('finished_at', { ascending: false })
+      .limit(30),
   ]);
   const instName = new Map(
     ((inst.data ?? []) as { id: string; name: string }[]).map((i) => [i.id, i.name]),
@@ -66,10 +86,55 @@ export default async function StatementPasswordsPage({
         a.name.localeCompare(b.name),
     );
   const holders = new Set([...accounts.map((a) => a.ownerId), ...savedRows.map((s) => s.ownerId)]);
-  const people = ((own.data ?? []) as { id: string; display_name: string }[])
-    .filter((o) => holders.has(o.id))
+  const owners = (own.data ?? []) as {
+    id: string;
+    display_name: string;
+    pan_last4: string | null;
+  }[];
+  const extra = new Map(
+    ((counts.data ?? []) as { owner_id: string; saved: number }[]).map((c) => [
+      c.owner_id,
+      c.saved,
+    ]),
+  );
+  // everyone with a bank account, a saved password or a PAN (a fund statement is opened with the PAN)
+  const people = owners
+    .filter((o) => holders.has(o.id) || o.pan_last4 || extra.has(o.id))
     .map((o) => ({ id: o.id, name: o.display_name }));
-  const pick = (v: string | undefined) => (v && UUID.test(v) ? v : undefined);
+  const fund = owners.map((o) => ({
+    ownerId: o.id,
+    panSaved: !!o.pan_last4,
+    extra: extra.get(o.id) ?? 0,
+  }));
+  const report = statementReport([
+    ...bankStatementRows(
+      (
+        (mails.data ?? []) as {
+          received_on: string;
+          from_domain: string | null;
+          outcome: string;
+          reason: string | null;
+        }[]
+      ).map((m) => ({
+        receivedOn: m.received_on,
+        bank: bankForDomain(m.from_domain ?? '') ?? m.from_domain ?? 'Unknown sender',
+        outcome: m.outcome,
+        reason: m.reason,
+      })),
+    ),
+    ...fundStatementRows(
+      ((scans.data ?? []) as { detail: unknown }[]).map((s) => ({
+        items: (Array.isArray(s.detail) ? s.detail : []) as {
+          date: string;
+          registrar: string;
+          person: string | null;
+          outcome: string;
+          text: string;
+        }[],
+      })),
+    ).filter((r) => r.date >= since),
+  ]);
+  const pick = (v: string | undefined) => (v && (UUID.test(v) || v === 'fund') ? v : undefined);
   return (
     <StatementPasswordsView
       people={people}
@@ -78,7 +143,10 @@ export default async function StatementPasswordsPage({
       owner={pick(sp.owner)}
       bank={pick(sp.bank)}
       base="/settings"
+      fund={fund}
+      report={report}
       remove={removeBankPassword}
+      clearFund={clearFundPasswords}
     />
   );
 }

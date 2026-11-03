@@ -164,6 +164,28 @@ test.describe('Bank emails (public sample)', () => {
     await noOverflow(page);
   });
 
+  test('emails are grouped by kind: chips with counts show one kind at a time', async ({
+    page,
+  }) => {
+    await page.goto('/demo/inbox?tab=all');
+    const kinds = page.getByRole('navigation', { name: 'Show one kind of e-mail' });
+    await expect(kinds.getByRole('link', { name: /^All kinds/ })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    await kinds.getByRole('link', { name: /Fund statements \(CAS\)/ }).click();
+    await expect(page).toHaveURL(/tab=all&k=cas/);
+    const list = page.getByRole('region', { name: 'All fetched' });
+    await expect(
+      list.getByRole('heading', { name: 'Consolidated account statement' }),
+    ).toBeVisible();
+    await expect(list.getByRole('heading', { name: /Balance alert/ })).toHaveCount(0);
+    await kinds.getByRole('link', { name: /Balance alerts/ }).click();
+    await expect(list.getByRole('heading', { name: /Balance alert/ }).first()).toBeVisible();
+    await expect(list.getByText('Consolidated account statement')).toHaveCount(0);
+    await noOverflow(page);
+  });
+
   test('skipped messages say why, and the filter narrows them by reason', async ({ page }) => {
     await page.goto('/demo/inbox?tab=skipped');
     await expect(

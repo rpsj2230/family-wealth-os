@@ -3,9 +3,7 @@
 import { useActionState } from 'react';
 import { REQUEST_PAGES, type RequestRegistrar } from '@fwos/ingest';
 import {
-  addStatementPassword,
   cancelRequest,
-  clearStatementPasswords,
   markRequested,
   requestScan,
   setGmailEnabled,
@@ -113,72 +111,5 @@ export function CancelRequest({ id }: { id: string }) {
       </button>
       <Result r={res} pending={false} />
     </form>
-  );
-}
-
-/**
- * “I used a different password”: write-only. The box is cleared after saving, the saved ones are never shown, only how many there
- * are; Remove deletes all of a person’s.
- */
-export function StatementPasswords({
-  people,
-  disabled,
-}: {
-  people: { id: string; name: string; passwords: number }[];
-  disabled: boolean;
-}) {
-  const [res, act, pending] = useActionState(addStatementPassword, null);
-  const [clearRes, clearAct, clearing] = useActionState(clearStatementPasswords, null);
-  return (
-    <div className="gm-pw">
-      <form action={act} aria-busy={pending}>
-        <div className="gm-pwrow">
-          <label className="gm-pick">
-            For
-            <select name="owner" defaultValue={people[0]?.id ?? ''} disabled={disabled}>
-              {people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="gm-pick grow">
-            The password you chose for that statement
-            <input
-              type="password"
-              name="statementPassword"
-              autoComplete="off"
-              maxLength={64}
-              spellCheck={false}
-              disabled={disabled}
-              required
-            />
-          </label>
-          <button className="btn" disabled={disabled || pending}>
-            {pending ? 'Saving…' : 'Save password'}
-          </button>
-        </div>
-        <Result r={res} pending={false} />
-      </form>
-      <ul className="gm-saved small">
-        {people.map((p) => (
-          <li key={p.id}>
-            <span>
-              {p.name}: {p.passwords === 0 ? 'none saved' : `${p.passwords} saved`}
-            </span>
-            {p.passwords > 0 && (
-              <form action={clearAct}>
-                <input type="hidden" name="owner" value={p.id} />
-                <button className="btn ghost compact" disabled={disabled || clearing}>
-                  Remove
-                </button>
-              </form>
-            )}
-          </li>
-        ))}
-      </ul>
-      <Result r={clearRes} pending={false} />
-    </div>
   );
 }

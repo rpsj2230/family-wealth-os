@@ -43,7 +43,7 @@ export function PasswordForm({
         </select>
       </label>
       <label>
-        <span>Bank</span>
+        <span>Bank or statement</span>
         <select name="bank" defaultValue={bank ?? ''} required disabled={disabled}>
           <option value="" disabled>
             Choose…
@@ -53,10 +53,11 @@ export function PasswordForm({
               {b.name}
             </option>
           ))}
+          <option value="fund">Fund statement (CAS)</option>
         </select>
       </label>
       <label className="sp-pw">
-        <span>The password this bank gives this person’s statement</span>
+        <span>The password of this person’s statement</span>
         <input
           ref={box}
           type="password"

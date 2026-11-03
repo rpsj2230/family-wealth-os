@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import type { SkipGroup } from '@fwos/core';
+import { EMAIL_KINDS, type EmailKind, type SkipGroup } from '@fwos/core';
 import { BottomNav, Sidebar } from '@/components/AppNav';
 import { PageHead } from '@/components/PageHead';
 import { DEMO_ACCOUNTS, demoAutomation, demoInbox } from '@/lib/demo-datain';
@@ -21,7 +21,7 @@ const FILTERS = ['all', 'notbalance', 'older', 'dismissed', 'problem'] as const;
 export default async function DemoInbox({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; f?: string }>;
+  searchParams: Promise<{ tab?: string; f?: string; k?: string }>;
 }) {
   const sp = await searchParams;
   const tab: InboxTab = (INBOX_TABS as readonly string[]).includes(sp.tab ?? '')
@@ -29,6 +29,8 @@ export default async function DemoInbox({
     : 'review';
   const filter = ((FILTERS as readonly string[]).includes(sp.f ?? '') ? sp.f : 'all') as
     SkipGroup | 'all';
+  const kind = ((EMAIL_KINDS as readonly string[]).includes(sp.k ?? '') ? sp.k : 'all') as
+    EmailKind | 'all';
   const cards = demoAutomation();
   const entries = demoInbox();
   return (
@@ -57,6 +59,7 @@ export default async function DemoInbox({
             base="/demo/inbox"
             tab={tab}
             filter={filter}
+            kind={kind}
             entries={entries}
             accounts={DEMO_ACCOUNTS}
             automation={cards}

@@ -353,3 +353,59 @@ export function inboxProposal(m: InboxEntry, accounts: AccountChoice[]): InboxPr
   });
   return { proposal, accountId: pick?.id ?? null };
 }
+
+/** What kind of e-mail a logged message is, for grouping the Bank emails page. */
+export type EmailKind = 'deposit' | 'movement' | 'balance' | 'statement' | 'cas' | 'tax' | 'other';
+
+export const EMAIL_KIND_LABEL: Record<EmailKind, string> = {
+  deposit: 'Deposit (FD) alerts',
+  movement: 'Credit / debit alerts',
+  balance: 'Balance alerts',
+  statement: 'Bank statements',
+  cas: 'Fund statements (CAS)',
+  tax: 'Tax statements',
+  other: 'Other',
+};
+
+/** The order the kinds are offered in. */
+export const EMAIL_KINDS: readonly EmailKind[] = [
+  'deposit',
+  'movement',
+  'balance',
+  'statement',
+  'cas',
+  'tax',
+  'other',
+];
+
+/**
+ * The kind of a logged e-mail, from what the reader recorded about it (its reason), the sender's domain and the subject. Pure: the
+ * reader's own words come first, the subject only when they say nothing.
+ */
+export function emailKind(
+  m: Pick<InboxEntry, 'fromDomain' | 'subject' | 'reason' | 'reading'>,
+): EmailKind {
+  const reason = m.reason ?? '';
+  const subject = m.subject ?? '';
+  const domain = (m.fromDomain ?? '').toLowerCase();
+  if (/^Bank statement/i.test(reason)) return 'statement';
+  if (/camsonline|kfintech|karvy|cdslindia|cdslstatement|nsdl|mfcentral/.test(domain)) return 'cas';
+  if (/fund statement|\bCAS\b|consolidated account statement/i.test(`${reason} ${subject}`))
+    return 'cas';
+  if (
+    /26AS|\bAIS\b|annual information statement|tax credit statement/i.test(`${reason} ${subject}`)
+  )
+    return 'tax';
+  if (
+    /deposit paid back|deposits? fit|fixed deposit|term deposit|\bFDs?\b|matur/i.test(
+      `${reason} ${subject}`,
+    )
+  )
+    return 'deposit';
+  if (/^money (in|out)\b/i.test(reason)) return 'movement';
+  if (/debited|credited|withdrawn|spent|transaction alert|\bUPI\b|NEFT|IMPS|RTGS/i.test(subject))
+    return 'movement';
+  if (m.reading || /balance/i.test(`${reason} ${subject}`)) return 'balance';
+  if (/statement/i.test(subject)) return 'statement';
+  return 'other';
+}

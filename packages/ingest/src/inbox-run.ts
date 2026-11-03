@@ -171,6 +171,21 @@ export interface InboxReport {
 /** Where a value came from when the bank itself said it: such a value is only replaced by a newer one from the bank. */
 const BANK_SOURCES = new Set(['email', 'statement', 'cas', 'api']);
 
+/** Every statement e-mail's reason starts with "Bank statement", so the statements report can list them all, read or not. */
+export const STATEMENT_NOT_READ = 'Bank statement not read: ';
+/** A statement whose layout the rules do not know, read by the AI for its balance only (the lines wait for a rule). */
+export const STATEMENT_BY_AI = 'Bank statement read by AI (layout not known to the rules): ';
+/** Reasons a statement waits for you rather than for a rule or the AI: a password, or an account to place it on. */
+const WAITS_FOR_YOU =
+  /password|protected|No account ending|no account at|not on record|is not the account/i;
+export function statementReason(r: {
+  outcome: 'imported' | 'partial' | 'failed';
+  reason: string;
+}): string {
+  if (r.outcome === 'failed') return `${STATEMENT_NOT_READ}${r.reason || 'no reason given'}`;
+  return /^Bank statement/.test(r.reason) ? r.reason : `Bank statement: ${r.reason || 'imported'}`;
+}
+
 export async function runInbox(
   messages: InboxMessage[],
   io: InboxIo,
@@ -394,11 +409,22 @@ export async function runInbox(
       };
       // what a deposit payout in this e-mail did, kept with whatever else the e-mail's line says
       let depositNote: string | null = null;
+      // a statement the rules could not read and the AI read for its balance: said first on its line, so the statements report lists it
+      let statementNote: string | null = null;
       const log = async (row0: Omit<InboxRow, keyof typeof base>) => {
-        const row =
+        const row1 =
           depositNote && row0.reason !== depositNote
             ? { ...row0, reason: row0.reason ? `${depositNote}; ${row0.reason}` : depositNote }
             : row0;
+        const row = statementNote
+          ? {
+              ...row1,
+              reason: (row1.reason ? `${statementNote}; ${row1.reason}` : statementNote).slice(
+                0,
+                300,
+              ),
+            }
+          : row1;
         await io.record({ ...base, ...row });
         if (row.outcome === 'applied') report.applied++;
         else if (row.outcome === 'needs_review') report.needsReview++;
@@ -538,30 +564,33 @@ export async function runInbox(
 
       if (parsed.kind === 'balance') {
         readings = [parsed.reading];
-      } else if (parsed.kind === 'statement' && io.bankStatementImport && bankForDomain(domain)) {
-        // the bank's own statement: every line goes in (not only the balance), opened with the saved passwords, by rule
-        const res = await io.bankStatementImport(m);
-        if (res.outcome !== 'failed' || /password|No account ending/i.test(res.reason)) {
+      } else if (parsed.kind === 'statement') {
+        // Rules first: opened with the saved passwords, placed on its account by the number it prints (or the sender's bank and the
+        // holder's name), every line saved. Only when the rules do not know the statement's layout is the AI asked, for its balance;
+        // it stays on the statements report ("read by AI") so a rule can be written for that layout. A statement that is locked or
+        // fits no account waits for that instead: the AI cannot open a locked PDF either. One not read is tried again on every run.
+        const res = io.bankStatementImport
+          ? await io.bankStatementImport(m)
+          : { outcome: 'failed' as const, reason: 'this run does not import statements' };
+        const layoutUnknown = res.outcome === 'failed' && !WAITS_FOR_YOU.test(res.reason);
+        const pdf =
+          m.attachments.find((a) => a.filename === parsed.hint) ??
+          m.attachments.find((a) => /\.pdf$/i.test(a.filename));
+        if (!layoutUnknown || !chain || !pdf) {
           await log({
             outcome: res.outcome === 'imported' ? 'applied' : 'needs_review',
-            reason: res.reason.slice(0, 300) || 'bank statement imported',
+            reason:
+              `${statementReason(res)}${layoutUnknown && !chain ? ' (no AI key is on to read its balance)' : ''}`.slice(
+                0,
+                300,
+              ),
             reading: null,
             assetId: null,
           });
           continue;
         }
-        // not a statement of transactions the reader knows: read for its balance below, as before
         source = 'statement';
-        const pdf = m.attachments.find((a) => a.filename === parsed.hint);
-        if (!pdf || !chain) {
-          await log({
-            outcome: 'needs_review',
-            reason: res.reason.slice(0, 300),
-            reading: null,
-            assetId: null,
-          });
-          continue;
-        }
+        statementNote = `${STATEMENT_BY_AI}${res.reason}`.slice(0, 200);
         try {
           readings = await readWithAi(
             chain,
@@ -572,42 +601,7 @@ export async function runInbox(
         } catch {
           readings = [];
         }
-        if (readings.length === 0) note = res.reason || 'the AI found no balance in the statement';
-      } else if (parsed.kind === 'statement') {
-        source = 'statement';
-        const pdf = m.attachments.find((a) => a.filename === parsed.hint);
-        if (!pdf) {
-          await log({
-            outcome: 'needs_review',
-            reason: 'statement attachment not found',
-            reading: null,
-            assetId: null,
-          });
-          continue;
-        }
-        if (!chain) {
-          await log({
-            outcome: 'needs_review',
-            reason: 'statement found; add an AI key in Settings, or switch one on, to read it',
-            reading: null,
-            assetId: null,
-          });
-          continue;
-        }
-        let text: string;
-        try {
-          text = await io.pdfText(pdf.content);
-        } catch (e) {
-          await log({
-            outcome: 'needs_review',
-            reason: `PDF could not be opened (${(e as Error).message}); it may be password-protected`,
-            reading: null,
-            assetId: null,
-          });
-          continue;
-        }
-        readings = await readWithAi(chain, `${m.subject}\n${text}`, domain, 'inbox_statement');
-        if (readings.length === 0) note = 'the AI found no balance in the statement';
+        if (readings.length === 0) note = 'the AI found no balance in it either';
       } else if (!chain) {
         // every email under the label is shown, never dropped: with no AI to read an unknown format, it waits for you to type the number
         await log({
