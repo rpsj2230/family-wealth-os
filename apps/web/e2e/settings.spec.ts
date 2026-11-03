@@ -30,6 +30,19 @@ test.describe('Settings (public sample)', () => {
     }
   });
 
+  test('Statement passwords is in the Settings list, on every section, and opens its page', async ({
+    page,
+  }) => {
+    await page.goto('/demo/settings?tab=people');
+    const nav = page.getByRole('navigation', { name: 'Settings sections' });
+    await nav.getByRole('link', { name: 'Statement passwords' }).click();
+    await expect(page).toHaveURL(/\/demo\/settings\/statement-passwords/);
+    await expect(
+      page.getByRole('heading', { name: 'Statement passwords', level: 1 }),
+    ).toBeVisible();
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+  });
+
   test('an address with no section opens the Setup view', async ({ page }) => {
     await page.goto('/demo/settings');
     await expect(page.getByRole('heading', { name: 'Setup', level: 2, exact: true })).toBeVisible();

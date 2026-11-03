@@ -132,7 +132,7 @@ export function InboxBoard({
           <MessageList
             entries={ofKind(entries)}
             demo={demo}
-            empty={kind === 'all' ? 'No email has been fetched yet.' : 'No email of this kind.'}
+            empty={kind === 'all' ? 'No email has been fetched yet.' : emptyKind(kind)}
           />
         </section>
       )}
@@ -283,8 +283,8 @@ function KindBar({
 }) {
   const count = new Map<EmailKind, number>();
   for (const m of entries) count.set(emailKind(m), (count.get(emailKind(m)) ?? 0) + 1);
-  const kinds = EMAIL_KINDS.filter((k) => (count.get(k) ?? 0) > 0 || k === kind);
-  if (entries.length === 0) return null;
+  // every kind is offered, with 0 where none came, so it is plain what has and has not arrived
+  const kinds = EMAIL_KINDS;
   return (
     <nav className="outcomebar" aria-label="Show one kind of e-mail">
       <Link
@@ -299,7 +299,7 @@ function KindBar({
         <Link
           key={k}
           href={`${base}?tab=${tab}&k=${k}`}
-          className={`fchip ${kind === k ? 'on' : ''}`}
+          className={`fchip ${kind === k ? 'on' : ''} ${(count.get(k) ?? 0) === 0 ? 'none' : ''}`}
           aria-current={kind === k ? 'true' : undefined}
           scroll={false}
         >
@@ -308,4 +308,14 @@ function KindBar({
       ))}
     </nav>
   );
+}
+
+/** What an empty kind means, and where to look instead. */
+function emptyKind(kind: EmailKind): string {
+  if (kind === 'cas')
+    return 'No fund statement came under the label. Fund statements are also read straight from your mailbox: every one, read or not, is listed under Settings → Statement passwords → Statements received by e-mail.';
+  if (kind === 'statement')
+    return 'No bank statement came under the label yet. Make sure your banks’ e-statements get the label (Automation tab); every one, read or not, is also listed under Settings → Statement passwords.';
+  if (kind === 'tax') return 'No Form 26AS or AIS came under the label.';
+  return 'No email of this kind.';
 }

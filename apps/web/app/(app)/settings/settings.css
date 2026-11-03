@@ -589,3 +589,11 @@ ol.aikeys {
   font-size: 13px;
   margin: 8px 0 0;
 }
+/* a page of its own (statement passwords, alert formats): set apart from the sections, with an arrow */
+.setnav-item.setnav-page {
+  border-style: dashed;
+}
+.setnav-item.setnav-page::after {
+  content: '→';
+  color: var(--muted);
+}

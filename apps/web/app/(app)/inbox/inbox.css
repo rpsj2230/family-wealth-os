@@ -65,3 +65,7 @@
   font-weight: 700;
   outline: 2px solid #f59e0b;
 }
+/* a kind with no e-mail yet: still offered, quieter */
+.fchip.none:not(.on) {
+  opacity: 0.6;
+}

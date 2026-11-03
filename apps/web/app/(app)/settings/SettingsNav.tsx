@@ -41,6 +41,19 @@ export function SettingsNav({
           </Link>
         );
       })}
+      {/* pages of their own, reached from here too */}
+      <Link
+        href={`${base}/statement-passwords`}
+        className="setnav-item setnav-page"
+        data-testid="nav-statement-passwords"
+      >
+        <span>Statement passwords</span>
+      </Link>
+      {base === '/settings' && (
+        <Link href="/settings/alert-formats" className="setnav-item setnav-page">
+          <span>Bank alert formats</span>
+        </Link>
+      )}
     </nav>
   );
 }

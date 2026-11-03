@@ -169,6 +169,19 @@ test.describe('Bank emails (public sample)', () => {
   }) => {
     await page.goto('/demo/inbox?tab=all');
     const kinds = page.getByRole('navigation', { name: 'Show one kind of e-mail' });
+    // every kind is offered, even one with no e-mail yet
+    for (const k of [
+      'Deposit (FD) alerts',
+      'Credit / debit alerts',
+      'Balance alerts',
+      'Bank statements',
+      'Fund statements (CAS)',
+      'Tax statements',
+    ])
+      await expect(
+        kinds.getByRole('link', { name: new RegExp(`^${k.replace(/[()/]/g, '\\$&')}`) }),
+      ).toBeVisible();
+    await expect(kinds.getByRole('link', { name: /^Tax statements 0/ })).toBeVisible();
     await expect(kinds.getByRole('link', { name: /^All kinds/ })).toHaveAttribute(
       'aria-current',
       'true',
