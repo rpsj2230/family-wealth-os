@@ -166,8 +166,16 @@ export default async function AccountsPage({
   );
   const assumed = rows.filter((r) => r.kindInferred).length;
   const month = today.toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' });
+  // up to date: a balance to the last day of last month or later (a month's statement comes after it ends)
+  const lastMonthEnd = new Date(
+    Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 0),
+  ).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  // each person's money in banks (the same rows the overview adds up), not their whole net worth
   const totals = Object.fromEntries(
-    Object.entries(portfolio.netWorth.byOwner).map(([id, v]) => [id, formatInrCompact(v)]),
+    bankFiguresBy(all, 'owner', today.toISOString().slice(0, 10)).map((r) => [
+      r.key,
+      formatInrCompact(r.current),
+    ]),
   );
 
   const pills = [
@@ -178,7 +186,7 @@ export default async function AccountsPage({
         }
       : { label: 'Nothing waiting', tone: 'ok' as const },
     {
-      label: `${overview.banksDone} of ${overview.banks} banks updated in ${month}`,
+      label: `${overview.banksDone} of ${overview.banks} banks up to date (to ${lastMonthEnd} or later)`,
       tone: 'info' as const,
     },
   ];

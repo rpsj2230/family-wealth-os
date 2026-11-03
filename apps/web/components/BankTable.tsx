@@ -347,14 +347,16 @@ export function BankTable({
                 </span>
               ) : b.doneThisMonth ? (
                 <span className="pill ok" data-testid="bank-updated">
-                  {b.accountsTotal > 1 ? `All ${b.accountsTotal} accounts updated` : 'Updated'}
+                  {b.accountsTotal > 1
+                    ? `All ${b.accountsTotal} accounts up to date`
+                    : 'Up to date'}
                   {b.oldestUpdated ? ` · ${fmtDate(b.oldestUpdated)}` : ''}
                 </span>
               ) : (
                 <span className="pill warn" data-testid="bank-updated">
                   {b.accountsTotal > 1
-                    ? `${b.accountsCurrent} of ${b.accountsTotal} accounts updated this month`
-                    : 'Not updated this month'}
+                    ? `${b.accountsCurrent} of ${b.accountsTotal} accounts up to date`
+                    : 'Not up to date'}
                   {b.oldestUpdated
                     ? ` · oldest ${fmtDate(b.oldestUpdated)}`
                     : b.accountsTotal > 0

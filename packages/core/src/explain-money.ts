@@ -656,9 +656,9 @@ export function bankFigure(
     case 'updated':
       return explain({
         id,
-        title: 'Balances updated this month',
-        what: 'How many banks have had their balances recorded this month, and what still needs you.',
-        how: `${o.banksDone} of ${exPlural(o.banks, 'bank')} are done. ${exPlural(o.staleBalances, 'balance')} ${o.staleBalances === 1 ? 'is' : 'are'} older than ${o.staleBalances === 1 ? 'its' : 'their'} window and ${exPlural(o.toConfirm, 'deposit')} ${o.toConfirm === 1 ? 'is' : 'are'} to confirm: ${exPlural(o.needsYou, 'item')} need you.`,
+        title: 'Banks up to date',
+        what: 'How many banks have every account’s balance to the end of last month or later (a month’s statement comes after the month ends), and what still needs you.',
+        how: `${o.banksDone} of ${exPlural(o.banks, 'bank')} are up to date. ${exPlural(o.staleBalances, 'balance')} ${o.staleBalances === 1 ? 'is' : 'are'} older than ${o.staleBalances === 1 ? 'its' : 'their'} window and ${exPlural(o.toConfirm, 'deposit')} ${o.toConfirm === 1 ? 'is' : 'are'} to confirm: ${exPlural(o.needsYou, 'item')} need you.`,
         inputs: [
           {
             label: 'Oldest balance recorded',

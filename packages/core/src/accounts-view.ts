@@ -380,7 +380,11 @@ export function buildBankBlocks(i: BuildInput): BankBlock[] {
   const excludedIds = new Set(i.portfolio.netWorth.excluded.map((e) => e.assetId));
   const todayIso = i.today.toISOString().slice(0, 10);
   const hideAfter = i.hideMaturedAfterDays ?? DEFAULT_CONFIG.deposits.hideMaturedAfterDays;
+  // a bank's statement for a month arrives after the month ends: a balance to the last day of last month or later is up to date
   const monthStart = `${i.today.toISOString().slice(0, 7)}-01`;
+  const upToDate = new Date(Date.parse(`${monthStart}T00:00:00Z`) - 86_400_000)
+    .toISOString()
+    .slice(0, 10);
   const NONE = OTHER_HOLDINGS_KEY;
   let seq = 0;
 
@@ -592,7 +596,7 @@ export function buildBankBlocks(i: BuildInput): BankBlock[] {
       }
       if (r.status === 'closed' || r.status === 'stopped') continue;
       if (r.stale) needsYou++;
-      if (r.kind === 'cash' && !(r.asOf && r.asOf >= monthStart)) done = false;
+      if (r.kind === 'cash' && !(r.asOf && r.asOf >= upToDate)) done = false;
       if (r.asOf && (!lastUpdated || r.asOf > lastUpdated)) lastUpdated = r.asOf;
       if (r.kind === 'cash') {
         accountsTotal++;
@@ -600,7 +604,7 @@ export function buildBankBlocks(i: BuildInput): BankBlock[] {
         // 1st) brings the account up to that day too, as its value follows it. A movement you typed does not.
         const balanceOn =
           r.balance && r.source.kind === 'auto' ? r.asOf : (r.balance?.asOf ?? r.asOf);
-        if (balanceOn && balanceOn >= monthStart) accountsCurrent++;
+        if (balanceOn && balanceOn >= upToDate) accountsCurrent++;
         // an account with no balance at all makes the bank's oldest date unknown: it is "not updated"
         if (!balanceOn) oldestUpdated = '0000-00-00';
         else if (!oldestUpdated || balanceOn < oldestUpdated) oldestUpdated = balanceOn;

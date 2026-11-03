@@ -73,8 +73,12 @@ export default async function DemoAccounts({
     true,
     growth,
   );
+  // each person's money in banks (the same rows the overview adds up), not their whole net worth
   const totals = Object.fromEntries(
-    Object.entries(portfolio.netWorth.byOwner).map(([id, v]) => [id, formatInrCompact(v)]),
+    bankFiguresBy(blocks, 'owner', DEMO_TODAY.toISOString().slice(0, 10)).map((r) => [
+      r.key,
+      formatInrCompact(r.current),
+    ]),
   );
   const rows = withoutHiddenDeposits(blocks, showAll).blocks.flatMap((b) =>
     b.sections.flatMap((s) => s.rows),
@@ -104,7 +108,7 @@ export default async function DemoAccounts({
               ? { label: `${overview.needsYou} need you`, tone: 'warn' }
               : { label: 'Nothing waiting', tone: 'ok' },
             {
-              label: `${overview.banksDone} of ${overview.banks} banks updated in October`,
+              label: `${overview.banksDone} of ${overview.banks} banks up to date (to 30 Sept or later)`,
               tone: 'info',
             },
           ]}
