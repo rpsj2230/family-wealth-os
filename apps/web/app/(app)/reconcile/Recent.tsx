@@ -218,6 +218,32 @@ export function Recent({
         )}
       </section>
 
+      {q.awaiting.length > 0 && (
+        <section className="card rc" aria-labelledby="rc-wait">
+          <h2 id="rc-wait">Waiting for the bank’s statement ({q.awaiting.length})</h2>
+          <p className="muted small">
+            These balances changed after the last statement on file. Nothing is asked: the bank’s
+            next statement shows what moved and settles each one by itself. One is asked only if the
+            statement is due and has not come, or does not account for the change.
+          </p>
+          <ul className="rc-list rc-wait">
+            {q.awaiting.map((w) => (
+              <li key={`${w.assetId}-${w.to.date}`} className="rc-item">
+                <div className="rc-what">
+                  <AssetLink id={w.assetId} name={w.name} sample={sample} />
+                  <div className="rc-amt">{signed(w.difference)}</div>
+                  <p className="muted small">
+                    {formatInr(Math.round(w.from.amount))} on {niceDate(w.from.date)} →{' '}
+                    {formatInr(Math.round(w.to.amount))} on {niceDate(w.to.date)}. Statements on
+                    file up to {niceDate(w.statementsTo)}; the next is due by {niceDate(w.dueBy)}.
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="card rc" aria-labelledby="rc-b">
         <h2 id="rc-b">Balances that changed more than expected</h2>
         <p className="muted small">

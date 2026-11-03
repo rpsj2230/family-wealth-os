@@ -16,6 +16,7 @@ import {
   linesSince,
   loadFeedStatus,
   loadLineAmounts,
+  loadStatementEnds,
   loadSettings,
 } from '@fwos/data';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -84,8 +85,11 @@ export async function MovementsView({
     supabase as unknown as SupabaseClient,
     linesSince(today, recentDays),
   );
+  const statementsTo = await loadStatementEnds(supabase as unknown as SupabaseClient);
   const q = reconcileQueue({
     lines: lineAmounts,
+    statementsTo,
+    dueDays: config.statements.dueDays,
     position,
     moves: loaded.engine.moves,
     tolerance: config.estimates.unexplainedTolerance,

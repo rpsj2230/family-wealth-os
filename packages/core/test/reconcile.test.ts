@@ -202,7 +202,7 @@ describe('reconcileQueue: transfers between the family’s own accounts are pair
     expect(q.balances.every((b) => !b.pair)).toBe(true);
   });
 
-  it('a fall that matches a new deposit booked within the window is offered as its funding', () => {
+  it('a fall that matches a new deposit booked at the same bank within the window is settled by it, not asked', () => {
     const fdNew = base({
       assetId: 'fd-new',
       type: 'fixed_deposit',
@@ -225,10 +225,35 @@ describe('reconcileQueue: transfers between the family’s own accounts are pair
       sinceDays: 120,
       pairDays: 3,
     });
+    expect(q.balances.find((b) => b.assetId === 'rbl')).toBeUndefined();
+    expect(q.funding.find((f) => f.assetId === 'fd-new')).toBeUndefined();
+  });
+
+  it('a deposit at another bank is still only offered as the funding, not assumed', () => {
+    const fdElse = base({
+      assetId: 'fd-else',
+      type: 'fixed_deposit',
+      name: 'Deposit elsewhere',
+      institutionId: 'otherbank',
+      fd: {
+        principal: 556_750,
+        rate: 0.07,
+        bookedOn: '2026-10-27',
+        maturityOn: '2027-10-27',
+        compounding: 'quarterly',
+        bankMaturityAmount: null,
+        endedOn: null,
+      },
+    });
+    const q = reconcileQueue({
+      position: position([rbl, fdElse]),
+      moves: [],
+      tolerance: 500,
+      sinceDays: 120,
+      pairDays: 3,
+    });
     const fall = q.balances.find((b) => b.assetId === 'rbl')!;
-    expect(fall.suggestions[0]).toMatchObject({ kind: 'fd_funding', assetId: 'fd-new' });
-    expect(q.funding[0]!.suggestion).toMatchObject({ assetId: 'rbl' });
-    expect(q.funding[0]!.suggestion!.why).toContain('the same sum left RBL savings');
+    expect(fall.suggestions[0]).toMatchObject({ kind: 'fd_funding', assetId: 'fd-else' });
   });
 });
 
@@ -356,5 +381,97 @@ describe('reconcileQueue: a new deposit the bank lines show being paid for is no
         { assetId: 'eq-sb1', date: '2026-09-01', amount: -500_000 },
       ]),
     ).toEqual(['eq-fd1', 'eq-fd2', 'eq-fd3', 'yes-fd']);
+  });
+});
+
+describe('reconcileQueue: a drop the statements or the deposits explain is not asked', () => {
+  const acct = (records: { date: string; amount: number }[]) =>
+    base({
+      assetId: 'acct',
+      type: 'bank_account',
+      last4: '5465',
+      records: records.map((r) => rec(r.date, r.amount)),
+    });
+
+  it('a drop after the last statement waits for the bank’s statement until it is due, then is asked', () => {
+    const position = {
+      assets: [
+        acct([
+          { date: '2026-10-12', amount: 9_216 },
+          { date: '2026-10-26', amount: 0 },
+        ]),
+      ],
+      config: cfg,
+    };
+    const q = reconcileQueue({
+      position,
+      moves: [],
+      tolerance: 500,
+      sinceDays: 120,
+      statementsTo: { acct: '2026-10-12' },
+      dueDays: 10,
+    });
+    expect(q.balances).toHaveLength(0);
+    expect(q.awaiting).toHaveLength(1);
+    expect(q.awaiting[0]).toMatchObject({ statementsTo: '2026-10-12', dueBy: '2026-11-10' });
+    expect(q.count).toBe(0);
+    // once the statement is overdue, it is asked
+    const late = reconcileQueue({
+      position: { ...position, config: { ...cfg, today: '2026-11-11' } },
+      moves: [],
+      tolerance: 500,
+      sinceDays: 120,
+      statementsTo: { acct: '2026-10-12' },
+      dueDays: 10,
+    });
+    expect(late.awaiting).toHaveLength(0);
+    expect(late.balances).toHaveLength(1);
+  });
+
+  it('an account whose statements do not come in is asked at once', () => {
+    const position = {
+      assets: [
+        acct([
+          { date: '2026-10-12', amount: 9_216 },
+          { date: '2026-10-26', amount: 0 },
+        ]),
+      ],
+      config: cfg,
+    };
+    const q = reconcileQueue({ position, moves: [], tolerance: 500, sinceDays: 120 });
+    expect(q.balances).toHaveLength(1);
+    expect(q.awaiting).toHaveLength(0);
+  });
+
+  it('money moved into deposits opened from the account in between is explained, and the deposits are not asked where their money came from', () => {
+    const dep = (id: string, principal: number) =>
+      base({
+        assetId: id,
+        type: 'fixed_deposit',
+        linkedLast4: '5465',
+        fd: {
+          principal,
+          rate: 0.07,
+          bookedOn: '2026-10-15',
+          maturityOn: '2027-10-15',
+          compounding: 'simple',
+          bankMaturityAmount: null,
+          endedOn: null,
+        },
+      });
+    const position = {
+      assets: [
+        acct([
+          { date: '2026-10-01', amount: 600_000 },
+          { date: '2026-10-26', amount: 0 },
+        ]),
+        dep('d1', 400_000),
+        dep('d2', 200_000),
+      ],
+      config: cfg,
+    };
+    const q = reconcileQueue({ position, moves: [], tolerance: 500, sinceDays: 120 });
+    expect(q.balances).toHaveLength(0);
+    expect(q.funding).toHaveLength(0);
   });
 });

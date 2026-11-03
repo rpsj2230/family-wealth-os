@@ -15,6 +15,7 @@ import {
   ledgerMovesFor,
   linesSince,
   loadLineAmounts,
+  loadStatementEnds,
   loadPositionInput,
   loadSettings,
   pageAll,
@@ -262,6 +263,8 @@ export async function loadHome(
         tolerance: settings.config.estimates.unexplainedTolerance,
         sinceDays,
         pairDays: settings.config.estimates.transferPairDays,
+        statementsTo: await loadStatementEnds(supabase as unknown as SupabaseClient),
+        dueDays: settings.config.statements.dueDays,
       });
       return {
         balances: q.balances.length,

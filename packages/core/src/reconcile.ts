@@ -55,12 +55,36 @@ export interface FundingItem {
   suggestion: { assetId: string; name: string; why: string } | null;
 }
 
+/** A balance change the bank's own statement will show, not yet in: nothing is asked until the statement is due. */
+export interface AwaitingItem {
+  assetId: string;
+  name: string;
+  ownerId: string;
+  from: { date: string; amount: number };
+  to: { date: string; amount: number };
+  difference: number;
+  /** the last day the account's statements on file cover */
+  statementsTo: string;
+  /** the day the statement covering the new balance is due (the month's end plus the days in Settings) */
+  dueBy: string;
+}
+
 export interface ReconcileQueue {
   proceeds: ProceedsItem[];
   balances: BalanceItem[];
   funding: FundingItem[];
+  /** changes waiting for the bank's statement, shown but not asked (not counted) */
+  awaiting: AwaitingItem[];
   count: number;
 }
+
+/** The last day of the month a date falls in. */
+const monthEnd = (iso: string) => {
+  const d = new Date(`${iso.slice(0, 7)}-01T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + 1);
+  d.setUTCDate(0);
+  return d.toISOString().slice(0, 10);
+};
 
 export interface QueueMove {
   movedOn: string;
@@ -114,6 +138,13 @@ export function reconcileQueue(args: {
    * is the line's own matter: a line that needs an answer is asked once, on the line (Bank statements), never again as a balance.
    */
   lines?: readonly { assetId: string; date: string; amount: number }[];
+  /**
+   * The last day each account's bank statements on file cover (accounts whose statements come in). A change after that day is shown
+   * as waiting for the statement, not asked, until the statement is due: the bank's lines will say what it was.
+   */
+  statementsTo?: Readonly<Record<string, string>>;
+  /** Settings: how many days after a month ends its statement is due */
+  dueDays?: number;
 }): ReconcileQueue {
   const { position, moves } = args;
   const c = position.config;
@@ -212,6 +243,9 @@ export function reconcileQueue(args: {
 
   // 2. actual balances that do not match the estimate
   const balances: BalanceItem[] = [];
+  const awaiting: AwaitingItem[] = [];
+  /** deposits whose money is the drop of the account they were opened from */
+  const fundedByDrop = new Set<string>();
   const awaitingAmounts = proceeds.map((p) => ({
     kind: 'fd_proceeds' as const,
     amount: p.amount,
@@ -248,6 +282,42 @@ export function reconcileQueue(args: {
           apart(m.movedOn, cur.date) <= pairDays,
       );
       if (settled) continue;
+      // money moved into deposits opened from this account in between: the deposits are where it went
+      if (r.difference < 0) {
+        const opened = position.assets.filter(
+          (d) =>
+            d.fd &&
+            d.status !== 'gifted' &&
+            d.ownerId === a.ownerId &&
+            ((!!a.last4 && d.linkedLast4 === a.last4) ||
+              (!!a.institutionId && d.institutionId === a.institutionId)) &&
+            d.fd.bookedOn > prev.date &&
+            d.fd.bookedOn <= cur.date,
+        );
+        const total = opened.reduce((t, d) => t + d.fd!.principal, 0);
+        if (opened.length > 0 && same(total, r.difference)) {
+          for (const d of opened) fundedByDrop.add(d.assetId);
+          continue;
+        }
+      }
+      // the bank's statement for these days is still to come: it will show what moved
+      const coveredTo = args.statementsTo?.[a.assetId];
+      if (coveredTo && coveredTo < cur.date) {
+        const dueBy = addDaysIso(monthEnd(cur.date), args.dueDays ?? 10);
+        if (today <= dueBy) {
+          awaiting.push({
+            assetId: a.assetId,
+            name: a.name,
+            ownerId: a.ownerId,
+            from: r.baseline,
+            to: r.actual,
+            difference: r.difference,
+            statementsTo: coveredTo,
+            dueBy,
+          });
+          continue;
+        }
+      }
       balances.push({
         assetId: a.assetId,
         name: a.name,
@@ -330,6 +400,8 @@ export function reconcileQueue(args: {
     if (fromProceeds) continue;
     // the bank's own line shows the money leaving an account for it
     if (paid.has(a.assetId)) continue;
+    // the account it was opened from fell by its sum in the same days
+    if (fundedByDrop.has(a.assetId)) continue;
     const acct =
       position.assets.find(
         (x) =>
@@ -433,6 +505,7 @@ export function reconcileQueue(args: {
     proceeds: proceeds.sort((x, y) => y.outOn.localeCompare(x.outOn)),
     balances: balances.sort((x, y) => y.to.date.localeCompare(x.to.date)),
     funding: funding.sort((x, y) => y.bookedOn.localeCompare(x.bookedOn)),
+    awaiting: awaiting.sort((x, y) => y.to.date.localeCompare(x.to.date)),
     count: proceeds.length + balances.length + funding.length,
   };
 }

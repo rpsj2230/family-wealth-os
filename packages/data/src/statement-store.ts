@@ -483,3 +483,14 @@ export function linesSince(today: string, sinceDays: number): string {
     .toISOString()
     .slice(0, 10);
 }
+
+/** The last day each account's bank statements on file cover (by the statement's printed period), for the Explain movements queue. */
+export async function loadStatementEnds(supabase: SupabaseClient): Promise<Record<string, string>> {
+  const rows = await pageAll<{ asset_id: string; to_on: string }>((from, to) =>
+    supabase.from('bank_statements').select('asset_id, to_on').order('id').range(from, to),
+  );
+  const out: Record<string, string> = {};
+  for (const r of rows)
+    if (!out[r.asset_id] || r.to_on > out[r.asset_id]!) out[r.asset_id] = r.to_on;
+  return out;
+}
