@@ -36,5 +36,5 @@ jobs:
         run: |
           url="$(scripts/db-url.sh)"
           supabase migration list --db-url "$url" || true
-          supabase db push --db-url "$url"
+          supabase db push --db-url "$url" --yes
           supabase migration list --db-url "$url"
