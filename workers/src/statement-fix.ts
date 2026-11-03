@@ -37,6 +37,21 @@ async function main() {
   const rbl = bankIds('rbl');
   const au = bankIds('aubank');
   console.log(`Banks matched: RBL ${rbl.length}, AU ${au.length}`);
+  for (const [name, ids] of [
+    ['RBL', rbl],
+    ['AU', au],
+  ] as const) {
+    const all = must(
+      await db
+        .from('assets')
+        .select('identifier_last4, status, type')
+        .in('institution_id', ids as string[]),
+      'accounts',
+    ) as { identifier_last4: string | null; status: string; type: string }[];
+    console.log(
+      `${name} on record: ${all.map((a) => `${a.type === 'bank_account' ? '' : `${a.type} `}…${a.identifier_last4 ?? '(none)'} ${a.status}`).join(', ')}`,
+    );
+  }
 
   const rblAcc = must(
     await db
