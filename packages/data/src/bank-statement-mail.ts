@@ -97,6 +97,8 @@ export async function importBankStatementMail(
       problems.push(`${label(a.filename)}: no transaction lines were found in it.`);
       continue;
     }
+    // its layout (amounts masked) is kept with the e-mail, read or not: the shape of each bank's statement, to write its format from
+    layout ??= (opened.stmt as { maskedLayout?: string }).maskedLayout;
     // the PDF's own account number first; then one it prints masked ("15XXXXXXX258"); last, the digits in the file's name, which
     // may be a customer ID rather than the account's
     const pick = pickStatementAccount(
