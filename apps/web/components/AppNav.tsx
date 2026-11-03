@@ -46,7 +46,7 @@ export const GROUPS: { title: string; items: Item[] }[] = [
     title: 'What we hold',
     items: [
       { href: '/accounts', label: 'Accounts', icon: Landmark },
-      { href: '/deposits', label: 'Deposits and insurance', icon: ShieldCheck },
+      { href: '/deposits', label: 'Deposits', icon: ShieldCheck },
       { href: '/investments', label: 'Investments', icon: TrendingUp },
       { href: '/reports', label: 'Reports', icon: Table2 },
       { href: '/others', label: 'Lent, policies, property', icon: HandCoins },
