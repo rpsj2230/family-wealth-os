@@ -15,7 +15,7 @@ import {
   openBankStatement,
   orderForSender,
   readStatementText,
-  readStatementWithFormats,
+  readStatementParts,
   senderDomain,
   unwrapForward,
   type BankStatement,
@@ -71,8 +71,10 @@ async function main() {
         if (!pdfs.length) continue;
         const fw = unwrapForward(p.subject ?? '', p.text ?? '');
         const from = fw.found && fw.originalFrom ? fw.originalFrom : (p.from?.text ?? '');
-        const bank = bankForDomain(senderDomain(from));
-        if (!bank) continue;
+        const domain = senderDomain(from);
+        // fund statements (CAS) and tax files are not bank statements
+        if (/cams|kfintech|karvy|cdsl|nsdl|mfcentral|incometax|traces/i.test(domain)) continue;
+        const bank = bankForDomain(domain) ?? domain;
         const candidates = orderForSender(passwords, from);
         for (const a of pdfs) {
           n++;
@@ -94,7 +96,15 @@ async function main() {
           }
           const lines = text.split('\n');
           const std = readStatementText(lines);
-          const fmt = readStatementWithFormats(lines, formats);
+          const parts = readStatementParts(lines, formats);
+          const fmt = parts[0]!;
+          if (parts.length > 1) {
+            console.log(`Format: ${fmt.formatName}. ${parts.length} accounts in one PDF:`);
+            for (const pt of parts)
+              console.log(
+                `  account …${pt.last4 ?? '?'}: ${pt.lines.length} lines, ${pt.breaks} breaks, ${pt.from} to ${pt.to}, opening ${pt.opening === null ? 'no' : 'yes'}, warnings ${pt.warnings.length}${pt.warnings.map((w) => ` [${safeLine(w.replace(/\d/g, '9'))}]`).join('')}`,
+              );
+          }
           const same = key(std) === key(fmt);
           const narr = fmt.lines.filter((l, i) => std.lines[i]?.narration !== l.narration).length;
           console.log(
@@ -107,7 +117,7 @@ async function main() {
             `With format:    ${fmt.lines.length} lines, ${fmt.breaks} breaks, ${fmt.from} to ${fmt.to}, last4 ${fmt.last4 ?? '-'}, opening ${fmt.opening === null ? 'no' : 'yes'}`,
           );
           console.log(
-            `Same money on the same days: ${same ? 'yes' : 'NO'}; narrations that differ: ${narr}; warnings: ${fmt.warnings.length}`,
+            `Same money on the same days as the standard rules: ${same ? 'yes' : 'NO'}; narrations that differ: ${narr}; warnings: ${fmt.warnings.length}`,
           );
           for (const w of fmt.warnings)
             console.log(`  warning: ${safeLine(w.replace(/\d/g, '9'))}`);

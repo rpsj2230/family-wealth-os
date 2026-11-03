@@ -14,6 +14,7 @@
  *
  * Pure apart from opening the file: no database, no AI.
  */
+import { addDaysIso } from '@fwos/core';
 import { gridsFromXls } from './xls-binary';
 import ExcelJS from 'exceljs';
 import { casPdfText } from './cas-pdf';
@@ -485,6 +486,8 @@ export function readStatementGrid(grid: Cell[][]): BankStatement {
 const LEAD_DATE = /^(\d{1,2}[/\-. ](?:\d{1,2}|[A-Za-z]{3,4})[/\-. ,]*(?:\d{4}|\d{2}))(?![\d])\s*/;
 const MONEY = /[-(]?(?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{2}\)?(?:\s*(?:Cr|Dr|CR|DR)\.?)?/g;
 const HAS_MONEY = new RegExp(MONEY.source);
+/** the heading of a table of deposits (term or fixed), printed by some banks after the transactions */
+export const TABLE_OF_DEPOSITS = /^\s*(?:term|fixed)\s+deposits?\s+(?:details|summary)\b/i;
 
 /**
  * Reads a statement from the lines of text of a PDF. A line that starts with a date and ends with money is a transaction; the last
@@ -496,20 +499,46 @@ export function readStatementText(textLines: string[]): BankStatement {
   const warnings: string[] = [];
   const last4 = accountLast4(textLines.slice(0, 40));
   let prev: number | null = null;
-  for (const l of textLines.slice(0, 80)) {
+  // the opening balance: the first line that names it with an amount (a heading that names it without one, "Opening Balance Number
+  // of Withdrawals...", is passed over)
+  const head = textLines.slice(0, 120);
+  for (const [i, l] of head.entries()) {
     if (/opening balance|balance b\/f|brought forward/i.test(l)) {
       const nums = l.match(MONEY);
-      if (nums && nums.length > 0) prev = statementAmount(nums[nums.length - 1]!);
-      break;
+      if (nums && nums.length > 0) {
+        prev = statementAmount(nums[nums.length - 1]!);
+        break;
+      }
+      // a heading of figures that starts with the opening balance, its amounts on the line below ("Opening Balance Withdrawals
+      // Deposits Closing Balance" over "1,000.00 200.00 0.00 800.00"): the first of them
+      const below = head[i + 1] ?? '';
+      const figures = below.match(MONEY) ?? [];
+      if (
+        /^\s*opening balance/i.test(l) &&
+        figures.length >= 2 &&
+        below.replace(MONEY, '').replace(/[\s`₹]|\(INR\)|INR|Rs\.?/gi, '') === ''
+      ) {
+        prev = statementAmount(figures[0]!);
+        break;
+      }
     }
   }
+  // the printed period: a line dated well outside it is not a transaction of this statement (a deposit's opening day in a table of
+  // deposits printed after the transactions), when the period holds most of the lines (below)
+  const period = statementPeriod(textLines.slice(0, 80).join('\n'));
+  const inPeriod = (d: string) =>
+    !period || (d >= addDaysIso(period.from, -3) && d <= addDaysIso(period.to, 5));
   interface Raw {
     date: string;
     narration: string;
     amounts: number[];
   }
+  let outside = 0;
   const raws: Raw[] = [];
   for (const line of textLines) {
+    // the transactions are over where a table of deposits begins (Yes Bank and AU print one after them); a summary of deposits
+    // printed before the transactions (IndusInd) ends nothing
+    if (raws.length > 0 && TABLE_OF_DEPOSITS.test(line)) break;
     const m = LEAD_DATE.exec(line);
     const date = m ? statementDate(m[1]!) : null;
     if (!date) {
@@ -547,6 +576,15 @@ export function readStatementText(textLines: string[]): BankStatement {
     }
     raws.push({ date, narration, amounts });
   }
+  // a period that holds most of the lines is the statement's: the few dated outside it are not its transactions. A period that leaves
+  // most lines out (a download of years printed with this month's dates in its heading) is not the statement's, and drops nothing.
+  if (period) {
+    const inside = raws.filter((r) => inPeriod(r.date));
+    if (inside.length < raws.length && inside.length * 2 >= raws.length) {
+      outside = raws.length - inside.length;
+      raws.splice(0, raws.length, ...inside);
+    }
+  }
   // newest first: the dates fall
   if (raws.length > 1 && raws[0]!.date > raws[raws.length - 1]!.date) raws.reverse();
   const lines: StatementLine[] = [];
@@ -582,6 +620,10 @@ export function readStatementText(textLines: string[]): BankStatement {
       balance,
     });
   }
+  if (outside > 0)
+    warnings.push(
+      `${outside} dated line${outside === 1 ? '' : 's'} outside the statement's period ${period!.from} to ${period!.to} left out (not transactions of it).`,
+    );
   if (unsure > 0)
     warnings.push(
       `${unsure} line${unsure === 1 ? '' : 's'} where the amount printed does not match how far the balance moved: a line may be missing.`,

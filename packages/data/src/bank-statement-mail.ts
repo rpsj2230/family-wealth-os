@@ -92,54 +92,64 @@ export async function importBankStatementMail(
       problems.push(`${label(a.filename)}: ${opened.reason}`);
       continue;
     }
-    // a statement with no line still counts when it prints its period: nothing moved in it
-    if (opened.stmt.lines.length === 0 && !opened.stmt.from) {
-      layout ??= (opened.stmt as { maskedLayout?: string }).maskedLayout;
-      problems.push(`${label(a.filename)}: no transaction lines were found in it.`);
-      continue;
-    }
+    type Read = typeof opened.stmt & {
+      maskedLayout?: string;
+      accountTail?: string | null;
+      parts?: (typeof opened.stmt)[];
+    };
+    const whole = opened.stmt as Read;
     // its layout (amounts masked) is kept with the e-mail, read or not: the shape of each bank's statement, to write its format from
-    layout ??= (opened.stmt as { maskedLayout?: string }).maskedLayout;
-    // the PDF's own account number first; then one it prints masked ("15XXXXXXX258"); last, the digits in the file's name, which
-    // may be a customer ID rather than the account's
-    const pick = pickStatementAccount(
-      (() => {
-        const tail = (opened.stmt as { accountTail?: string | null }).accountTail ?? null;
-        const fromFile = last4FromFileName(a.filename);
-        return opened.stmt.last4
-          ? { ...opened.stmt, last4From: 'label' as const }
+    layout ??= whole.maskedLayout;
+    // a PDF of several accounts (one customer's every account, as Equitas sends): each part goes on its own account
+    const parts = whole.parts && whole.parts.length > 1 ? whole.parts : [whole];
+    for (const stmt of parts) {
+      const name =
+        parts.length > 1
+          ? `${label(a.filename)} (account ${stmt.last4 ? `…${stmt.last4}` : '?'})`
+          : label(a.filename);
+      // a statement with no line still counts when it prints its period: nothing moved in it
+      if (stmt.lines.length === 0 && !stmt.from) {
+        problems.push(`${name}: no transaction lines were found in it.`);
+        continue;
+      }
+      // the PDF's own account number first; then one it prints masked ("15XXXXXXX258"); last, the digits in the file's name, which
+      // may be a customer ID rather than the account's (a part of a PDF of several accounts goes by its own number only)
+      const tail = parts.length > 1 ? null : (whole.accountTail ?? null);
+      const fromFile = parts.length > 1 ? null : last4FromFileName(a.filename);
+      const pick = pickStatementAccount(
+        stmt.last4
+          ? { ...stmt, last4From: 'label' as const }
           : tail
-            ? { ...opened.stmt, last4: tail, last4From: 'masked' as const }
-            : { ...opened.stmt, last4: fromFile, last4From: 'file' as const };
-      })(),
-      opened.ownerId,
-      m.from ?? '',
-      accounts,
-      m.to ?? '',
-    );
-    if (!pick.ok) {
-      layout ??= (opened.stmt as { maskedLayout?: string }).maskedLayout;
-      problems.push(`${label(a.filename)}: ${pick.reason}`);
-      continue;
+            ? { ...stmt, last4: tail, last4From: 'masked' as const }
+            : { ...stmt, last4: fromFile, last4From: 'file' as const },
+        opened.ownerId,
+        m.from ?? '',
+        accounts,
+        m.to ?? '',
+      );
+      if (!pick.ok) {
+        problems.push(`${name}: ${pick.reason}`);
+        continue;
+      }
+      const r = await saveBankStatement(
+        db,
+        hh,
+        pick.account.id,
+        stmt,
+        `E-mailed ${m.receivedOn} ${a.filename}`.slice(0, 200),
+      );
+      lines += r.lines;
+      saved.add(pick.account.id);
+      // the account had no number on record: keep the last four digits the statement gave, so the next one matches at once (never
+      // over a number already there)
+      if (pick.learnLast4)
+        await db
+          .from('assets')
+          .update({ identifier_last4: pick.learnLast4 })
+          .eq('id', pick.account.id)
+          .is('identifier_last4', null);
+      owners.add(pick.account.ownerId);
     }
-    const r = await saveBankStatement(
-      db,
-      hh,
-      pick.account.id,
-      opened.stmt,
-      `E-mailed ${m.receivedOn} ${a.filename}`.slice(0, 200),
-    );
-    lines += r.lines;
-    saved.add(pick.account.id);
-    // the account had no number on record: keep the last four digits the statement gave, so the next one matches at once (never
-    // over a number already there)
-    if (pick.learnLast4)
-      await db
-        .from('assets')
-        .update({ identifier_last4: pick.learnLast4 })
-        .eq('id', pick.account.id)
-        .is('identifier_last4', null);
-    owners.add(pick.account.ownerId);
   }
   const reason = problems.join(' ').slice(0, 300);
   return {

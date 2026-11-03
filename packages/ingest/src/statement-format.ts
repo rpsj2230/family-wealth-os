@@ -9,6 +9,7 @@
  * on the page without anyone seeing an amount or an account number. Pure.
  */
 import {
+  TABLE_OF_DEPOSITS,
   readBankStatement,
   readStatementText,
   statementFileKind,
@@ -27,10 +28,18 @@ export interface StatementFormat {
   identify: string[];
   /** words of the line the transactions start after (the table's heading); null to start at the top */
   tableStart: string | null;
-  /** words of the line the transactions end at (a total, a closing balance, an end-of-statement note); null to read to the end */
+  /**
+   * words of the line the transactions end at (a page footer, a total, a closing balance): several, with a comma between them; the
+   * table goes on after the next line with its heading. Null to read to the end.
+   */
   tableEnd: string | null;
   /** lines with any of these words are left out (a page heading repeated on every page, a footer) */
   skip: string[];
+  /**
+   * words of the line each account's part starts at, when one PDF carries several accounts (Equitas prints "Statement for Account
+   * No." before each): every part is read, and saved on its own account; null for a statement of one account
+   */
+  accountStart?: string | null;
   /** the order of the numbers in its dates: day-month-year (India) or month-day-year */
   dateOrder: 'dmy' | 'mdy';
   /**
@@ -66,7 +75,29 @@ export function formatWords(s: string): string[] {
   ].slice(0, FORMAT_LIMITS.words);
 }
 
-const has = (line: string, words: string) => line.toLowerCase().includes(words.toLowerCase());
+/**
+ * Whether a line has a phrase, in any case. In a phrase "#" stands for one digit and "*" for any text, so a phrase can be written
+ * from a masked layout: "Page * of", "+## ###-".
+ */
+const phraseCache = new Map<string, RegExp>();
+function phraseRe(words: string): RegExp {
+  let re = phraseCache.get(words);
+  if (!re) {
+    const src = words
+      .split('')
+      .map((c) =>
+        c === '#' ? '\\d' : c === '*' ? '.*?' : c.replace(/[.+?^${}()|[\]\\/-]/g, '\\$&'),
+      )
+      .join('');
+    re = new RegExp(src, 'i');
+    phraseCache.set(words, re);
+  }
+  return re;
+}
+const has = (line: string, words: string) => phraseRe(words).test(line);
+/** a phrase box that may hold several phrases, a comma between them */
+const anyOf = (line: string, words: string | null | undefined) =>
+  !!words && formatWords(words).some((w) => has(line, w));
 
 /** What is wrong with a format, in words; [] when it can be saved. */
 export function formatProblems(
@@ -100,6 +131,8 @@ export function pickFormat(
 const LEAD_NUM_DATE = /^(\s*)(\d{1,2})([/\-. ])(\d{1,2})([/\-. ])(\d{4}|\d{2})(?!\d)/;
 const LEAD_ANY_DATE = /^\s*(\d{1,2}[/\-. ](?:\d{1,2}|[A-Za-z]{3,4})[/\-. ,]*(?:\d{4}|\d{2}))(?!\d)/;
 const MONEY = /(?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{2}/;
+/** a line of the table that starts with a date and carries money */
+const isRow = (l: string) => LEAD_ANY_DATE.test(l) && MONEY.test(l);
 
 const DATE_SRC = String.raw`\d{1,2}[/\-. ](?:\d{1,2}|[A-Za-z]{3,4})[/\-. ,]*(?:\d{4}|\d{2})(?!\d)`;
 /** a line's dates as printed at its start: the transaction date, a time, a value date */
@@ -153,19 +186,24 @@ function joinAround(table: readonly string[]): string[] {
   return out.map((l, i) => withNarration(l, parts[i]!.above, parts[i]!.below));
 }
 
-/** The lines of the table: from the line after its heading to the line before its end; again after each heading printed later. */
+/**
+ * The lines of the table: from the line after its heading to the line before its end; again after each heading printed later. A table
+ * of deposits printed after the transactions ends it for good.
+ */
 function tableLines(kept: readonly string[], f: StatementFormat, start: number): string[] {
   const out: string[] = [];
   let i = start;
   for (;;) {
-    let end = kept.length;
-    if (f.tableEnd) {
-      const at = kept.findIndex((l, j) => j >= i && has(l, f.tableEnd!));
-      if (at >= 0) end = at;
-    }
-    out.push(...kept.slice(i, end).filter((l) => !f.tableStart || !has(l, f.tableStart)));
-    if (end >= kept.length || !f.tableStart) break;
-    const again = kept.findIndex((l, j) => j > end && has(l, f.tableStart!));
+    let end = kept.findIndex(
+      (l, j) =>
+        j >= i &&
+        (anyOf(l, f.tableEnd) ||
+          (TABLE_OF_DEPOSITS.test(l) && out.concat(kept.slice(i, j)).some(isRow))),
+    );
+    if (end < 0) end = kept.length;
+    out.push(...kept.slice(i, end).filter((l) => !anyOf(l, f.tableStart)));
+    if (end >= kept.length || !f.tableStart || TABLE_OF_DEPOSITS.test(kept[end]!)) break;
+    const again = kept.findIndex((l, j) => j > end && anyOf(l, f.tableStart));
     if (again < 0) break;
     i = again + 1;
   }
@@ -179,9 +217,10 @@ function tableLines(kept: readonly string[], f: StatementFormat, start: number):
  */
 export function applyFormat(textLines: readonly string[], f: StatementFormat): string[] {
   const kept = textLines.filter((l) => !f.skip.some((w) => has(l, w)));
+
   let start = 0;
   if (f.tableStart) {
-    const at = kept.findIndex((l) => has(l, f.tableStart!));
+    const at = kept.findIndex((l) => anyOf(l, f.tableStart));
     if (at >= 0) start = at + 1;
   }
   // the heading block keeps no line that starts with a date and carries money, so nothing above the table is read as a transaction;
@@ -227,7 +266,13 @@ export function readStatementWithFormats(
   textLines: string[],
   formats: readonly StatementFormat[] = [],
 ): BankStatement & { formatName: string | null } {
-  const f = pickFormat(textLines, formats);
+  return readOne(textLines, pickFormat(textLines, formats));
+}
+
+function readOne(
+  textLines: string[],
+  f: StatementFormat | null,
+): BankStatement & { formatName: string | null } {
   const plain = () => readStatementText(textLines);
   if (!f) return { ...plain(), formatName: null };
   const byFormat = readStatementText(applyFormat(textLines, f));
@@ -243,6 +288,28 @@ export function readStatementWithFormats(
       ],
     };
   return { ...byFormat, formatName: f.name };
+}
+
+/**
+ * The parts of a statement that carries several accounts, by its format's account start (Equitas prints every account of a customer
+ * in one PDF): each part from its start line to the next, read on its own. The heading above the first part (the customer, the holder's
+ * name) is each part's header too, so the holder is checked on every account. One part when the format has no account start, or the
+ * statement shows one account.
+ */
+export function readStatementParts(
+  textLines: string[],
+  formats: readonly StatementFormat[] = [],
+): (BankStatement & { formatName: string | null })[] {
+  const f = pickFormat(textLines, formats);
+  const starts = f?.accountStart
+    ? textLines.flatMap((l, i) => (anyOf(l, f.accountStart) ? [i] : []))
+    : [];
+  if (!f || starts.length < 2) return [readOne(textLines, f)];
+  const header = textLines.slice(0, Math.min(starts[0]!, 40)).join('\n').slice(0, 4000);
+  return starts.map((at, k) => {
+    const part = readOne(textLines.slice(at, starts[k + 1] ?? textLines.length), f);
+    return { ...part, header: `${header}\n${part.header ?? ''}`.slice(0, 4000) };
+  });
 }
 
 /** A format tried on its sample: what it reads, to show before saving. */
@@ -339,12 +406,23 @@ export async function readBankStatementWithFormats(
   password: string | undefined,
   formats: readonly StatementFormat[],
 ): Promise<
-  BankStatement & { formatName: string | null; maskedLayout?: string; accountTail?: string | null }
+  BankStatement & {
+    formatName: string | null;
+    maskedLayout?: string;
+    accountTail?: string | null;
+    /** a PDF of several accounts: each account's part, read on its own (the statement itself is the first) */
+    parts?: (BankStatement & { formatName: string | null })[];
+  }
 > {
   if (statementFileKind(bytes) !== 'pdf')
     return { ...(await readBankStatement(bytes, password)), formatName: null };
   const text = await casPdfText(bytes, password);
-  const s = readStatementWithFormats(text.split('\n'), formats);
+  const parts = readStatementParts(text.split('\n'), formats);
   // kept with the statement only when it is not imported (no line read, or no account it fits)
-  return { ...s, maskedLayout: maskLayout(text), accountTail: maskedAccountTail(text) };
+  return {
+    ...parts[0]!,
+    maskedLayout: maskLayout(text),
+    accountTail: maskedAccountTail(text),
+    ...(parts.length > 1 ? { parts } : {}),
+  };
 }

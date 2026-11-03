@@ -13,7 +13,102 @@ const B = (f: Omit<StatementFormat, 'enabled' | 'builtIn' | 'replaces'>): Statem
   replaces: null,
 });
 
-export const BUILT_IN_STATEMENT_FORMATS: StatementFormat[] = [];
+export const BUILT_IN_STATEMENT_FORMATS: StatementFormat[] = [
+  B({
+    id: 'yes-savings',
+    bank: 'Yes Bank',
+    name: 'Yes Bank e-statement (savings)',
+    identify: ['Statement Of Transactions In', 'Summary as on'],
+    tableStart: 'Value Date Description Withdrawals Deposits',
+    // each page ends at its help-line footer; the last at the period's totals; a table of the deposits follows the transactions
+    tableEnd: '" on +, Opening Balance :, Term Deposits Details',
+    skip: ['Date * No.'],
+    accountStart: null,
+    dateOrder: 'dmy',
+    wrap: 'around',
+    sample: '',
+  }),
+  B({
+    id: 'equitas-savings',
+    bank: 'Equitas Small Finance Bank',
+    name: 'Equitas consolidated statement (every account of the customer)',
+    identify: ['Statement for Account No.', 'Account Summary for Statement period'],
+    tableStart: 'Transaction Value Date Reference',
+    tableEnd: 'PAGE * OF',
+    skip: [],
+    accountStart: 'Statement for Account No.',
+    dateOrder: 'dmy',
+    wrap: 'after',
+    sample: '',
+  }),
+  B({
+    id: 'au-savings',
+    bank: 'AU Small Finance Bank',
+    name: 'AU Small Finance Bank statement',
+    identify: ['Account Details (', 'No. of Credit Transactions'],
+    tableStart: 'Withdrawals (* Deposits (',
+    // each page ends at its help line; the transactions end at the interest summary and the table of deposits
+    tableEnd: '+## ###-, Interest * on * savings in, Term Deposits Details',
+    skip: ['Date No.'],
+    accountStart: null,
+    dateOrder: 'dmy',
+    wrap: 'around',
+    sample: '',
+  }),
+  B({
+    id: 'idfc-savings',
+    bank: 'IDFC FIRST Bank',
+    name: 'IDFC FIRST Bank e-statement (savings)',
+    identify: ['FIRST BANK LIMITED', 'SAVINGS ACCOUNT DETAILS FOR'],
+    tableStart: 'Value Date Transaction Details',
+    tableEnd: 'FIRST BANK LIMITED',
+    skip: [],
+    accountStart: null,
+    dateOrder: 'dmy',
+    wrap: 'around',
+    sample: '',
+  }),
+  B({
+    id: 'rbl-savings',
+    bank: 'RBL Bank',
+    name: 'RBL Bank e-statement (savings)',
+    identify: ['Statement Date:', 'Withdrawals (Dr) Deposits (Cr)'],
+    tableStart: 'Withdrawals (Dr) Deposits (Cr)',
+    tableEnd: 'Total',
+    skip: [],
+    accountStart: null,
+    dateOrder: 'dmy',
+    wrap: 'around',
+    sample: '',
+  }),
+  B({
+    id: 'indusind-savings',
+    bank: 'IndusInd Bank',
+    name: 'IndusInd Bank statement of customer',
+    identify: ['STATEMENT OF CUSTOMER', 'Customer ID'],
+    tableStart: 'Date Particulars Chq',
+    tableEnd: 'This is a computer generated statement',
+    skip: [],
+    accountStart: null,
+    dateOrder: 'dmy',
+    wrap: 'after',
+    sample: '',
+  }),
+  B({
+    id: 'esaf-savings',
+    bank: 'ESAF Small Finance Bank',
+    name: 'ESAF Small Finance Bank statement',
+    identify: ['Type of Account:', 'Customer Number', 'TRANSACTION DETAILS'],
+    tableStart: 'DATE TRANSACTION DETAILS',
+    tableEnd: 'Page:',
+    // the contact line printed above each page number
+    skip: [' | '],
+    accountStart: null,
+    dateOrder: 'dmy',
+    wrap: 'after',
+    sample: '',
+  }),
+];
 
 /** The formats in force: yours first (your own, not in place of a built-in one), then each built-in one or your copy of it. */
 export function effectiveStatementFormats(
@@ -26,4 +121,3 @@ export function effectiveStatementFormats(
     ...builtIns.map((b) => over.get(b.id) ?? b),
   ];
 }
-void B;
