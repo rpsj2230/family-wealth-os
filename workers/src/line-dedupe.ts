@@ -17,6 +17,14 @@ const db = createClient(need('SUPABASE_URL'), need('SUPABASE_SERVICE_ROLE_KEY'),
   auth: { persistSession: false },
 });
 const apply = process.env.MODE === 'apply';
+// the scope, so a run touches only what it was asked to: one bank and account, a span of days, and the number of copies expected
+const scope = {
+  bank: (process.env.SCOPE_BANK ?? '').toLowerCase(),
+  last4: process.env.SCOPE_LAST4 ?? '',
+  from: process.env.SCOPE_FROM ?? '',
+  to: process.env.SCOPE_TO ?? '',
+  expect: process.env.SCOPE_EXPECT ? Number(process.env.SCOPE_EXPECT) : null,
+};
 const must = <T>(r: { data: T | null; error: { message: string } | null }, what: string): T => {
   if (r.error) throw new Error(`${what}: ${r.error.message}`);
   return r.data as T;
@@ -83,6 +91,17 @@ async function main() {
   );
   const households = new Set<string>();
   let removed = 0;
+  if (apply && scope.expect !== null) {
+    const toRemove = twice.reduce((t, g) => {
+      const per = new Map<string, number>();
+      for (const l of g) per.set(l.statement_id, (per.get(l.statement_id) ?? 0) + 1);
+      return t + g.length - Math.max(...per.values());
+    }, 0);
+    if (toRemove !== scope.expect)
+      throw new Error(
+        `${toRemove} copies match, not the ${scope.expect} expected; nothing changed`,
+      );
+  }
   for (const g of twice) {
     const perFile = new Map<string, number>();
     for (const l of g) perFile.set(l.statement_id, (perFile.get(l.statement_id) ?? 0) + 1);

@@ -9,6 +9,21 @@ on:
         default: plan
         type: choice
         options: [plan, apply]
+      bank:
+        description: a word of the bank's name (scope)
+        required: false
+      last4:
+        description: the account's last four digits (scope)
+        required: false
+      from:
+        description: first day (YYYY-MM-DD, scope)
+        required: false
+      to:
+        description: last day (YYYY-MM-DD, scope)
+        required: false
+      expect:
+        description: copies expected to be removed; the run stops if it differs
+        required: false
 permissions:
   contents: read
 concurrency:
@@ -22,6 +37,11 @@ jobs:
       SUPABASE_URL: https://imrrsvpqdazjojeescwl.supabase.co
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       MODE: ${{ inputs.mode }}
+      SCOPE_BANK: ${{ inputs.bank }}
+      SCOPE_LAST4: ${{ inputs.last4 }}
+      SCOPE_FROM: ${{ inputs.from }}
+      SCOPE_TO: ${{ inputs.to }}
+      SCOPE_EXPECT: ${{ inputs.expect }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
