@@ -1,9 +1,9 @@
 name: Read bank emails
-# Every hour: reads the Gmail label with your forwarded bank emails, records balances it can verify and queues the
+# Every 4 hours (00:20, 04:20, 08:20, 12:20, 16:20 and 20:20 UTC; 08:20, 12:20, 16:20, 20:20, 00:20 and 04:20 in Singapore): reads the Gmail label with your forwarded bank emails, records balances it can verify and queues the
 # rest for your review in the app (Inbox). Needs IMAP switched on in Gmail and the same app password as the daily summary.
 on:
   schedule:
-    - cron: '20 * * * *'
+    - cron: '20 */4 * * *'
   workflow_dispatch:
 permissions:
   contents: read

@@ -227,7 +227,7 @@ export async function readAgain(_p: InboxResult | null, formData: FormData): Pro
     return {
       ok: true,
       message:
-        'This email was logged before the app kept a copy, so it will be fetched from Gmail again and read by the AI at the next mailbox run (every hour, or press Run workflow on “Read bank emails” in GitHub Actions). Its result will appear here.',
+        'This email was logged before the app kept a copy, so it will be fetched from Gmail again and read by the AI at the next mailbox run (every 4 hours, or press Run workflow on “Read bank emails” in GitHub Actions). Its result will appear here.',
     };
   }
 
@@ -265,7 +265,7 @@ export async function readAgain(_p: InboxResult | null, formData: FormData): Pro
         };
       });
     },
-    // a deposit's payout read again settles the deposit, as the hourly run does
+    // a deposit's payout read again settles the deposit, as the mailbox run does
     deposits: () => loadOpenDeposits(supabase as unknown as SupabaseClient, householdId),
     async settleDeposit({ depositId, accountId, on, amount, note }) {
       const r = await settleDepositPayout(supabase as unknown as SupabaseClient, householdId, {
