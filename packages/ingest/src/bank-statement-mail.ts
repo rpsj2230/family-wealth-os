@@ -67,7 +67,9 @@ export interface StatementAccount {
 
 /** The part of a sender's domain that names the bank: "alerts@hdfcbank.net" → "hdfcbank", "x@estatement.yesbank.in" → "yesbank". */
 export function senderBankWord(address: string): string {
-  const d = (address.split('@')[1] ?? '')
+  // "RBL Bank <estatement@rbl.bank.in>" or the bare address
+  const bare = /<([^>]+)>/.exec(address)?.[1] ?? address;
+  const d = (bare.trim().split('@')[1] ?? '')
     .toLowerCase()
     .replace(/\.(bank\.in|co\.in|net\.in|com|in|net|bank)$/g, '');
   const parts = d.split('.');
@@ -103,6 +105,15 @@ export function orderForSender<T extends PasswordCandidate>(
       ...c,
       passwords: [...new Set([...first, ...c.passwords])],
     }));
+}
+
+/**
+ * The account's last four digits as a bank writes them in the statement's file name, with the rest masked ("..._XX4256.pdf",
+ * "Statement of October 2026_xxxxx3193.pdf"); null when the name has none.
+ */
+export function last4FromFileName(name: string): string | null {
+  const m = /(?:[x*]{2,})(\d{4})(?!\d)/i.exec(name);
+  return m ? m[1]! : null;
 }
 
 /** Does a text name this person (the first name, or any word of four letters or more of the name, as a whole word)? */
@@ -155,7 +166,14 @@ export function pickStatementAccount(
   accounts: readonly StatementAccount[],
   /** the mail's recipients (To, Delivered-To, a forward's To line), to tell whose mailbox it came to */
   to = '',
-): { ok: true; account: StatementAccount } | { ok: false; reason: string } {
+):
+  | {
+      ok: true;
+      account: StatementAccount;
+      /** the account had no number on record: these are its last four digits, from the statement, to keep */
+      learnLast4?: string;
+    }
+  | { ok: false; reason: string } {
   const word = senderBankWord(fromAddress);
   const narrow = (xs: StatementAccount[], keep: (a: StatementAccount) => boolean) => {
     const k = xs.filter(keep);
@@ -163,7 +181,24 @@ export function pickStatementAccount(
   };
   let fit = accounts.filter((a) => a.currency === 'INR');
   if (stmt.last4) {
-    fit = fit.filter((a) => a.last4 === stmt.last4);
+    const exact = fit.filter((a) => a.last4 === stmt.last4);
+    if (exact.length === 0) {
+      // the account may be on record without its number yet: one at the sender's bank, with no number, held by the person the
+      // statement names
+      const holder = stmt.header
+        ? firstNamed(
+            stmt.header,
+            accounts.map((a) => a.owner ?? ''),
+          )
+        : null;
+      const open = word
+        ? fit.filter(
+            (a) => !a.last4 && bankFitsSender(a.bank, word) && !!holder && a.owner === holder,
+          )
+        : [];
+      if (open.length === 1) return { ok: true, account: open[0]!, learnLast4: stmt.last4 };
+    }
+    fit = exact;
     if (fit.length === 0)
       return {
         ok: false,

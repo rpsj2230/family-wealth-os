@@ -231,14 +231,20 @@ export function maskLayout(text: string, maxLines = 90, maxChars = 6000): string
   // a date as statements print it: 02/10/2026, 02-10-26, 02.10.2026 (four-digit year), 02-Oct-2026, 02 Oct 26
   const DATE =
     /\b(?:\d{1,2}[/-]\d{1,2}[/-](?:\d{4}|\d{2})|\d{1,2}\.\d{1,2}\.\d{4}|\d{1,2}[ -/]?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[ -/,]*(?:\d{4}|\d{2}))\b/gi;
+  // every digit becomes 9, except the last four of a long number (an account or customer number shows as 999999991234, as banks print
+  // them masked): enough to tell which account it is
+  const digits = (t: string) =>
+    t.replace(/\d+/g, (run) =>
+      run.length >= 8 ? '9'.repeat(run.length - 4) + run.slice(-4) : '9'.repeat(run.length),
+    );
   const mask = (l: string) => {
     let out = '';
     let at = 0;
     for (const m of l.matchAll(DATE)) {
-      out += l.slice(at, m.index).replace(/\d/g, '9') + m[0];
+      out += digits(l.slice(at, m.index)) + m[0];
       at = m.index! + m[0].length;
     }
-    return out + l.slice(at).replace(/\d/g, '9');
+    return out + digits(l.slice(at));
   };
   return text
     .replace(/\r\n?/g, '\n')
@@ -264,5 +270,6 @@ export async function readBankStatementWithFormats(
     return { ...(await readBankStatement(bytes, password)), formatName: null };
   const text = await casPdfText(bytes, password);
   const s = readStatementWithFormats(text.split('\n'), formats);
-  return s.lines.length === 0 && !s.from ? { ...s, maskedLayout: maskLayout(text) } : s;
+  // kept with the statement only when it is not imported (no line read, or no account it fits)
+  return { ...s, maskedLayout: maskLayout(text) };
 }

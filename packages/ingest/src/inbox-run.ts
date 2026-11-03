@@ -578,7 +578,8 @@ export async function runInbox(
         // fits no account waits for that instead: the AI cannot open a locked PDF either. One not read is tried again on every run.
         const res: { outcome: 'imported' | 'partial' | 'failed'; reason: string; layout?: string } =
           io.bankStatementImport
-            ? await io.bankStatementImport(m)
+            ? // a forward from your own mailbox: the bank that sent it is the original sender
+              await io.bankStatementImport({ ...m, from })
             : { outcome: 'failed', reason: 'this run does not import statements' };
         const layoutText = res.layout ? { layoutText: res.layout } : {};
         const layoutUnknown = res.outcome === 'failed' && !WAITS_FOR_YOU.test(res.reason);

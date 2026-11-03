@@ -125,12 +125,12 @@ describe('statement formats', () => {
     expect(formatProblems(fmt())).toEqual([]);
   });
 
-  it('a layout keeps its shape and its dates; amounts and account numbers are masked', () => {
+  it('a layout keeps its shape and its dates; amounts are masked, a long number keeps only its last four digits', () => {
     const m = maskLayout(
       'Account 1234567890\n\n02/10/2026 UPI 500.00 9,500.00\n05-Oct-2026 NEFT 1,234.56 8,265.44',
     );
     expect(m).toBe(
-      'Account 9999999999\n02/10/2026 UPI 999.99 9,999.99\n05-Oct-2026 NEFT 9,999.99 9,999.99',
+      'Account 9999997890\n02/10/2026 UPI 999.99 9,999.99\n05-Oct-2026 NEFT 9,999.99 9,999.99',
     );
   });
 

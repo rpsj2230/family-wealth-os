@@ -775,3 +775,29 @@ describe('runInbox: a statement not read keeps its masked layout', () => {
     expect(rows[0]!.layoutText).toBe('Sample Bank\n99/99/9999 UPI 999.99 9,999.99');
   });
 });
+
+describe('runInbox: a statement forwarded from your own mailbox', () => {
+  it('is imported with the bank that sent it as its sender, not your address', async () => {
+    const froms: string[] = [];
+    const { io } = fakeIo({
+      bankStatementImport: async (m) => {
+        froms.push(m.from);
+        return { outcome: 'imported', reason: 'Bank statement: 1 account, 2 new lines' };
+      },
+    });
+    await runInbox(
+      [
+        msg({
+          messageId: 'fw1',
+          from: 'me@example.test',
+          subject: 'Fwd: Your account statement',
+          text: '---------- Forwarded message ---------\nFrom: RBL Bank <estatement@rblbank.com>\nDate: Mon, 3 Nov 2026 at 10:00\nSubject: Your account statement\nTo: <me@example.test>\n\nPlease find your statement attached.',
+          attachments: [{ filename: 'Statement_xxxxx3193.pdf', content: new Uint8Array([1]) }],
+        }),
+      ],
+      io,
+      { ...cfgNoAi, trustedForwarders: ['me@example.test'] },
+    );
+    expect(froms[0]).toContain('estatement@rblbank.com');
+  });
+});

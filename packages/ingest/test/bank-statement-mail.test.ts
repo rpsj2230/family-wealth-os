@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   firstNamed,
+  last4FromFileName,
   orderForSender,
   bankFitsSender,
   openBankStatement,
@@ -77,6 +78,7 @@ describe('the account an e-mailed statement belongs to', () => {
   it('reads the bank from the sender', () => {
     expect(senderBankWord('estatement@hdfcbank.net')).toBe('hdfcbank');
     expect(senderBankWord('x@mail.yesbank.in')).toBe('yesbank');
+    expect(senderBankWord('RBL Bank <estatement@rbl.bank.in>')).toBe('rbl');
     expect(senderBankWord('x@idfcfirst.bank.in')).toBe('idfcfirst');
     expect(bankFitsSender('AU Small Finance Bank', 'aubank')).toBe(true);
     expect(bankFitsSender('IDFC First Bank', 'aubank')).toBe(false);
@@ -322,5 +324,43 @@ describe('a statement that comes to one person’s mailbox is put on the holder�
       accts,
     );
     expect(r).toMatchObject({ ok: true, account: { id: 'r-hdfc' } });
+  });
+});
+
+describe('the last four digits in a statement file’s name', () => {
+  it('reads them where the bank masks the rest', () => {
+    expect(last4FromFileName('Sep2026_432c5ade5e…6215f40a9bf80da_XX4256.pdf')).toBe('4256');
+    expect(last4FromFileName('Statement of October 2026_xxxxx3193.pdf')).toBe('3193');
+    expect(last4FromFileName('Statement_2026MTH09_XXXXX534_741.pdf')).toBeNull();
+    expect(last4FromFileName('statement.pdf')).toBeNull();
+  });
+});
+
+describe('an account on record without its number yet', () => {
+  const accts = [
+    { id: 'r-rbl', ownerId: 'r', last4: null, bank: 'RBL Bank', currency: 'INR', owner: 'Rupash' },
+    { id: 'g-rbl', ownerId: 'g', last4: null, bank: 'RBL Bank', currency: 'INR', owner: 'Ragini' },
+  ];
+  it('takes the statement when it is at the sender’s bank and the holder’s, and learns its last four digits', () => {
+    const r = pickStatementAccount(
+      { last4: '3193', header: 'Statement of Account\nMR. RUPASH PRATAP SINGH JADON' },
+      null,
+      'RBL Bank <estatement@rbl.bank.in>',
+      accts,
+    );
+    expect(r).toMatchObject({ ok: true, account: { id: 'r-rbl' }, learnLast4: '3193' });
+  });
+  it('not when the statement names nobody, or the sender is not that bank', () => {
+    expect(
+      pickStatementAccount({ last4: '3193', header: 'Statement' }, null, 'x@rbl.bank.in', accts).ok,
+    ).toBe(false);
+    expect(
+      pickStatementAccount(
+        { last4: '3193', header: 'MR. RUPASH SINGH' },
+        null,
+        'x@hdfcbank.net',
+        accts,
+      ).ok,
+    ).toBe(false);
   });
 });

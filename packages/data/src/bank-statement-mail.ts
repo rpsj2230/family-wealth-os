@@ -5,6 +5,7 @@
  * the lines again once the scan is done. The reason is one line, with no password, PAN or amount in it.
  */
 import {
+  last4FromFileName,
   openBankStatement,
   orderForSender,
   readBankStatementWithFormats,
@@ -96,14 +97,16 @@ export async function importBankStatementMail(
       problems.push(`${label(a.filename)}: no transaction lines were found in it.`);
       continue;
     }
+    // the PDF's own account number first; when it prints none, the one in the file's name ("..._XX4256.pdf")
     const pick = pickStatementAccount(
-      opened.stmt,
+      { ...opened.stmt, last4: opened.stmt.last4 ?? last4FromFileName(a.filename) },
       opened.ownerId,
       m.from ?? '',
       accounts,
       m.to ?? '',
     );
     if (!pick.ok) {
+      layout ??= (opened.stmt as { maskedLayout?: string }).maskedLayout;
       problems.push(`${label(a.filename)}: ${pick.reason}`);
       continue;
     }
@@ -116,6 +119,14 @@ export async function importBankStatementMail(
     );
     lines += r.lines;
     saved.add(pick.account.id);
+    // the account had no number on record: keep the last four digits the statement gave, so the next one matches at once (never
+    // over a number already there)
+    if (pick.learnLast4)
+      await db
+        .from('assets')
+        .update({ identifier_last4: pick.learnLast4 })
+        .eq('id', pick.account.id)
+        .is('identifier_last4', null);
     owners.add(pick.account.ownerId);
   }
   const reason = problems.join(' ').slice(0, 300);
