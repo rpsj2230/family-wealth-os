@@ -145,22 +145,43 @@ export function savingsOn(
   let source: RateStep['source'] | null = null;
   let k = 0;
   const net = 1 - Math.min(Math.max(terms.tds, 0), 0.99);
-  // each night from the baseline's day through the day before `on` earns on the balance at the end of its day
-  for (let d = baseline.date; d < on; d = addDaysIso(d, 1)) {
-    while (k < moves.length && moves[k]!.date <= d) {
-      balance += moves[k]!.amount;
-      moved += moves[k]!.amount;
-      k++;
-    }
-    const step = stepOn(terms.schedule, d);
-    rate = step ? yearlyRateOn(Math.max(0, balance), step) : 0;
-    source = step?.source ?? null;
-    accrued += (Math.max(0, balance) * rate * net) / 365;
-    days++;
-    if (isCreditDay(d, terms.credit)) {
-      balance += accrued;
-      credited += accrued;
-      accrued = 0;
+  // each night from the baseline's day through the day before `on` earns on the balance at the end of its day. The days are counted
+  // as numbers and the calendar is stepped by hand (a page values hundreds of accounts on hundreds of days, so a date object or a
+  // date text for every night was most of the time a page took); the sums are the same, in the same order, as day by day in text.
+  const first = dayNumber(baseline.date);
+  const end = dayNumber(on);
+  if (first < end) {
+    const moveDays = moves.map((m) => dayNumber(m.date));
+    const steps = scheduleOf(terms.schedule);
+    let si = -1;
+    let { y, m, d } = civil(baseline.date);
+    for (let n = first; n < end; n++) {
+      while (k < moves.length && moveDays[k]! <= n) {
+        balance += moves[k]!.amount;
+        moved += moves[k]!.amount;
+        k++;
+      }
+      // the step in force: the last one starting on or before this day, else the earliest (stepOn)
+      while (si + 1 < steps.length && steps[si + 1]!.from <= n) si++;
+      const step = steps.length === 0 ? null : steps[Math.max(si, 0)]!;
+      rate = step ? rateOnSorted(Math.max(0, balance), step) : 0;
+      source = step?.step.source ?? null;
+      accrued += (Math.max(0, balance) * rate * net) / 365;
+      days++;
+      // credited at the end of the last day of a month whose next month is a credit month (isCreditDay)
+      const last = d === monthLength(y, m);
+      if (last && creditsInto(m === 12 ? 1 : m + 1, terms.credit)) {
+        balance += accrued;
+        credited += accrued;
+        accrued = 0;
+      }
+      if (last) {
+        d = 1;
+        if (m === 12) {
+          m = 1;
+          y++;
+        } else m++;
+      } else d++;
     }
   }
   while (k < moves.length) {
@@ -184,6 +205,85 @@ export function savingsOn(
     rate,
     source,
   };
+}
+
+const DAY_MS = 86_400_000;
+/** Days since 1970-01-01 of a YYYY-MM-DD day. */
+const dayNumber = (iso: string) => Math.round(Date.parse(`${iso}T00:00:00Z`) / DAY_MS);
+const civil = (iso: string) => ({
+  y: Number(iso.slice(0, 4)),
+  m: Number(iso.slice(5, 7)),
+  d: Number(iso.slice(8, 10)),
+});
+const monthLength = (y: number, m: number) =>
+  m === 2
+    ? (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0
+      ? 29
+      : 28
+    : m === 4 || m === 6 || m === 9 || m === 11
+      ? 30
+      : 31;
+/** Whether interest is credited when the month `next` begins (isCreditDay, by the month that follows). */
+function creditsInto(next: number, every: CreditEvery): boolean {
+  switch (every) {
+    case 'monthly':
+      return true;
+    case 'quarterly':
+      return next === 1 || next === 4 || next === 7 || next === 10;
+    case 'half_yearly':
+      return next === 4 || next === 10;
+    case 'yearly':
+      return next === 4;
+  }
+}
+
+interface SortedStep {
+  from: number;
+  step: RateStep;
+  slabs: SavingsSlab[];
+}
+/**
+ * The schedule as stepOn reads it: in order of `from` (the given order kept among equal days, so the last of them wins, as in stepOn),
+ * each step's slabs sorted once. Kept per schedule, which is built once per account and read for every day it is valued on.
+ */
+const sortedSchedules = new WeakMap<RateStep[], SortedStep[]>();
+function scheduleOf(schedule: RateStep[]): SortedStep[] {
+  const hit = sortedSchedules.get(schedule);
+  // a schedule changed after it was first read (a step added) is sorted again
+  if (hit && hit.length === schedule.length && hit.every((h) => schedule.includes(h.step)))
+    return hit;
+  const out = schedule
+    .map((step, i) => ({ step, i }))
+    .sort((a, b) => a.step.from.localeCompare(b.step.from) || a.i - b.i)
+    .map(({ step }) => ({
+      from: dayNumber(step.from),
+      step,
+      slabs: [...step.slabs].sort((a, b) => (a.upTo ?? Infinity) - (b.upTo ?? Infinity)),
+    }));
+  sortedSchedules.set(schedule, out);
+  return out;
+}
+/** yearlyRateOn on slabs already in order: the same arithmetic in the same order. */
+function rateOnSorted(balance: number, s: SortedStep): number {
+  const slabs = s.slabs;
+  if (slabs.length === 0 || !(balance > 0)) return slabs[0]?.rate ?? 0;
+  if (s.step.method === 'whole') {
+    const hit = slabs.find((x) => x.upTo === null || balance <= x.upTo) ?? slabs[slabs.length - 1]!;
+    return Math.max(0, hit.rate);
+  }
+  let interest = 0;
+  let lower = 0;
+  for (const x of slabs) {
+    const upper = x.upTo ?? Infinity;
+    if (balance <= lower) break;
+    const part = Math.min(balance, upper) - lower;
+    interest += part * Math.max(0, x.rate);
+    lower = upper;
+  }
+  const top = slabs[slabs.length - 1]!;
+  if (top.upTo !== null && balance > top.upTo)
+    interest += (balance - top.upTo) * Math.max(0, top.rate);
+  return interest / balance;
 }
 
 /** Interest an account earned between the start of `from` and the start of `to`, with no record in between. */

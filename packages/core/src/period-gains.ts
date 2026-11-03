@@ -460,12 +460,23 @@ const termsOfAccount = (a: SavingsAccount): SavingsTerms =>
   };
 
 /** Balance and interest earned since the record it rests on, and the days it is carried for, in the period. */
+/** An account's balances, one a day (the later entry wins), oldest first: worked out once per account, read for every period. */
+const balancesByAccount = new WeakMap<SavingsAccount, { date: string; amount: number }[]>();
+function balancesOf(a: SavingsAccount) {
+  let recs = balancesByAccount.get(a);
+  if (!recs) {
+    const rec = new Map<string, number>();
+    for (const b of a.balances) rec.set(b.date, b.amount);
+    recs = [...rec.entries()]
+      .sort(([x], [y]) => x.localeCompare(y))
+      .map(([date, amount]) => ({ date, amount }));
+    balancesByAccount.set(a, recs);
+  }
+  return recs;
+}
+
 function accountPeriod(a: SavingsAccount, w: Span) {
-  const rec = new Map<string, number>();
-  for (const b of a.balances) rec.set(b.date, b.amount);
-  const recs = [...rec.entries()]
-    .sort(([x], [y]) => x.localeCompare(y))
-    .map(([date, amount]) => ({ date, amount }));
+  const recs = balancesOf(a);
   const terms = termsOfAccount(a);
   const moves = a.moves ?? [];
   const at = (on: string) => {
@@ -478,6 +489,8 @@ function accountPeriod(a: SavingsAccount, w: Span) {
     const lo = r.date > w.from ? r.date : w.from;
     const nextDate = recs[k + 1]?.date;
     const hi = nextDate !== undefined && nextDate < w.to ? nextDate : w.to;
+    // a balance whose stretch lies outside the period adds nothing (the days between would be none or fewer)
+    if (!(hi > lo)) return;
     const days = Math.max(0, span(lo, hi));
     if (days === 0) return;
     interest += savingsInterestBetween(r, moves, terms, lo, hi);

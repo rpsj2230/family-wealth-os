@@ -184,6 +184,23 @@ export function reinvestedOn(position: PositionInput, pairs: Reinvestment[], d: 
   return total;
 }
 
+/**
+ * The deposits' and savings accounts' terms, worked out once per position: they depend on the holdings alone, never on the stretch of
+ * time, and the ledger reads them for every month (worked out each month, they were most of the time a page took).
+ */
+const termsByPosition = new WeakMap<
+  PositionInput,
+  { deposits: ReturnType<typeof depositsOf>; accounts: ReturnType<typeof accountsOf> }
+>();
+function termsOf(position: PositionInput) {
+  let hit = termsByPosition.get(position);
+  if (!hit) {
+    hit = { deposits: depositsOf(position), accounts: accountsOf(position) };
+    termsByPosition.set(position, hit);
+  }
+  return hit;
+}
+
 /** The family's figures for one stretch of time: values at both ends, earnings by kind, and the money that moved. */
 export function spanFigures(
   position: PositionInput,
@@ -195,9 +212,10 @@ export function spanFigures(
 ): SpanFigures {
   const c = position.config;
   const today = c.today;
-  const dep = depositPeriod(depositsOf(position), w, today);
+  const terms = termsOf(position);
+  const dep = depositPeriod(terms.deposits, w, today);
   const fun = fundPeriod(funds, w, today);
-  const sav = savingsPeriod(accountsOf(position), w);
+  const sav = savingsPeriod(terms.accounts, w);
   const foreign = recordedPeriod(
     position.assets.filter(
       (a) => a.currency !== 'INR' && a.type === 'bank_account' && a.status !== 'gifted',
