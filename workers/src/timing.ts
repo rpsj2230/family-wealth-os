@@ -6,8 +6,12 @@
  * site; the request counts and the compute times are what to compare. Prints counts and times only.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { bankGrowth, bankPosition } from '@fwos/core';
 import {
   buildDigestInput,
+  capitalDays,
+  capitalStart,
+  ledgerMovesFor,
   loadHarvestPositions,
   loadMoneyTrail,
   loadNeeds,
@@ -81,6 +85,32 @@ async function main() {
   await time('money trail (given the portfolio)', () => loadMoneyTrail(db, hh, loaded));
   await time('position input (investments)', () =>
     loadPositionInput(db, loaded, { config, householdId: hh }),
+  );
+  // the growth figures of Accounts and Deposits (apps/web bank-growth-data.ts): the bank holdings valued on every day of the ledger
+  const today = loaded.today.toISOString().slice(0, 10);
+  const banks = {
+    ...loaded,
+    assetRows: loaded.assetRows.filter(
+      (a) => a.type === 'bank_account' || a.type === 'fixed_deposit',
+    ),
+  };
+  const start = capitalStart(loaded, config);
+  const days = capitalDays(start, today, config.home.changeDays);
+  const bankInput = await time(`bank growth: read (${days.length} days)`, () =>
+    loadPositionInput(db, banks, { config, days, householdId: hh }),
+  );
+  const t0 = performance.now();
+  bankGrowth({
+    position: bankPosition(bankInput, null),
+    moves: ledgerMovesFor(loaded.engine.moves, bankInput, config),
+    openingDate: start,
+    reinvestDays: config.harvest.reinvestDays,
+    deposits: [],
+    fdNow: 0,
+    cashNow: 0,
+  });
+  console.log(
+    `${'bank growth: work only'.padEnd(34)} ${String(Math.round(performance.now() - t0)).padStart(6)} ms`,
   );
   await time('harvest positions (tax)', () => loadHarvestPositions(db, { householdId: hh }));
   await time('needed from you', () => loadNeeds(db, hh, { loaded, config }));
