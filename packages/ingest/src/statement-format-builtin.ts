@@ -110,6 +110,34 @@ export const BUILT_IN_STATEMENT_FORMATS: StatementFormat[] = [
     wrap: 'after',
     sample: '',
   }),
+  B({
+    id: 'jana-savings',
+    bank: 'Jana Small Finance Bank',
+    name: 'Jana Small Finance Bank statement (every account of the customer)',
+    identify: ['Jana Small Finance Bank', 'Txn Date Narration Reference'],
+    tableStart: 'Txn Date Narration Reference',
+    tableEnd: 'Closing Balance',
+    skip: [],
+    // each account's part starts at its own number, "Account Number : 1234567890123456"
+    accountStart: 'Account Number : #',
+    dateOrder: 'dmy',
+    wrap: 'around',
+    sample: '',
+  }),
+  B({
+    id: 'hdfc-savings',
+    bank: 'HDFC Bank',
+    name: 'HDFC Bank e-statement (savings)',
+    identify: ['Statement From :', 'Account Branch', 'Sweep in FD'],
+    // the columns HDFC prints: Date, Narration, Chq./Ref.No., Value Dt, Withdrawal Amt., Deposit Amt., Closing Balance
+    tableStart: 'Withdrawal Amt',
+    tableEnd: 'STATEMENT SUMMARY, End of Statement',
+    skip: [],
+    accountStart: null,
+    dateOrder: 'dmy',
+    wrap: 'after',
+    sample: '',
+  }),
 ];
 
 /** The formats in force: yours first (your own, not in place of a built-in one), then each built-in one or your copy of it. */

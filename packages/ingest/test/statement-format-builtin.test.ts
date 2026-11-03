@@ -177,3 +177,47 @@ Page 1 of 2
     expect(all).toHaveLength(BUILT_IN_STATEMENT_FORMATS.length + 1);
   });
 });
+
+// a made-up Jana statement of two accounts, as the bank prints it (narration around the date line)
+const JANA = split(`
+TEST HOLDER
+Statement Period : 01/09/2026 to 30/09/2026
+the Jana Small Finance Bank Ltd. within 30 days from date of statement.
+Account Number : 0000000000005714 Branch Code : 0000-TEST
+Account Summary from 01/09/2026 to 30/09/2026
+Opening Balance Deposit Amount Withdrawals Closing Balance
+Statement
+Txn Date Narration Reference Deposits Withdrawal Balance
+01/09/2026 Opening Balance 0.00 0.00 50.00
+Int Paid To
+06/09/2026 0001/1 - DEPOSIT CLOSED 10,000.00 0.00 10,050.00
+Maturity - 06-Sep-2026
+IMPS OUT to NRE
+08/09/2026 0002 SELF 0.00 10,000.00 50.00
+Closing Balance 0.00 0.00 50.00
+Account Number : 0000000000001454 Branch Code : 0000-TEST
+Account Summary from 01/09/2026 to 30/09/2026
+Statement
+Txn Date Narration Reference Deposits Withdrawal Balance
+01/09/2026 Opening Balance 0.00 0.00 20.00
+30/09/2026 Credit Interest 1.00 0.00 21.00
+Closing Balance 0.00 0.00 21.00
+`);
+
+describe('Jana: one PDF of several accounts', () => {
+  it('is split by each account’s number, the narration around its date line put on it', () => {
+    const parts = readStatementParts(JANA, BUILT_IN_STATEMENT_FORMATS);
+    expect(parts.map((p) => [p.last4, p.formatName])).toEqual([
+      ['5714', fmt('jana-savings').name],
+      ['1454', fmt('jana-savings').name],
+    ]);
+    expect(parts[0]!.lines.map((l) => [l.date, l.credit - l.debit])).toEqual([
+      ['2026-09-06', 10000],
+      ['2026-09-08', -10000],
+    ]);
+    expect(parts[0]!.lines[0]!.narration).toMatch(/Int Paid To.*DEPOSIT CLOSED.*Maturity/);
+    expect(parts[0]!.lines[1]!.narration).toMatch(/IMPS OUT to NRE/);
+    expect(parts[1]!.lines.map((l) => [l.date, l.credit - l.debit])).toEqual([['2026-09-30', 1]]);
+    expect(parts.every((p) => p.breaks === 0)).toBe(true);
+  });
+});
