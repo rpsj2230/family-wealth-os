@@ -75,6 +75,27 @@ export async function mergeBalanceLessCopies(
   return { merged: pairs.length, answersMoved: moving.length, filesRemoved };
 }
 
+/** The statement already on file for this account and exactly these days (the oldest, when there are several); null when none is. */
+export async function sameStatement(
+  db: SupabaseClient,
+  householdId: string,
+  assetId: string,
+  s: Pick<BankStatement, 'from' | 'to'>,
+): Promise<string | null> {
+  if (!s.from || !s.to) return null;
+  const { data, error } = await db
+    .from('bank_statements')
+    .select('id')
+    .eq('household_id', householdId)
+    .eq('asset_id', assetId)
+    .eq('from_on', s.from)
+    .eq('to_on', s.to)
+    .order('uploaded_at', { ascending: true })
+    .limit(1);
+  if (error) throw new Error(`statements on file: ${error.message}`);
+  return ((data ?? [])[0]?.id as string | undefined) ?? null;
+}
+
 /** The recorded balances of the account inside the statement's days that the statement shows to be different. */
 export async function conflictingBalances(db: SupabaseClient, assetId: string, s: BankStatement) {
   const { data } = await db
@@ -108,22 +129,24 @@ export async function saveBankStatement(
   balances: number;
   opened: boolean;
 }> {
-  const { data: st, error: e1 } = await db
-    .from('bank_statements')
-    .insert({
-      household_id: householdId,
-      asset_id: assetId,
-      from_on: s.from,
-      to_on: s.to,
-      opening: s.opening,
-      closing: s.closing,
-      line_count: s.lines.length,
-      layout: s.layout,
-      breaks: s.breaks,
-      file_label: fileName.replace(/\d{6,}/g, (m) => `…${m.slice(-4)}`).slice(0, 120),
-    })
-    .select('id')
-    .single();
+  const record = {
+    household_id: householdId,
+    asset_id: assetId,
+    from_on: s.from,
+    to_on: s.to,
+    opening: s.opening,
+    closing: s.closing,
+    line_count: s.lines.length,
+    layout: s.layout,
+    breaks: s.breaks,
+    file_label: fileName.replace(/\d{6,}/g, (m) => `…${m.slice(-4)}`).slice(0, 120),
+  };
+  // the same statement read again (an e-mail read a second time, a file uploaded twice): the record already on file for this account
+  // and these days is brought up to date, not saved a second time
+  const same = await sameStatement(db, householdId, assetId, s);
+  const { data: st, error: e1 } = same
+    ? await db.from('bank_statements').update(record).eq('id', same).select('id').single()
+    : await db.from('bank_statements').insert(record).select('id').single();
   if (e1 || !st) throw new Error(`The statement could not be saved: ${e1?.message ?? ''}`);
   const statementId = st.id as string;
   const keys = lineKeys(s.lines);
