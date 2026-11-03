@@ -36,7 +36,8 @@
     "format-check": "tsx src/format-check.ts",
     "statement-audit": "tsx src/statement-audit.ts",
     "statement-redo": "tsx src/statement-redo.ts",
-    "statement-proof": "tsx src/statement-proof.ts"
+    "statement-proof": "tsx src/statement-proof.ts",
+    "line-dedupe": "tsx src/line-dedupe.ts"
   },
   "dependencies": {
     "@fwos/core": "workspace:*",

@@ -188,11 +188,44 @@ export async function saveBankStatement(
       adopted++;
     }
   }
+  // a line already on file with the same day, amount and balance is the same movement, however its narration was read (a bank's
+  // format may read a narration more fully than the rules did): it is not added a second time
+  let fresh = rows;
+  if (s.from && s.to && rows.some((r) => r.balance !== null)) {
+    const { data: same } = await db
+      .from('statement_lines')
+      .select('txn_on, amount, balance, line_key')
+      .eq('household_id', householdId)
+      .eq('asset_id', assetId)
+      .gte('txn_on', s.from)
+      .lte('txn_on', s.to)
+      .not('balance', 'is', null);
+    const have = new Map<string, number>();
+    const keys = new Set<string>();
+    for (const l of (same ?? []) as {
+      txn_on: string;
+      amount: number;
+      balance: number;
+      line_key: string;
+    }[]) {
+      keys.add(l.line_key);
+      const k = `${l.txn_on}|${Number(l.amount).toFixed(2)}|${Number(l.balance).toFixed(2)}`;
+      have.set(k, (have.get(k) ?? 0) + 1);
+    }
+    fresh = rows.filter((r) => {
+      if (keys.has(r.line_key) || r.balance === null) return true;
+      const k = `${r.txn_on}|${r.amount.toFixed(2)}|${r.balance.toFixed(2)}`;
+      const n = have.get(k) ?? 0;
+      if (n === 0) return true;
+      have.set(k, n - 1);
+      return false;
+    });
+  }
   let added = 0;
-  for (let i = 0; i < rows.length; i += 500) {
+  for (let i = 0; i < fresh.length; i += 500) {
     const { data, error } = await db
       .from('statement_lines')
-      .upsert(rows.slice(i, i + 500), {
+      .upsert(fresh.slice(i, i + 500), {
         onConflict: 'household_id,asset_id,line_key',
         ignoreDuplicates: true,
       })
