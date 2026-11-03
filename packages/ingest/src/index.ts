@@ -93,6 +93,7 @@ export * from './statement-scan';
 export * from './cas-open';
 export * from './bank-statement';
 export * from './statement-format';
+export * from './statement-format-builtin';
 export * from './pasted-rows';
 export * from './xls-binary';
 export * from './diary-history';

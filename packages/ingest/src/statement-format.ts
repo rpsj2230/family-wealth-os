@@ -33,11 +33,18 @@ export interface StatementFormat {
   skip: string[];
   /** the order of the numbers in its dates: day-month-year (India) or month-day-year */
   dateOrder: 'dmy' | 'mdy';
-  /** a narration longer than one line runs on below the date line (most banks) or starts above it */
-  wrap: 'after' | 'before';
+  /**
+   * how a narration longer than one line is printed: running on below the date line (most banks), starting above it, or around it
+   * (the cell is centred on the date line: some of its lines above, some below)
+   */
+  wrap: 'after' | 'before' | 'around';
   enabled: boolean;
   /** a statement in this format (its text, digits masked or not) to test the format against */
   sample: string;
+  /** one the app ships with (shown on the page; a saved copy of yours takes its place) */
+  builtIn?: boolean;
+  /** yours, in place of this built-in one */
+  replaces?: string | null;
 }
 
 export const FORMAT_LIMITS = {
@@ -94,10 +101,81 @@ const LEAD_NUM_DATE = /^(\s*)(\d{1,2})([/\-. ])(\d{1,2})([/\-. ])(\d{4}|\d{2})(?
 const LEAD_ANY_DATE = /^\s*(\d{1,2}[/\-. ](?:\d{1,2}|[A-Za-z]{3,4})[/\-. ,]*(?:\d{4}|\d{2}))(?!\d)/;
 const MONEY = /(?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{2}/;
 
+const DATE_SRC = String.raw`\d{1,2}[/\-. ](?:\d{1,2}|[A-Za-z]{3,4})[/\-. ,]*(?:\d{4}|\d{2})(?!\d)`;
+/** a line's dates as printed at its start: the transaction date, a time, a value date */
+const LEAD_DATES = new RegExp(
+  String.raw`^\s*${DATE_SRC}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?(?:\s+${DATE_SRC})?`,
+);
+const CARRIED = /opening balance|brought forward|\bb\/f\b|balance b\/f|carried forward|\bc\/f\b/i;
+
+/** A date line with narration put in: words from above after its dates, words from below before its first amount. */
+function withNarration(line: string, above: string[], below: string[]): string {
+  if (!above.length && !below.length) return line;
+  const lead = LEAD_DATES.exec(line)?.[0] ?? '';
+  const rest = line.slice(lead.length);
+  const money = MONEY.exec(rest);
+  const mid = money ? rest.slice(0, money.index) : rest;
+  const tail = money ? rest.slice(money.index) : '';
+  return [lead.trimEnd(), ...above, mid.trim(), ...below, tail]
+    .filter((x) => x.length > 0)
+    .join(' ');
+}
+
+/**
+ * A narration printed around its date line (the cell centred on it): the loose lines between two transactions are shared, the
+ * first half (rounded up) to the one above, the rest to the one below. A balance carried forward takes none.
+ */
+function joinAround(table: readonly string[]): string[] {
+  const out: string[] = [];
+  const parts: { above: string[]; below: string[] }[] = [];
+  let prev = -1;
+  let pending: string[] = [];
+  const settle = (next: number) => {
+    const k = pending.length;
+    const up = prev >= 0 ? (next >= 0 ? Math.ceil(k / 2) : k) : 0;
+    if (prev >= 0) parts[prev]!.below.push(...pending.slice(0, up));
+    if (next >= 0) parts[next]!.above.push(...pending.slice(up));
+    pending = [];
+  };
+  for (const l of table) {
+    const isMoney = MONEY.test(l);
+    if (!isMoney) {
+      if (l.trim()) pending.push(l.trim());
+      continue;
+    }
+    const txn = LEAD_ANY_DATE.test(l) && !CARRIED.test(l);
+    out.push(l);
+    parts.push({ above: [], below: [] });
+    settle(txn ? out.length - 1 : -1);
+    prev = txn ? out.length - 1 : -1;
+  }
+  settle(-1);
+  return out.map((l, i) => withNarration(l, parts[i]!.above, parts[i]!.below));
+}
+
+/** The lines of the table: from the line after its heading to the line before its end; again after each heading printed later. */
+function tableLines(kept: readonly string[], f: StatementFormat, start: number): string[] {
+  const out: string[] = [];
+  let i = start;
+  for (;;) {
+    let end = kept.length;
+    if (f.tableEnd) {
+      const at = kept.findIndex((l, j) => j >= i && has(l, f.tableEnd!));
+      if (at >= 0) end = at;
+    }
+    out.push(...kept.slice(i, end).filter((l) => !f.tableStart || !has(l, f.tableStart)));
+    if (end >= kept.length || !f.tableStart) break;
+    const again = kept.findIndex((l, j) => j > end && has(l, f.tableStart!));
+    if (again < 0) break;
+    i = again + 1;
+  }
+  return out;
+}
+
 /**
  * The lines the reader should read, by the format: the heading block (for the period, the account number and the opening balance),
- * then the table between its start and its end, without the lines to leave out; dates turned to day-month-year; a narration that
- * starts above its date line moved onto it.
+ * then the table between its start and its end (again on every page that prints the heading), without the lines to leave out; dates
+ * turned to day-month-year; a narration printed above or around its date line put on it.
  */
 export function applyFormat(textLines: readonly string[], f: StatementFormat): string[] {
   const kept = textLines.filter((l) => !f.skip.some((w) => has(l, w)));
@@ -106,11 +184,6 @@ export function applyFormat(textLines: readonly string[], f: StatementFormat): s
     const at = kept.findIndex((l) => has(l, f.tableStart!));
     if (at >= 0) start = at + 1;
   }
-  let end = kept.length;
-  if (f.tableEnd) {
-    const at = kept.findIndex((l, i) => i >= start && has(l, f.tableEnd!));
-    if (at >= 0) end = at;
-  }
   // the heading block keeps no line that starts with a date and carries money, so nothing above the table is read as a transaction;
   // the period ("01/10/2026 to 31/10/2026") and an opening balance written there are kept
   const head = kept
@@ -118,7 +191,7 @@ export function applyFormat(textLines: readonly string[], f: StatementFormat): s
     .filter(
       (l) => !LEAD_ANY_DATE.test(l) || !MONEY.test(l) || /opening|brought forward|b\/f/i.test(l),
     );
-  let table = kept.slice(start, end);
+  let table = tableLines(kept, f, start);
   if (f.dateOrder === 'mdy')
     table = table.map((l) =>
       l.replace(
@@ -137,12 +210,11 @@ export function applyFormat(textLines: readonly string[], f: StatementFormat): s
         else out.push(l);
         continue;
       }
-      const at = m[0].length;
-      out.push(pending.length ? `${l.slice(0, at)} ${pending.join(' ')} ${l.slice(at)}` : l);
+      out.push(withNarration(l, pending, []));
       pending = [];
     }
     table = out;
-  }
+  } else if (f.wrap === 'around') table = joinAround(table);
   // what follows the table (a closing balance, a summary) is not read: some print a closing balance that would look like a line
   return [...head, ...table];
 }
