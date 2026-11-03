@@ -101,8 +101,11 @@ function formatFromForm(f: FormData): StatementFormat {
     tableStart: text('tableStart', 200) || null,
     tableEnd: text('tableEnd', 200) || null,
     skip: formatWords(text('skip', 1000)),
+    accountStart: text('accountStart', 200) || null,
     dateOrder: text('dateOrder', 3) === 'mdy' ? 'mdy' : 'dmy',
-    wrap: text('wrap', 6) === 'before' ? 'before' : 'after',
+    wrap: (['before', 'around'] as const).find((w) => w === text('wrap', 6)) ?? 'after',
+    // your copy of a built-in format takes its place
+    replaces: /^[a-z0-9-]{2,60}$/.test(text('replaces', 60)) ? text('replaces', 60) : null,
     enabled: f.get('enabled') === 'on',
     sample: String(f.get('sample') ?? '').slice(0, FORMAT_LIMITS.sample + 1),
   };
@@ -145,7 +148,10 @@ export async function testStatementFormat(
   };
 }
 
-/** Saves a statement format (a new one, or a change to one of yours). */
+/**
+ * Saves a statement format: a new one, a change to one of yours, or your copy of a built-in one (it then reads that bank's statements
+ * in place of the built-in one; removing it puts the built-in one back).
+ */
 export async function saveStatementFormat(_p: FormResult | null, f: FormData): Promise<FormResult> {
   const { supabase, householdId } = await loadContext();
   if (!householdId) return { ok: false, message: 'Create your household first.' };
@@ -159,20 +165,32 @@ export async function saveStatementFormat(_p: FormResult | null, f: FormData): P
     table_start: fmt.tableStart,
     table_end: fmt.tableEnd,
     skip: fmt.skip,
+    account_start: fmt.accountStart ?? null,
+    replaces: fmt.replaces ?? null,
     date_order: fmt.dateOrder,
     wrap: fmt.wrap,
     sample: fmt.sample || null,
     enabled: fmt.enabled,
     updated_at: new Date().toISOString(),
   };
-  const { error } =
-    fmt.id && UUID.test(fmt.id)
-      ? await supabase
-          .from('statement_formats')
-          .update(row)
-          .eq('id', fmt.id)
-          .eq('household_id', householdId)
-      : await supabase.from('statement_formats').insert({ ...row, household_id: householdId });
+  // a built-in format changed a second time: your copy of it is updated, not made again
+  let id = fmt.id && UUID.test(fmt.id) ? fmt.id : null;
+  if (!id && fmt.replaces) {
+    const { data } = await supabase
+      .from('statement_formats')
+      .select('id')
+      .eq('household_id', householdId)
+      .eq('replaces', fmt.replaces)
+      .maybeSingle();
+    id = (data as { id: string } | null)?.id ?? null;
+  }
+  const { error } = id
+    ? await supabase
+        .from('statement_formats')
+        .update(row)
+        .eq('id', id)
+        .eq('household_id', householdId)
+    : await supabase.from('statement_formats').insert({ ...row, household_id: householdId });
   if (error) return { ok: false, message: 'That could not be saved.' };
   revalidatePath(PATH);
   return {
@@ -182,7 +200,10 @@ export async function saveStatementFormat(_p: FormResult | null, f: FormData): P
   };
 }
 
-/** Removes one of your statement formats; that bank's statements are read by the standard rules again. */
+/**
+ * Removes one of your statement formats: that bank's statements are read by its built-in format again (your copy of one), else by the
+ * standard rules.
+ */
 export async function deleteStatementFormat(f: FormData): Promise<void> {
   const { supabase, householdId } = await loadContext();
   if (!householdId) return;

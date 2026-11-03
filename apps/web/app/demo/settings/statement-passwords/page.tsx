@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { StatementPasswordsView } from '@/app/(app)/settings/statement-passwords/View';
 import { statementPasswordGrid } from '@/lib/statement-password-grid';
 import { bankStatementRows, fundStatementRows, statementReport } from '@/lib/statement-report';
+import { BUILT_IN_STATEMENT_FORMATS, effectiveStatementFormats } from '@fwos/ingest';
 
 export const metadata: Metadata = {
   title: 'Sample: Statement passwords',
@@ -87,7 +88,7 @@ export default async function DemoStatementPasswords({
         owner={sp.owner}
         bank={sp.bank}
         base="/demo/settings"
-        formats={FORMATS}
+        formats={effectiveStatementFormats(BUILT_IN_STATEMENT_FORMATS, FORMATS)}
         formatBanks={BANKS.map((b, i) => ({
           name: b.name,
           statementsTo: i === 2 ? null : '2026-09-30',

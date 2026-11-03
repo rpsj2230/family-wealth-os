@@ -12,9 +12,10 @@ const money = (n: number) =>
   `${n < 0 ? '−' : '+'}${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
 /**
- * One statement format: the words that mark the bank's statement, where its table starts and ends, the lines to leave out, the date
- * order and how a narration runs on, with a sample to test it on. Test reads the sample with the format as it stands in the boxes
- * (nothing saved); Save keeps it. On the public sample both are off.
+ * One statement format: the words that mark the bank's statement, where its table starts and ends, the lines to leave out, where each
+ * account's part starts (a PDF of several accounts), the date order and how a narration is printed, with a sample to test it on. Test
+ * reads the sample with the format as it stands in the boxes (nothing saved); Save keeps it. A built-in format is saved as your copy,
+ * which takes its place. On the public sample both are off.
  */
 export function FormatEditor({
   format,
@@ -51,7 +52,13 @@ export function FormatEditor({
       className="sf-form"
       aria-label={`Format ${format.name || 'new'}`}
     >
-      <input type="hidden" name="id" value={format.id} />
+      {/* a built-in format is saved as your copy of it */}
+      <input type="hidden" name="id" value={format.builtIn ? '' : format.id} />
+      <input
+        type="hidden"
+        name="replaces"
+        value={format.builtIn ? format.id : (format.replaces ?? '')}
+      />
       <div className="sf-grid">
         <label>
           <span>Bank</span>
@@ -84,19 +91,35 @@ export function FormatEditor({
           />
         </label>
         <label>
-          <span>The table ends at the line with</span>
+          <span>The table ends at the line with (several: comma between them)</span>
           <input
             name="tableEnd"
             defaultValue={format.tableEnd ?? ''}
-            placeholder="For example: Closing Balance"
+            placeholder="For example: Page * of, Closing Balance"
           />
         </label>
+        <p className="muted small sf-wide sf-hint">
+          In any phrase, # stands for one digit and * for any text: “Page * of” fits every page
+          footer. The table goes on after the next line with its heading, so a statement of many
+          pages is read whole.
+        </p>
         <label className="sf-wide">
           <span>Leave out lines with (comma between them)</span>
           <input
             name="skip"
             defaultValue={format.skip.join(', ')}
             placeholder="For example: Page, This is a computer generated statement"
+          />
+        </label>
+        <label className="sf-wide">
+          <span>
+            One PDF of several accounts: each account’s part starts at the line with (empty for one
+            account)
+          </span>
+          <input
+            name="accountStart"
+            defaultValue={format.accountStart ?? ''}
+            placeholder="For example: account no.: #"
           />
         </label>
         <label>
@@ -111,6 +134,7 @@ export function FormatEditor({
           <select name="wrap" defaultValue={format.wrap}>
             <option value="after">Runs on below the date line</option>
             <option value="before">Starts above the date line</option>
+            <option value="around">Is printed around the date line (above and below)</option>
           </select>
         </label>
         <label className="sf-wide">
@@ -126,7 +150,7 @@ export function FormatEditor({
           {testing ? 'Testing…' : 'Test on the sample'}
         </button>
         <button className="btn primary" disabled={saving}>
-          {saving ? 'Saving…' : 'Save format'}
+          {saving ? 'Saving…' : format.builtIn ? 'Save as my copy' : 'Save format'}
         </button>
       </div>
       {tested && (

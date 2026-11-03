@@ -1,7 +1,7 @@
 import { loadContext } from '@/lib/data';
 import { accountsOrder } from '@/lib/accounts-order';
 import { statementPasswordGrid } from '@/lib/statement-password-grid';
-import { bankForDomain } from '@fwos/ingest';
+import { BUILT_IN_STATEMENT_FORMATS, bankForDomain, effectiveStatementFormats } from '@fwos/ingest';
 import { bankStatementRows, fundStatementRows, statementReport } from '@/lib/statement-report';
 import { formatOfRow, loadStatementFormatRows } from '@fwos/data';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -192,7 +192,7 @@ export default async function StatementPasswordsPage({
       report={report}
       remove={removeBankPassword}
       clearFund={clearFundPasswords}
-      formats={formatRows.map(formatOfRow)}
+      formats={effectiveStatementFormats(BUILT_IN_STATEMENT_FORMATS, formatRows.map(formatOfRow))}
       formatBanks={formatBanks}
       newFormat={newFormat}
       saveFormat={saveStatementFormat}

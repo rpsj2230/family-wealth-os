@@ -85,6 +85,13 @@ test.describe('Statement passwords (public sample)', () => {
     await expect(table.getByRole('row', { name: /Sample Equity Bank/ })).toContainText(
       'Standard rules',
     );
+    // the formats the app comes with are listed by bank, each marked built in
+    await expect(table.getByRole('row', { name: /^Yes Bank/ })).toContainText('(built in)');
+    await expect(table.getByRole('row', { name: /^Equitas/ })).toContainText('(built in)');
+    await section.getByText('Yes Bank: Yes Bank e-statement (savings)').click();
+    const yes = section.getByRole('form', { name: 'Format Yes Bank e-statement (savings)' });
+    await expect(yes.getByRole('button', { name: 'Save as my copy' })).toBeVisible();
+    await expect(yes.getByLabel(/A long narration/)).toHaveValue('around');
     await section.getByText('Sample Jan Bank: Sample Jan Bank savings').click();
     await expect(section.getByLabel(/Phrases the statement always prints/).first()).toHaveValue(
       'Sample Jan Bank',

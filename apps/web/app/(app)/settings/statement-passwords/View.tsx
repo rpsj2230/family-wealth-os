@@ -6,6 +6,31 @@ import type { StatementFormat } from '@fwos/ingest';
 import type { FormResult } from '../actions';
 import type { FormatTestResult } from './actions';
 import { FormatEditor } from './FormatEditor';
+
+/**
+ * The same bank, however it is written ("Equitas" on file, "Equitas Small Finance Bank" in a format): the distinctive words of the
+ * shorter name (without "bank", "small finance", "ltd"...) are all in the longer one.
+ */
+const GENERIC = new Set([
+  'bank',
+  'small',
+  'finance',
+  'ltd',
+  'limited',
+  'the',
+  'of',
+  'co',
+  'cooperative',
+]);
+const core = (s: string) =>
+  s
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w && !GENERIC.has(w));
+const sameBank = (a: string, b: string) => {
+  const [x, y] = [core(a), core(b)].sort((p, q) => p.length - q.length) as [string[], string[]];
+  return x.length > 0 && x.every((w) => y.includes(w));
+};
 import { PasswordForm } from './PasswordForm';
 import '../settings.css';
 import './statement-passwords.css';
@@ -54,7 +79,8 @@ export function StatementPasswordsView({
   /** absent on the public sample */
   remove?: ((f: FormData) => Promise<void>) | undefined;
   clearFund?: ((f: FormData) => Promise<void>) | undefined;
-  /** your statement formats, and the banks you hold with the last day their statements on file cover */
+  /** the statement formats in force (yours, then each built-in one or your copy of it), and the banks you hold with the last day
+   * their statements on file cover */
   formats: StatementFormat[];
   formatBanks: { name: string; statementsTo: string | null }[];
   /** a new format started from a statement that could not be read: its bank and its masked layout */
@@ -232,12 +258,13 @@ export function StatementPasswordsView({
       <section className="card" aria-labelledby="sf-h" id="formats">
         <h2 id="sf-h">Statement formats by bank</h2>
         <p className="muted small">
-          How each bank’s PDF statement is laid out. A statement is read with the first format whose
-          phrases it prints, and by the standard rules when no format fits (they read most banks: a
-          line that starts with a date and ends with the balance). Add or change a format when a
-          bank’s statement is not read, or when a bank changes its layout; test it on a sample
-          before saving. A format that finds nothing gives way to the standard rules, so a statement
-          is never lost to a stale format.
+          How each bank’s PDF statement is laid out, so it is read by rules and never needs the AI.
+          The app comes with a format for each of your banks, written from the bank’s own e-mailed
+          statement; open one to see it, test it on a sample, or change it (your copy then reads
+          that bank’s statements, and removing it puts the built-in one back). A statement is read
+          with the first format whose phrases it prints, and by the standard rules when none fits. A
+          format that finds nothing gives way to the standard rules, so a statement is never lost to
+          a stale format.
         </p>
         <div className="sp-wrap">
           <table className="tbl sf-table">
@@ -252,19 +279,23 @@ export function StatementPasswordsView({
               {[
                 ...formatBanks,
                 ...formats
-                  .filter(
-                    (f) => !formatBanks.some((b) => b.name.toLowerCase() === f.bank.toLowerCase()),
-                  )
+                  .filter((f) => !formatBanks.some((b) => sameBank(b.name, f.bank)))
+                  .filter((f, i, all) => all.findIndex((g) => sameBank(g.bank, f.bank)) === i)
                   .map((f) => ({ name: f.bank, statementsTo: null })),
               ].map((b) => {
-                const mine = formats.filter((f) => f.bank.toLowerCase() === b.name.toLowerCase());
+                const mine = formats.filter((f) => sameBank(f.bank, b.name));
                 return (
                   <tr key={b.name}>
                     <th scope="row">{b.name}</th>
                     <td data-label="Read with">
                       {mine.length === 0
                         ? 'Standard rules'
-                        : mine.map((f) => `${f.name}${f.enabled ? '' : ' (off)'}`).join(', ')}
+                        : mine
+                            .map(
+                              (f) =>
+                                `${f.name}${f.builtIn ? ' (built in)' : f.replaces ? ' (your copy)' : ''}${f.enabled ? '' : ' (off)'}`,
+                            )
+                            .join(', ')}
                     </td>
                     <td data-label="Statements on file up to">
                       {b.statementsTo ? day(b.statementsTo) : 'none yet'}
@@ -279,16 +310,62 @@ export function StatementPasswordsView({
           <details key={f.id} className="disclose sf-item">
             <summary>
               {f.bank}: {f.name}
+              {f.builtIn ? (
+                <span className="sf-badge">Built in</span>
+              ) : f.replaces ? (
+                <span className="sf-badge mine">Your copy</span>
+              ) : (
+                <span className="sf-badge mine">Yours</span>
+              )}
               {f.enabled ? '' : ' (off)'}
             </summary>
+            <dl className="sf-facts">
+              <dt>Picked when the statement prints</dt>
+              <dd>{f.identify.join(' · ') || '—'}</dd>
+              <dt>Transactions start after</dt>
+              <dd>{f.tableStart || 'the top'}</dd>
+              <dt>And end at</dt>
+              <dd>
+                {f.tableEnd
+                  ? f.tableEnd
+                      .split(',')
+                      .map((w) => w.trim())
+                      .join(' · ')
+                  : 'the end'}
+              </dd>
+              {f.skip.length > 0 && (
+                <>
+                  <dt>Lines left out</dt>
+                  <dd>{f.skip.join(' · ')}</dd>
+                </>
+              )}
+              {f.accountStart && (
+                <>
+                  <dt>Each account starts at</dt>
+                  <dd>{f.accountStart}</dd>
+                </>
+              )}
+              <dt>Narration</dt>
+              <dd>
+                {f.wrap === 'around'
+                  ? 'around the date line'
+                  : f.wrap === 'before'
+                    ? 'above the date line'
+                    : 'below the date line'}
+              </dd>
+            </dl>
             <FormatEditor format={f} save={saveFormat} test={testFormat} />
-            {deleteFormat && (
+            {deleteFormat && !f.builtIn && (
               <form action={deleteFormat} className="sf-delete">
                 <input type="hidden" name="id" value={f.id} />
-                <button className="linkbtn">Remove this format</button>
+                <button className="linkbtn">
+                  {f.replaces ? 'Remove my copy (put the built-in one back)' : 'Remove this format'}
+                </button>
                 <span className="muted small">
                   {' '}
-                  The bank’s statements are then read by the standard rules.
+                  {f.replaces
+                    ? 'The bank’s statements are then read by the built-in format again.'
+                    : 'The bank’s statements are then read by the standard rules.'}
                 </span>
               </form>
             )}
