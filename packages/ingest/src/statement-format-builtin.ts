@@ -32,11 +32,13 @@ export const BUILT_IN_STATEMENT_FORMATS: StatementFormat[] = [
     id: 'equitas-savings',
     bank: 'Equitas Small Finance Bank',
     name: 'Equitas consolidated statement (every account of the customer)',
-    identify: ['Statement for Account No.', 'Account Summary for Statement period'],
+    identify: ['Small Finance Bank', 'account no.: #', 'Statement for the period from'],
     tableStart: 'Transaction Value Date Reference',
-    tableEnd: 'PAGE * OF',
+    // each page ends at its footer; an account's transactions end where the next account's summary starts
+    tableEnd: 'PAGE * OF, Statement for Account No.',
     skip: [],
-    accountStart: 'Statement for Account No.',
+    // each account's part starts at its heading, "Statement for your account no.: 1234567890"
+    accountStart: 'account no.: #',
     dateOrder: 'dmy',
     wrap: 'after',
     sample: '',

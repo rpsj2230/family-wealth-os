@@ -115,12 +115,12 @@ export function formatProblems(
   return out;
 }
 
-/** The first enabled format whose words all appear in the statement's first lines; null when none does. */
+/** The first enabled format whose words all appear in the statement's first 120 lines; null when none does. */
 export function pickFormat(
   textLines: readonly string[],
   formats: readonly StatementFormat[],
 ): StatementFormat | null {
-  const top = textLines.slice(0, 60).join('\n');
+  const top = textLines.slice(0, 120).join('\n');
   return (
     formats.find(
       (f) => f.enabled && f.identify.length > 0 && f.identify.every((w) => has(top, w)),
@@ -301,9 +301,16 @@ export function readStatementParts(
   formats: readonly StatementFormat[] = [],
 ): (BankStatement & { formatName: string | null })[] {
   const f = pickFormat(textLines, formats);
-  const starts = f?.accountStart
-    ? textLines.flatMap((l, i) => (anyOf(l, f.accountStart) ? [i] : []))
-    : [];
+  // a part starts where the line names an account other than the part before it (a page of the same account prints it again)
+  const number = (l: string) => /\d{6,}/.exec(l)?.[0] ?? l;
+  const starts: number[] = [];
+  if (f?.accountStart)
+    for (const [i, l] of textLines.entries())
+      if (
+        anyOf(l, f.accountStart) &&
+        (starts.length === 0 || number(textLines[starts[starts.length - 1]!]!) !== number(l))
+      )
+        starts.push(i);
   if (!f || starts.length < 2) return [readOne(textLines, f)];
   const header = textLines.slice(0, Math.min(starts[0]!, 40)).join('\n').slice(0, 4000);
   return starts.map((at, k) => {

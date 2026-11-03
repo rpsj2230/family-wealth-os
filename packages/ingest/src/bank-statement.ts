@@ -511,14 +511,16 @@ export function readStatementText(textLines: string[]): BankStatement {
       }
       // a heading of figures that starts with the opening balance, its amounts on the line below ("Opening Balance Withdrawals
       // Deposits Closing Balance" over "1,000.00 200.00 0.00 800.00"): the first of them
-      const below = head[i + 1] ?? '';
-      const figures = below.match(MONEY) ?? [];
-      if (
-        /^\s*opening balance/i.test(l) &&
-        figures.length >= 2 &&
-        below.replace(MONEY, '').replace(/[\s`₹]|\(INR\)|INR|Rs\.?/gi, '') === ''
-      ) {
-        prev = statementAmount(figures[0]!);
+      // (AU prints a line of totals between them)
+      const below = [head[i + 1] ?? '', head[i + 2] ?? ''].find((b) => {
+        const figures = b.match(MONEY) ?? [];
+        return (
+          figures.length >= 2 &&
+          b.replace(MONEY, '').replace(/[\s`₹]|\(INR\)|INR|Rs\.?/gi, '') === ''
+        );
+      });
+      if (/^\s*opening balance/i.test(l) && below) {
+        prev = statementAmount(below.match(MONEY)![0]!);
         break;
       }
     }
@@ -629,7 +631,15 @@ export function readStatementText(textLines: string[]): BankStatement {
       `${unsure} line${unsure === 1 ? '' : 's'} where the amount printed does not match how far the balance moved: a line may be missing.`,
     );
   const header = textLines.slice(0, 40).join('\n').slice(0, 4000);
-  return { ...withPeriod(finish(lines, 'balance-moves', last4, warnings), header), header };
+  // the period may be printed further down than the holder's details (Yes Bank prints it above its table, after a summary of every
+  // account and deposit)
+  return {
+    ...withPeriod(
+      finish(lines, 'balance-moves', last4, warnings),
+      textLines.slice(0, 80).join('\n').slice(0, 8000),
+    ),
+    header,
+  };
 }
 
 /** One line of CSV into cells, honouring "quoted, cells" and doubled quotes. */
