@@ -31,7 +31,8 @@
     "layout-check": "tsx src/layout-check.ts",
     "statement-reread": "tsx src/statement-reread.ts",
     "statement-fix": "tsx src/statement-fix.ts",
-    "statement-dedupe": "tsx src/statement-dedupe.ts"
+    "statement-dedupe": "tsx src/statement-dedupe.ts",
+    "review-check": "tsx src/review-check.ts"
   },
   "dependencies": {
     "@fwos/core": "workspace:*",
