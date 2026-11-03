@@ -1,7 +1,8 @@
 'use client';
 
-import { startTransition, useActionState, useState } from 'react';
+import { startTransition, useActionState, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { formatInr } from '@fwos/core';
 import {
   previewStatement,
@@ -54,6 +55,13 @@ export function BankStatementForm({
     if (confirm) fd.set('confirmMismatch', 'on');
     startTransition(() => act(fd));
   };
+  const router = useRouter();
+  // once saved, the page behind (the account's balance, its lines) is read again
+  useEffect(() => {
+    if (saved.stage === 'saved') router.refresh();
+  }, [saved, router]);
+  // opened from one account (its edit panel, its page): that account, with no choice to make
+  const fixed = !!defaultAsset && accounts.length === 1;
   const isPdf = !!file && /\.pdf$/i.test(file.name);
   const ready = !!asset && (!!file || pasted.trim().length > 0);
   const p = preview.stage === 'previewed' ? preview : null;
@@ -77,19 +85,21 @@ export function BankStatementForm({
         </label>
       )}
       <div className="formgrid g3">
-        <label>
-          Which account
-          <select value={asset} onChange={(e) => setAsset(e.target.value)} required>
-            <option value="" disabled>
-              Choose…
-            </option>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.label}
+        {fixed ? null : (
+          <label>
+            Which account
+            <select value={asset} onChange={(e) => setAsset(e.target.value)} required>
+              <option value="" disabled>
+                Choose…
               </option>
-            ))}
-          </select>
-        </label>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {isPdf && (
           <label>
             PDF password, if it has one (used once, never saved)

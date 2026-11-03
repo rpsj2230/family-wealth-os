@@ -23,6 +23,7 @@ import {
   type QuickField,
   type QuickRow,
 } from '@/lib/quick-edit';
+import { AccountStatementBox } from './AccountStatementBox';
 import { AddAccountSheet, type AddFn } from './AddAccountSheet';
 import { Sheet } from './Sheet';
 import './quickedit.css';
@@ -376,6 +377,18 @@ function Panel({
                 </>
               )}
             </small>
+            {was.kind === 'cash' && (
+              <AccountStatementBox
+                account={{
+                  id: was.id,
+                  label: [was.bankName, was.ownerName, was.label || was.code]
+                    .filter(Boolean)
+                    .join(' · '),
+                  last4: was.last4 || null,
+                }}
+                sample={!save}
+              />
+            )}
           </div>
         );
       case 'savingsRate':

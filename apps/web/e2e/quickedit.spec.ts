@@ -42,6 +42,22 @@ test.describe('one place to edit an account (public sample)', () => {
     await noOverflow(page);
   });
 
+  test('below the balance, a bank account offers to paste rows or upload its statement; a deposit does not', async ({
+    page,
+  }) => {
+    const panel = await openFirst(page, /^Edit Cash-NRE/);
+    const box = panel.getByTestId('qe-stmt');
+    await expect(box).toBeVisible();
+    await box.getByText('Add transactions: paste rows or upload the statement').click();
+    await expect(box.getByRole('button', { name: 'Paste rows' })).toBeDisabled();
+    await expect(box.getByRole('button', { name: 'Upload the statement' })).toBeDisabled();
+    await expect(box.getByText('Not available in the sample.')).toBeVisible();
+    await noOverflow(page);
+    await page.keyboard.press('Escape');
+    const fd = await openFirst(page, /^Edit FD/);
+    await expect(fd.getByTestId('qe-stmt')).toHaveCount(0);
+  });
+
   test('typing a balance says what will change, and a sample never stores anything', async ({
     page,
   }) => {
