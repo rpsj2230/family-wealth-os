@@ -237,7 +237,7 @@ export function DepositOverviewPanel({
                 <WhyHead why={ex['deposits.banks']}>
                   <h3 className="bv-h">Which bank holds how much</h3>
                 </WhyHead>
-                <Link className="small" href={to('/deposits?g=bank')}>
+                <Link className="small" href={to('/deposits?tab=deposits&g=bank')}>
                   Group the list by bank
                 </Link>
               </div>

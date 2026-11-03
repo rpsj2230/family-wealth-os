@@ -17,7 +17,7 @@ const RECENT = (page: Page) =>
 
 test.describe('Accounts: matured deposits (public sample)', () => {
   test('hides confirmed and old matured deposits and says how many', async ({ page }) => {
-    await page.goto('/demo/accounts');
+    await page.goto('/demo/accounts?tab=banks');
     const note = page.getByTestId('hidden-matured');
     await expect(note).toContainText('5 older or confirmed matured deposits are hidden.');
     await expect(note.getByRole('link', { name: 'Show matured' })).toBeVisible();
@@ -31,7 +31,7 @@ test.describe('Accounts: matured deposits (public sample)', () => {
   test('a deposit that matured recently and whose money is probably held elsewhere is shown, muted and not counted, with the short note and the button', async ({
     page,
   }) => {
-    await page.goto('/demo/accounts');
+    await page.goto('/demo/accounts?tab=banks');
     const row = RECENT(page);
     await expect(row).toHaveCount(1);
     await expect(row).toContainText('matured, not counted');
@@ -43,7 +43,7 @@ test.describe('Accounts: matured deposits (public sample)', () => {
   });
 
   test('the long import note is one line, with all of it on hover', async ({ page }) => {
-    await page.goto('/demo/accounts');
+    await page.goto('/demo/accounts?tab=banks');
     const t = RECENT(page).locator('.notetxt');
     await expect(t).toHaveAttribute('title', /first month it is missing from/);
     const h = await t.evaluate((e) => e.getBoundingClientRect().height);
@@ -53,7 +53,7 @@ test.describe('Accounts: matured deposits (public sample)', () => {
   test('Show matured lists them again, dimmed; Hide matured puts them away; totals never change', async ({
     page,
   }) => {
-    await page.goto('/demo/accounts');
+    await page.goto('/demo/accounts?tab=banks');
     const before = await grand(page);
     const rowsBefore = await page.locator('tr.xlrow').count();
     await page.getByRole('link', { name: 'Show matured' }).click();
@@ -73,7 +73,7 @@ test.describe('Accounts: matured deposits (public sample)', () => {
   test('Confirm matured hides the row and says so; in the sample nothing is saved', async ({
     page,
   }) => {
-    await page.goto('/demo/accounts');
+    await page.goto('/demo/accounts?tab=banks');
     const before = await grand(page);
     const row = RECENT(page);
     await row.getByRole('button', { name: /Confirm .* has matured/ }).click();
@@ -96,7 +96,7 @@ test.describe('Deposits: matured deposits (public sample)', () => {
   test('the register leaves out confirmed and old ones, lists a recent one as awaiting confirmation, and can show all', async ({
     page,
   }) => {
-    await page.goto('/demo/deposits');
+    await page.goto('/demo/deposits?tab=deposits');
     await expect(page.getByTestId('hidden-matured')).toContainText(
       '5 older or confirmed matured deposits are hidden.',
     );
@@ -145,7 +145,7 @@ test.describe('no sideways scrolling', () => {
         await page.addStyleTag({ content: WIDE_FONT });
         await noOverflow(page);
       }
-      await page.goto('/demo/accounts');
+      await page.goto('/demo/accounts?tab=banks');
       await page.addStyleTag({ content: WIDE_FONT });
       await RECENT(page)
         .getByRole('button', { name: /Confirm .* has matured/ })

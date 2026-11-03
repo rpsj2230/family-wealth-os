@@ -36,7 +36,7 @@ import { saveBankNote } from './actions';
 
 export const dynamic = 'force-dynamic';
 
-const TABS = ['banks', 'manage'] as const;
+const TABS = ['overview', 'banks', 'manage'] as const;
 
 export default async function AccountsPage({
   searchParams,
@@ -47,7 +47,7 @@ export default async function AccountsPage({
   const showAll = showsMatured(matured);
   const tab = (TABS as readonly string[]).includes(rawTab ?? '')
     ? (rawTab as (typeof TABS)[number])
-    : 'banks';
+    : 'overview';
   const { supabase, householdId } = await loadContext();
   if (!householdId) return <p>Create your household on the dashboard first.</p>;
   const [loaded, inst, settings, offers, jointHolders, fxHint, inflation, nominees, helplines] =
@@ -207,23 +207,30 @@ export default async function AccountsPage({
     />
   );
 
+  const tabs = (
+    <Tabs
+      base="/accounts"
+      current={tab}
+      tabs={tabList(assumed)}
+      {...(who ? { keep: { p: who } } : {})}
+    />
+  );
+  const people = (
+    <PersonFilter
+      people={Object.values(styles)}
+      basePath="/accounts"
+      current={who}
+      totals={totals}
+      keep={{ tab }}
+    />
+  );
+
   if (tab === 'manage') {
     const tidy = await loadTidyPlan(supabase);
     return withEditor(
       <>
         {head}
-        <BankOverviewPanel
-          ex={exA}
-          growth={growth}
-          inflation={inflation}
-          byBank={bankFiguresBy(blocks, 'bank', todayIso)}
-          byPerson={bankFiguresBy(blocks, 'owner', todayIso, Object.fromEntries(ownerName))}
-          o={overview}
-          styles={styles}
-          month={month}
-          scope={who ? styles[who]!.name : null}
-        />
-        <Tabs base="/accounts" current={tab} tabs={tabList(assumed)} />
+        {tabs}
         <p className="lead muted">
           Tools for many accounts at once, and for the order of the list. To change one account,
           press Edit on its line under Banks.
@@ -240,6 +247,26 @@ export default async function AccountsPage({
     );
   }
 
+  if (tab === 'overview')
+    return withEditor(
+      <>
+        {head}
+        {tabs}
+        {people}
+        <BankOverviewPanel
+          ex={exA}
+          growth={growth}
+          inflation={inflation}
+          byBank={bankFiguresBy(blocks, 'bank', todayIso)}
+          byPerson={bankFiguresBy(blocks, 'owner', todayIso, Object.fromEntries(ownerName))}
+          o={overview}
+          styles={styles}
+          month={month}
+          scope={who ? styles[who]!.name : null}
+        />
+      </>,
+    );
+
   const foreign = foreignLines(
     who ? assetRows.filter((a) => a.owner_id === who) : assetRows,
     obsRows,
@@ -250,24 +277,8 @@ export default async function AccountsPage({
   return withEditor(
     <>
       {head}
-      <BankOverviewPanel
-        ex={exA}
-        growth={growth}
-        inflation={inflation}
-        byBank={bankFiguresBy(blocks, 'bank', todayIso)}
-        byPerson={bankFiguresBy(blocks, 'owner', todayIso, Object.fromEntries(ownerName))}
-        o={overview}
-        styles={styles}
-        month={month}
-        scope={who ? styles[who]!.name : null}
-      />
-      <Tabs base="/accounts" current={tab} tabs={tabList(assumed)} />
-      <PersonFilter
-        people={Object.values(styles)}
-        basePath="/accounts"
-        current={who}
-        totals={totals}
-      />
+      {tabs}
+      {people}
       <ListingTools name="accounts">
         <BankTable
           blocks={blocks}
@@ -290,8 +301,8 @@ export default async function AccountsPage({
       <HiddenDepositsNote
         counts={hiddenCounts}
         showAll={showAll}
-        showHref={maturedHref('/accounts', { p: who }, true)}
-        hideHref={maturedHref('/accounts', { p: who }, false)}
+        showHref={maturedHref('/accounts', { tab: 'banks', p: who }, true)}
+        hideHref={maturedHref('/accounts', { tab: 'banks', p: who }, false)}
       />
       <ForeignCard lines={foreign} styles={styles} />
       <details className="disclose">
@@ -321,6 +332,7 @@ export default async function AccountsPage({
 
 function tabList(assumed: number) {
   return [
+    { key: 'overview', label: 'Overview' },
     { key: 'banks', label: 'Banks' },
     { key: 'manage', label: 'Manage', badge: assumed },
   ];

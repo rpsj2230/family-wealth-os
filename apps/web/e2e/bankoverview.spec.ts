@@ -89,7 +89,7 @@ test.describe('Accounts: the money-in-banks overview (public sample)', () => {
       .getByRole('link', { name: /^Beena/ })
       .first()
       .click();
-    await expect(page).toHaveURL(/\?p=p2/);
+    await expect(page).toHaveURL(/p=p2/);
     await expect(panel(page).getByRole('heading', { level: 2 })).toContainText('Beena');
     expect(await panel(page).getByTestId('bv-current').innerText()).not.toBe(all);
     // one person: no split between people
@@ -112,11 +112,16 @@ test.describe('Accounts: the money-in-banks overview (public sample)', () => {
     await page.keyboard.press('Escape');
   });
 
-  test('is also at the top of Manage', async ({ page }) => {
+  test('is on the Overview tab only: Manage and Banks open with their own content under the tabs', async ({
+    page,
+  }) => {
     await page.goto('/demo/accounts?tab=manage');
-    await expect(panel(page)).toContainText('Interest earned this FY');
+    await expect(panel(page)).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Edit many accounts at once' })).toBeVisible();
     await noSideways(page);
+    await page.goto('/demo/accounts?tab=banks');
+    await expect(panel(page)).toHaveCount(0);
+    await expect(page.locator('details.bankdet').first()).toBeVisible();
   });
 
   test('the secondary figures link to where they are explained', async ({ page }) => {

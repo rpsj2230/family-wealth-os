@@ -159,7 +159,7 @@ test.describe('the "?" explainer (public sample)', () => {
       ['/demo/dashboard', 'home.movement', /at the start/],
       ['/demo/dashboard', 'home.classFunds', /÷ ₹[\d,]+ net worth/],
       ['/demo/accounts', 'accounts.interestFy', /Deposits ₹[\d,]+ \+ savings ₹[\d,]+ =/],
-      ['/demo/deposits', 'deposits.journey', /÷/],
+      ['/demo/deposits', 'deposits.profit', /interest/i],
       ['/demo/cash', 'cash.interestYear', /tax at source/],
       ['/demo/reports', 'reports.fdRate', /weighted|Σ/],
       ['/demo/reports?tab=funds', 'reports.fundXirr', /solved for one yearly rate/],

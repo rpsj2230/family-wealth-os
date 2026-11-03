@@ -35,7 +35,7 @@ import { CoverTab, MaturitiesTab, RegisterTab, liveLinks } from './Parts';
 
 export const dynamic = 'force-dynamic';
 
-const TABS = ['deposits', 'maturities', 'cover'] as const;
+const TABS = ['overview', 'deposits', 'maturities', 'cover'] as const;
 
 export default async function DepositsPage({
   searchParams,
@@ -46,7 +46,7 @@ export default async function DepositsPage({
   const showAll = showsMatured(sp.matured);
   const tab = (TABS as readonly string[]).includes(sp.tab ?? '')
     ? (sp.tab as (typeof TABS)[number])
-    : 'deposits';
+    : 'overview';
   const { supabase, householdId } = await loadContext();
   if (!householdId) return <p>Create your household on the dashboard first.</p>;
   const [loaded, assets, banks, settings] = await Promise.all([
@@ -100,7 +100,7 @@ export default async function DepositsPage({
     confirmed: hiddenFds.filter((f) => ['matured', 'renewed', 'closed'].includes(f.status)).length,
   };
   const keepQuery = {
-    tab: tab === 'deposits' ? null : tab,
+    tab,
     p: who,
     g: group === 'none' ? null : group,
   };
@@ -198,24 +198,12 @@ export default async function DepositsPage({
           </>
         }
       />
-      <DepositOverviewPanel
-        ex={exD}
-        growth={growth}
-        fyInterest={fyInterest}
-        vsBest={vsBest}
-        o={overview}
-        banks={depBanks}
-        ladder={depLadder}
-        cover={{ limit: v.cover.limit, uninsured: v.cover.uninsured, ...coverCounts(v.cover) }}
-        toConfirm={s.confirm.length}
-        styles={styles}
-        scope={who ? (styles[who]?.name ?? null) : null}
-      />
       <Tabs
         base="/deposits"
         current={tab}
         keep={who ? { p: who } : {}}
         tabs={[
+          { key: 'overview', label: 'Overview' },
           { key: 'deposits', label: 'Deposits', badge: s.runningCount },
           { key: 'maturities', label: 'Maturities', badge: s.confirm.length },
           { key: 'cover', label: 'Insurance cover', badge: overBanks },
@@ -229,62 +217,79 @@ export default async function DepositsPage({
           keep={{ tab }}
         />
       )}
-      <ListingTools name={`deposits-${tab}`}>
-        {tab === 'deposits' && (
-          <>
-            <ParamTabs
-              base="/deposits"
-              param="g"
-              label="Group the deposits"
-              current={group}
-              keep={{ tab, p: who ?? undefined }}
-              tabs={[
-                { key: 'none', label: 'One list' },
-                { key: 'bank', label: 'By bank' },
-                { key: 'owner', label: 'By person' },
-              ]}
-            />
-            <RegisterTab
-              fds={registerFds}
-              styles={styles}
+      {tab === 'overview' && (
+        <DepositOverviewPanel
+          ex={exD}
+          growth={growth}
+          fyInterest={fyInterest}
+          vsBest={vsBest}
+          o={overview}
+          banks={depBanks}
+          ladder={depLadder}
+          cover={{ limit: v.cover.limit, uninsured: v.cover.uninsured, ...coverCounts(v.cover) }}
+          toConfirm={s.confirm.length}
+          styles={styles}
+          scope={who ? (styles[who]?.name ?? null) : null}
+        />
+      )}
+      {tab !== 'overview' && (
+        <ListingTools name={`deposits-${tab}`}>
+          {tab === 'deposits' && (
+            <>
+              <ParamTabs
+                base="/deposits"
+                param="g"
+                label="Group the deposits"
+                current={group}
+                keep={{ tab, p: who ?? undefined }}
+                tabs={[
+                  { key: 'none', label: 'One list' },
+                  { key: 'bank', label: 'By bank' },
+                  { key: 'owner', label: 'By person' },
+                ]}
+              />
+              <RegisterTab
+                fds={registerFds}
+                styles={styles}
+                links={liveLinks}
+                group={group}
+                allHidden={hiddenCounts.hidden > 0}
+              />
+              <HiddenDepositsNote
+                counts={hiddenCounts}
+                showAll={showAll}
+                showHref={maturedHref('/deposits', keepQuery, true)}
+                hideHref={maturedHref('/deposits', keepQuery, false)}
+              />
+            </>
+          )}
+          {tab === 'maturities' && (
+            <MaturitiesTab
+              s={s}
+              months={groupByMonth(shown)}
+              windowDays={windowDays}
+              windows={settings.config.deposits.maturityAlertDays}
+              today={todayIso}
               links={liveLinks}
-              group={group}
-              allHidden={hiddenCounts.hidden > 0}
+              styles={styles}
             />
-            <HiddenDepositsNote
-              counts={hiddenCounts}
-              showAll={showAll}
-              showHref={maturedHref('/deposits', keepQuery, true)}
-              hideHref={maturedHref('/deposits', keepQuery, false)}
+          )}
+          {tab === 'cover' && (
+            <CoverTab
+              v={v}
+              links={liveLinks}
+              banks={(banks.data ?? [])
+                .map((b) => ({
+                  id: b.id as string,
+                  name: b.name as string,
+                  outside: b.deposit_insured === false,
+                }))
+                .sort((a, b) => a.name.localeCompare(b.name))}
+              saveForeign={saveForeignBanks}
             />
-          </>
-        )}
-        {tab === 'maturities' && (
-          <MaturitiesTab
-            s={s}
-            months={groupByMonth(shown)}
-            windowDays={windowDays}
-            windows={settings.config.deposits.maturityAlertDays}
-            today={todayIso}
-            links={liveLinks}
-            styles={styles}
-          />
-        )}
-        {tab === 'cover' && (
-          <CoverTab
-            v={v}
-            links={liveLinks}
-            banks={(banks.data ?? [])
-              .map((b) => ({
-                id: b.id as string,
-                name: b.name as string,
-                outside: b.deposit_insured === false,
-              }))
-              .sort((a, b) => a.name.localeCompare(b.name))}
-            saveForeign={saveForeignBanks}
-          />
-        )}
-      </ListingTools>
+          )}
+        </ListingTools>
+      )}
     </>
   );
 }

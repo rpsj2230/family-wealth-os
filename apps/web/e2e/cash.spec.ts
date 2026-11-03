@@ -59,13 +59,14 @@ test.describe('Cash (public sample)', () => {
 test.describe('Accounts: the total at the bottom (public sample)', () => {
   test('is there, matches the overview, and follows the search', async ({ page }) => {
     await page.goto('/demo/accounts');
-    const g = grand(page);
-    await expect(g).toBeVisible();
-    const total = await g.locator('[data-gt="cur"]').innerText();
     const hero = await page
       .getByRole('region', { name: 'Money in banks' })
       .getByTestId('bv-current')
       .innerText();
+    await page.goto('/demo/accounts?tab=banks');
+    const g = grand(page);
+    await expect(g).toBeVisible();
+    const total = await g.locator('[data-gt="cur"]').innerText();
     expect(total).toMatch(/₹/);
     expect(hero).toMatch(/₹/);
     const lines = Number(await g.locator('[data-gt="n"]').innerText());

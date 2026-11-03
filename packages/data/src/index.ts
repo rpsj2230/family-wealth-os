@@ -4,6 +4,9 @@
  * must be scoped explicitly with `householdId`.
  */
 import {
+  isInterestCredit,
+  withBankLines,
+  type BankLineAmount,
   buildPortfolio,
   creditEvery,
   isEstimatedTxn,
@@ -104,6 +107,7 @@ export async function loadPortfolioData(
   const settingsP = loadSettings(supabase, opts.householdId);
   // the account a SIP is paid from is a newer column: a deploy can reach the app before the database has it
   const sipFromCol = await columnExists(supabase, 'mf_positions', 'sip_from_asset_id');
+  const bankLines: BankLineAmount[] = [];
   // the bank's own balances: read beside the first batch (the account, day, amount and balance of each line; each statement's days)
   const bankP = Promise.all([
     pageAll<{
@@ -112,14 +116,24 @@ export async function loadPortfolioData(
       amount: number | string;
       balance: number | string | null;
       statement_id: string;
+      narration: string | null;
     }>((from, to) =>
-      sel('statement_lines', 'asset_id, txn_on, amount, balance, statement_id')
+      sel('statement_lines', 'asset_id, txn_on, amount, balance, statement_id, narration')
         .order('txn_on')
         .order('id')
         .range(from, to),
     ),
     sel('bank_statements', 'id, asset_id, from_on, to_on, opening, closing, file_label'),
   ]).then(([ls, st]) => {
+    // every line, for the savings estimate: what the bank reported after an account's last balance is what moved in it
+    bankLines.push(
+      ...ls.map((l) => ({
+        assetId: l.asset_id,
+        date: l.txn_on,
+        amount: Number(l.amount),
+        interest: isInterestCredit(l.narration ?? '', Number(l.amount)),
+      })),
+    );
     const rows = (st.data ?? []) as unknown as {
       id: string;
       asset_id: string;
@@ -558,34 +572,46 @@ export async function loadPortfolioData(
     }
   }
   const accountIds = new Set(assetRows.filter((a) => a.type === 'bank_account').map((a) => a.id));
+  // each savings account's last known balance day (where its estimate starts), and the bank's lines read beside the first batch
+  await bankP;
+  const lastBalanceOn: Record<string, string> = {};
+  for (const o of obsRows)
+    if (accountIds.has(o.asset_id) && o.kind === 'balance' && !o.superseded_by)
+      if (!lastBalanceOn[o.asset_id] || o.as_of > lastBalanceOn[o.asset_id]!)
+        lastBalanceOn[o.asset_id] = o.as_of;
   const depositIds = new Set(assetRows.filter((a) => a.type === 'fixed_deposit').map((a) => a.id));
   const extras: ValuationExtras = {
     funds,
     // a SIP paid from a savings account takes each instalment out of that account's estimated balance
-    moves: mergeSavingsTxns(
-      savingsMovesOf(moves, accountIds),
-      sipDebits(
-        ((positions.data ?? []) as unknown as PositionRow[]).flatMap((p) => {
-          const fund = assetRows.find((a) => a.id === p.asset_id);
-          const plan = sip.get(p.asset_id);
-          return p.sip_from_asset_id &&
-            accountIds.has(p.sip_from_asset_id) &&
-            plan &&
-            fund &&
-            (fund.status === 'active' || fund.status === 'stopped')
-            ? [{ fundId: p.asset_id, accountId: p.sip_from_asset_id, plan }]
-            : [];
-        }),
-        moves
-          .filter((m) => m.status === 'confirmed')
-          .map((m) => ({
-            date: m.movedOn,
-            amount: m.amount,
-            fromAssetId: m.fromAssetId,
-            toAssetId: m.toAssetId,
-          })),
-        todayIso0,
+    // after an account's last balance, the bank's own lines (alerts, statements) are what moved in it, explained or not
+    moves: withBankLines(
+      mergeSavingsTxns(
+        savingsMovesOf(moves, accountIds),
+        sipDebits(
+          ((positions.data ?? []) as unknown as PositionRow[]).flatMap((p) => {
+            const fund = assetRows.find((a) => a.id === p.asset_id);
+            const plan = sip.get(p.asset_id);
+            return p.sip_from_asset_id &&
+              accountIds.has(p.sip_from_asset_id) &&
+              plan &&
+              fund &&
+              (fund.status === 'active' || fund.status === 'stopped')
+              ? [{ fundId: p.asset_id, accountId: p.sip_from_asset_id, plan }]
+              : [];
+          }),
+          moves
+            .filter((m) => m.status === 'confirmed')
+            .map((m) => ({
+              date: m.movedOn,
+              amount: m.amount,
+              fromAssetId: m.fromAssetId,
+              toAssetId: m.toAssetId,
+            })),
+          todayIso0,
+        ),
       ),
+      bankLines,
+      lastBalanceOn,
     ),
     rates,
     placements: placementsOf(moves, depositIds),

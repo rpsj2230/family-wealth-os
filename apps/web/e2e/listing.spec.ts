@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test.describe('search, sort, filter and export on a listing (public sample)', () => {
   test('search narrows the banks and rows, and clearing restores them', async ({ page }) => {
-    await page.goto('/demo/accounts');
+    await page.goto('/demo/accounts?tab=banks');
     const rows = page.locator('tr.xlrow:visible');
     const before = await rows.count();
     expect(before).toBeGreaterThan(3);
@@ -22,7 +22,7 @@ test.describe('search, sort, filter and export on a listing (public sample)', ()
       info.project.name === 'phone',
       'the column headings are not shown on a phone; the Sort by list is used there',
     );
-    await page.goto('/demo/accounts');
+    await page.goto('/demo/accounts?tab=banks');
     const bank = page.locator('section.xlbank').first();
     const amounts = async () =>
       (await bank.locator('tbody').first().locator('tr.xlrow td.cur').allTextContents()).map((t) =>
@@ -48,7 +48,7 @@ test.describe('search, sort, filter and export on a listing (public sample)', ()
   });
 
   test('the Sort by list works too, and column filters narrow by number', async ({ page }) => {
-    await page.goto('/demo/accounts');
+    await page.goto('/demo/accounts?tab=banks');
     await page.getByLabel('Sort by').selectOption({ label: 'Current value' });
     await expect(page.getByRole('button', { name: /Sorted ascending/ })).toBeVisible();
     await page.getByRole('button', { name: /^Filters/ }).click();
@@ -60,7 +60,7 @@ test.describe('search, sort, filter and export on a listing (public sample)', ()
   });
 
   test('export downloads the visible rows as CSV', async ({ page }) => {
-    await page.goto('/demo/accounts');
+    await page.goto('/demo/accounts?tab=banks');
     await page.getByLabel('Search this list').fill('Esaf');
     const [download] = await Promise.all([
       page.waitForEvent('download'),
@@ -76,7 +76,7 @@ test.describe('search, sort, filter and export on a listing (public sample)', ()
   });
 
   test('nothing scrolls sideways with the tools open', async ({ page }) => {
-    await page.goto('/demo/accounts');
+    await page.goto('/demo/accounts?tab=banks');
     await page.getByRole('button', { name: /^Filters/ }).click();
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

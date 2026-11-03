@@ -103,7 +103,6 @@ describe('Accounts, Deposits and Cash explainers (sample household)', () => {
     });
     expect(missingFigures('deposits', ex)).toEqual([]);
     expect(ex['deposits.total'].completeness.level).toBe('complete');
-    expect(ex['deposits.journey'].how).toMatch(/÷/);
   });
 
   it('Cash covers every registered figure and says where the savings rates came from', () => {

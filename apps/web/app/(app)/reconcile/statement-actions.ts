@@ -12,6 +12,7 @@ import {
   loadStatements,
   pageAll,
   rebuildStatementMoves,
+  rebuildSnapshots,
   saveBankStatement,
   stmtLinesOf,
   type LoadedPortfolio,
@@ -285,6 +286,9 @@ export async function saveStatement(_prev: StatementState, f: FormData): Promise
       message: `The lines were saved, but the movements could not be rebuilt: ${e instanceof Error ? e.message : ''}. Open Transactions > Bank statements and press Rebuild.`,
     };
   }
+  // the statement's month-end balances change past days too: the net-worth history follows them now (a failure leaves the history as
+  // it was; the next mailbox run or Import > History rebuilds it)
+  if (balances > 0 || added > 0) await rebuildSnapshots(db, householdId).catch(() => null);
   revalidatePath('/', 'layout');
   return {
     stage: 'saved',

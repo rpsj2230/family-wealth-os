@@ -103,7 +103,7 @@ test('the sample dashboard fits every screen and has working navigation', async 
 test('sample accounts: sections name their owner, the person filter narrows the list, nothing scrolls sideways', async ({
   page,
 }) => {
-  await page.goto('/demo/accounts');
+  await page.goto('/demo/accounts?tab=banks');
   await expect(page.getByRole('heading', { name: 'Accounts', level: 1 })).toBeVisible();
   await expect(page.getByText('Sample Equity Bank').first()).toBeVisible();
   const overflow = await page.evaluate(
@@ -115,7 +115,7 @@ test('sample accounts: sections name their owner, the person filter narrows the 
     .getByRole('link', { name: /^Beena/ })
     .first()
     .click();
-  await expect(page).toHaveURL(/\?p=p2/);
+  await expect(page).toHaveURL(/tab=banks&p=p2/);
   const mine = await page.locator('tr.secthead').count();
   expect(mine).toBeGreaterThan(0);
   expect(mine).toBeLessThan(all);
@@ -125,7 +125,7 @@ test('sample accounts: sections name their owner, the person filter narrows the 
 test('sample accounts: each deposit shows rate, start, maturity, invested, amount at maturity and current value', async ({
   page,
 }) => {
-  await page.goto('/demo/accounts');
+  await page.goto('/demo/accounts?tab=banks');
   const head = page.locator('table.xl thead').first();
   for (const h of [
     'Rate',

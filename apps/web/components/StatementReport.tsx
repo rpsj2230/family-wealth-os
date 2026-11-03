@@ -152,7 +152,7 @@ function ReportTable({
                             ? `${base}/statement-passwords`
                             : base.startsWith('/demo')
                               ? '/demo/accounts'
-                              : '/accounts'
+                              : '/accounts?tab=banks'
                         }
                       >
                         {r.status === 'password' ? 'Open Statement passwords' : 'Open Accounts'}

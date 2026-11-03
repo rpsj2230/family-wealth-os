@@ -8,7 +8,7 @@ const noOverflow = async (page: Page) => {
 };
 
 const openFirst = async (page: Page, code: RegExp) => {
-  await page.goto('/demo/accounts');
+  await page.goto('/demo/accounts?tab=banks');
   await page.getByRole('button', { name: code }).first().click();
   const panel = page.getByRole('dialog');
   await expect(panel).toBeVisible();
@@ -125,7 +125,7 @@ test.describe('one place to edit an account (public sample)', () => {
   test('add an account: the form says what is missing and works for a deposit and a savings account', async ({
     page,
   }) => {
-    await page.goto('/demo/accounts');
+    await page.goto('/demo/accounts?tab=banks');
     await page.getByRole('button', { name: 'Add an account', exact: true }).click();
     const panel = page.getByRole('dialog');
     await expect(panel.getByRole('heading', { name: 'Add an account or a deposit' })).toBeVisible();
@@ -165,7 +165,7 @@ test.describe('one place to edit an account (public sample)', () => {
   test('the edit-many table is reachable from Manage, and Edit is on every account line', async ({
     page,
   }) => {
-    await page.goto('/demo/accounts');
+    await page.goto('/demo/accounts?tab=banks');
     const lines = await page.locator('tr.xlrow').count();
     const buttons = await page.getByRole('button', { name: /^Edit [A-Z]/ }).count();
     expect(buttons).toBeGreaterThanOrEqual(lines);

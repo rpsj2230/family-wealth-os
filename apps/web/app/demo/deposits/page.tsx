@@ -38,7 +38,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const TABS = ['deposits', 'maturities', 'cover'] as const;
+const TABS = ['overview', 'deposits', 'maturities', 'cover'] as const;
 
 const links: DepositLinks = {
   bank: () => null,
@@ -59,7 +59,7 @@ export default async function DemoDeposits({
   const showAll = showsMatured(sp.matured);
   const tab = (TABS as readonly string[]).includes(sp.tab ?? '')
     ? (sp.tab as (typeof TABS)[number])
-    : 'deposits';
+    : 'overview';
   const m = demoModel();
   const assets: DepositAsset[] = m.assets.map((a) => ({
     id: a.id,
@@ -91,7 +91,7 @@ export default async function DemoDeposits({
     hidden: hiddenFds.length,
     confirmed: hiddenFds.filter((f) => ['matured', 'renewed', 'closed'].includes(f.status)).length,
   };
-  const keepQuery = { tab: tab === 'deposits' ? null : tab, p: who };
+  const keepQuery = { tab, p: who };
   const overBanks = Object.values(v.cover.byBank).filter((b) => b.uninsured > 0).length;
   const blocks = fixedDepositBlocks(m.blocks);
   const scoped = who && tab !== 'cover' ? filterBlocksByOwner(blocks, who) : blocks;
@@ -155,25 +155,12 @@ export default async function DemoDeposits({
           </>
         }
       />
-      <DepositOverviewPanel
-        ex={exD}
-        growth={growth}
-        fyInterest={fyInterest}
-        vsBest={vsBest}
-        o={overview}
-        banks={depBanks}
-        ladder={depLadder}
-        cover={{ limit: v.cover.limit, uninsured: v.cover.uninsured, ...coverCounts(v.cover) }}
-        toConfirm={s.confirm.length}
-        styles={m.styles}
-        scope={who ? (m.styles[who]?.name ?? null) : null}
-        sample
-      />
       <Tabs
         base="/demo/deposits"
         current={tab}
         keep={who ? { p: who } : {}}
         tabs={[
+          { key: 'overview', label: 'Overview' },
           { key: 'deposits', label: 'Deposits', badge: s.runningCount },
           { key: 'maturities', label: 'Maturities', badge: s.confirm.length },
           { key: 'cover', label: 'Insurance cover', badge: overBanks },
@@ -187,36 +174,54 @@ export default async function DemoDeposits({
           keep={{ tab }}
         />
       )}
-      <ListingTools name={`deposits-${tab}`}>
-        {tab === 'deposits' && (
-          <>
-            <RegisterTab
-              fds={registerFds}
-              styles={m.styles}
+      {tab === 'overview' && (
+        <DepositOverviewPanel
+          ex={exD}
+          growth={growth}
+          fyInterest={fyInterest}
+          vsBest={vsBest}
+          o={overview}
+          banks={depBanks}
+          ladder={depLadder}
+          cover={{ limit: v.cover.limit, uninsured: v.cover.uninsured, ...coverCounts(v.cover) }}
+          toConfirm={s.confirm.length}
+          styles={m.styles}
+          scope={who ? (m.styles[who]?.name ?? null) : null}
+          sample
+        />
+      )}
+      {tab !== 'overview' && (
+        <ListingTools name={`deposits-${tab}`}>
+          {tab === 'deposits' && (
+            <>
+              <RegisterTab
+                fds={registerFds}
+                styles={m.styles}
+                links={links}
+                allHidden={hiddenCounts.hidden > 0}
+              />
+              <HiddenDepositsNote
+                counts={hiddenCounts}
+                showAll={showAll}
+                showHref={maturedHref('/demo/deposits', keepQuery, true)}
+                hideHref={maturedHref('/demo/deposits', keepQuery, false)}
+              />
+            </>
+          )}
+          {tab === 'maturities' && (
+            <MaturitiesTab
+              s={s}
+              months={groupByMonth(shown)}
+              windowDays={windowDays}
+              windows={DEFAULT_CONFIG.deposits.maturityAlertDays}
+              today={todayIso}
               links={links}
-              allHidden={hiddenCounts.hidden > 0}
+              styles={m.styles}
             />
-            <HiddenDepositsNote
-              counts={hiddenCounts}
-              showAll={showAll}
-              showHref={maturedHref('/demo/deposits', keepQuery, true)}
-              hideHref={maturedHref('/demo/deposits', keepQuery, false)}
-            />
-          </>
-        )}
-        {tab === 'maturities' && (
-          <MaturitiesTab
-            s={s}
-            months={groupByMonth(shown)}
-            windowDays={windowDays}
-            windows={DEFAULT_CONFIG.deposits.maturityAlertDays}
-            today={todayIso}
-            links={links}
-            styles={m.styles}
-          />
-        )}
-        {tab === 'cover' && <CoverTab v={v} links={links} />}
-      </ListingTools>
+          )}
+          {tab === 'cover' && <CoverTab v={v} links={links} />}
+        </ListingTools>
+      )}
     </DemoShell>
   );
 }

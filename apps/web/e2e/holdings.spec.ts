@@ -39,6 +39,9 @@ test.describe('Accounts (public sample)', () => {
     const kpis = page.getByRole('region', { name: 'Money in banks' });
     await expect(kpis).toContainText('Current value in banks');
     await expect(kpis).toContainText('Fixed deposits');
+    // Overview first; the banks and the foreign accounts are under Banks
+    await tabs(page).getByRole('link', { name: 'Banks' }).click();
+    await expect(page).toHaveURL(/tab=banks/);
     await expect(page.locator('details.bankdet').first()).toBeVisible();
     await expect(page.getByText(/Foreign-currency accounts/)).toBeVisible();
     await noSideways(page);
@@ -66,12 +69,23 @@ test.describe('Accounts (public sample)', () => {
 });
 
 test.describe('Deposits (public sample)', () => {
-  test('three tabs: the register, the maturities and the insurance cover', async ({ page }) => {
+  test('four tabs: the overview, the register, the maturities and the insurance cover', async ({
+    page,
+  }) => {
     await page.goto('/demo/deposits');
     await expect(page.getByRole('heading', { name: 'Deposits', level: 1 })).toBeVisible();
+    await expect(tabs(page).getByRole('link', { name: 'Overview' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
     await expect(page.getByRole('region', { name: 'Fixed deposits overview' })).toContainText(
       'Current value of fixed deposits',
     );
+    await tabs(page)
+      .getByRole('link', { name: /^Deposits/ })
+      .click();
+    await expect(page).toHaveURL(/tab=deposits/);
+    await expect(page.getByRole('region', { name: 'Fixed deposits overview' })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'All fixed deposits' })).toBeVisible();
     await noSideways(page);
 
@@ -113,7 +127,7 @@ test.describe('Deposits (public sample)', () => {
   });
 
   test('the register can be searched', async ({ page }) => {
-    await page.goto('/demo/deposits');
+    await page.goto('/demo/deposits?tab=deposits');
     const rows = page.locator('table tbody tr:visible');
     const before = await rows.count();
     expect(before).toBeGreaterThan(3);

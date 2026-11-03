@@ -38,7 +38,7 @@ export default async function DemoAccounts({
 }) {
   const { p, tab: rawTab, matured } = await searchParams;
   const showAll = showsMatured(matured);
-  const tab = rawTab === 'manage' ? 'manage' : 'banks';
+  const tab = rawTab === 'manage' ? 'manage' : rawTab === 'banks' ? 'banks' : 'overview';
   const { blocks, styles, portfolio, assets, observations, fds, people, institutionNames, fx } =
     demoModel();
   const who = p && styles[p] ? p : null;
@@ -120,32 +120,45 @@ export default async function DemoAccounts({
             </>
           }
         />
-        <BankOverviewPanel
-          byBank={bankFiguresBy(shown, 'bank', DEMO_TODAY.toISOString().slice(0, 10))}
-          byPerson={bankFiguresBy(
-            shown,
-            'owner',
-            DEMO_TODAY.toISOString().slice(0, 10),
-            Object.fromEntries(people.map((x) => [x.id, x.name])),
-          )}
-          ex={exA}
-          growth={growth}
-          inflation={DEMO_INFLATION}
-          o={overview}
-          styles={styles}
-          month="October"
-          scope={who ? styles[who]!.name : null}
-          sample
-        />
         <Tabs
           base="/demo/accounts"
           current={tab}
+          {...(who ? { keep: { p: who } } : {})}
           tabs={[
+            { key: 'overview', label: 'Overview' },
             { key: 'banks', label: 'Banks' },
             { key: 'manage', label: 'Manage', badge: assumed },
           ]}
         />
-        {tab === 'manage' ? (
+        {tab !== 'manage' && (
+          <PersonFilter
+            people={Object.values(styles)}
+            basePath="/demo/accounts"
+            current={who}
+            totals={totals}
+            keep={{ tab }}
+          />
+        )}
+        {tab === 'overview' && (
+          <BankOverviewPanel
+            byBank={bankFiguresBy(shown, 'bank', DEMO_TODAY.toISOString().slice(0, 10))}
+            byPerson={bankFiguresBy(
+              shown,
+              'owner',
+              DEMO_TODAY.toISOString().slice(0, 10),
+              Object.fromEntries(people.map((x) => [x.id, x.name])),
+            )}
+            ex={exA}
+            growth={growth}
+            inflation={DEMO_INFLATION}
+            o={overview}
+            styles={styles}
+            month="October"
+            scope={who ? styles[who]!.name : null}
+            sample
+          />
+        )}
+        {tab === 'manage' && (
           <ManageCards
             sample
             base="/demo/accounts"
@@ -156,14 +169,9 @@ export default async function DemoAccounts({
               accounts: rows.length,
             }}
           />
-        ) : (
+        )}
+        {tab === 'banks' && (
           <>
-            <PersonFilter
-              people={Object.values(styles)}
-              basePath="/demo/accounts"
-              current={who}
-              totals={totals}
-            />
             <ListingTools name="accounts">
               <BankTable blocks={shown} styles={styles} updateBase="/demo/bank" sample />
               <GrandTotal
@@ -178,8 +186,8 @@ export default async function DemoAccounts({
             <HiddenDepositsNote
               counts={hiddenCounts}
               showAll={showAll}
-              showHref={maturedHref('/demo/accounts', { p: who }, true)}
-              hideHref={maturedHref('/demo/accounts', { p: who }, false)}
+              showHref={maturedHref('/demo/accounts', { tab: 'banks', p: who }, true)}
+              hideHref={maturedHref('/demo/accounts', { tab: 'banks', p: who }, false)}
             />
             <ForeignCard lines={foreign} styles={styles} />
           </>

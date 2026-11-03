@@ -28,6 +28,7 @@ import {
   loadSettings,
   settleDepositPayout,
   rebuildStatementMoves,
+  rebuildSnapshots,
   saveAlertLine,
 } from '@fwos/data';
 
@@ -448,11 +449,26 @@ async function main() {
   // lines from alerts are sorted at once by the rules, so the trail and the figures follow them today
   if (settledDeposits > 0)
     console.log(`Deposits paid back and marked matured: ${settledDeposits}.`);
-  if (alertLines > 0 || settledDeposits > 0) {
+  // the movements follow every statement and alert taken in (a statement may only correct lines already on file)
+  if (alertLines > 0 || settledDeposits > 0 || report.applied > 0) {
     const rb = await rebuildStatementMoves(db, hh);
     console.log(
       `New statement lines from bank e-mails: ${alertLines}. Movements: ${rb.added} added, ${rb.removed} replaced. Lines to answer: ${rb.toAnswer}.`,
     );
+  }
+  // a balance or a statement taken in can change past days too (a statement's month-end balances): the net-worth history is rebuilt
+  // from what is on file, so Home, Reports and every chart follow it today, not only when someone presses Rebuild on Import
+  if (report.applied > 0 || alertLines > 0 || settledDeposits > 0) {
+    try {
+      const h = await rebuildSnapshots(db, hh);
+      console.log(
+        h.ok
+          ? `Net-worth history rebuilt: ${h.written} month ends.`
+          : `History not rebuilt: ${h.error}`,
+      );
+    } catch (e) {
+      console.log(`History not rebuilt: ${(e as Error).message}`);
+    }
   }
   if (report.errors > 0) process.exitCode = 1;
 }

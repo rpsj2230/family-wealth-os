@@ -58,6 +58,7 @@ test.describe('Foreign cash (public sample)', () => {
     await expect(fx.getByTestId('bv-cash-fx-SGD')).toContainText('S$ 41,250');
     await expect(fx.getByTestId('bv-cash-fx-SGD')).toContainText('rate of 26 Oct');
     // the bank that holds it says how much of its total is S$ and US$; a bank without any says nothing
+    await page.goto('/demo/accounts?tab=banks');
     const bank = page.locator('section.xlbank', { hasText: 'Sample Jan Bank' });
     await expect(bank.getByTestId('bt-bank-fx').first()).toContainText('incl. S$ 41,250');
     await expect(bank.getByTestId('bt-person-fx').first()).toContainText('of it S$ 41,250');
