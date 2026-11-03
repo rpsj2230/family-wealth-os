@@ -35,7 +35,8 @@
     "review-check": "tsx src/review-check.ts",
     "format-check": "tsx src/format-check.ts",
     "statement-audit": "tsx src/statement-audit.ts",
-    "statement-redo": "tsx src/statement-redo.ts"
+    "statement-redo": "tsx src/statement-redo.ts",
+    "statement-proof": "tsx src/statement-proof.ts"
   },
   "dependencies": {
     "@fwos/core": "workspace:*",

@@ -35,6 +35,18 @@ export interface BankMailResult {
     period: string | null;
     to: string | null;
     reason?: string;
+    /** the account it went to */
+    assetId?: string;
+    /** what the statement says, to check against what is on file (a check reads these; nothing prints an amount) */
+    stmt?: {
+      from: string | null;
+      to: string | null;
+      opening: number | null;
+      closing: number | null;
+      breaks: number;
+      header: string;
+      lines: { date: string; amount: number; balance: number | null }[];
+    };
   }[];
 }
 
@@ -120,7 +132,7 @@ export async function importBankStatementMail(
           ? `${label(a.filename)} (account ${stmt.last4 ? `…${stmt.last4}` : '?'})`
           : label(a.filename);
       // a statement with no line still counts when it prints its period: nothing moved in it
-      const place = (to: string | null, reason?: string) =>
+      const place = (to: string | null, reason?: string, assetId?: string) =>
         placements.push({
           file: name,
           format: (stmt as { formatName?: string | null }).formatName ?? null,
@@ -128,6 +140,24 @@ export async function importBankStatementMail(
           period: stmt.from ? `${stmt.from} to ${stmt.to}` : null,
           to,
           ...(reason ? { reason } : {}),
+          ...(assetId ? { assetId } : {}),
+          ...(opts.dryRun
+            ? {
+                stmt: {
+                  from: stmt.from,
+                  to: stmt.to,
+                  opening: stmt.opening,
+                  closing: stmt.closing,
+                  breaks: stmt.breaks,
+                  header: stmt.header ?? '',
+                  lines: stmt.lines.map((l) => ({
+                    date: l.date,
+                    amount: Math.round((l.credit - l.debit) * 100) / 100,
+                    balance: l.balance,
+                  })),
+                },
+              }
+            : {}),
         });
       if (stmt.lines.length === 0 && !stmt.from) {
         problems.push(`${name}: no transaction lines were found in it.`);
@@ -156,6 +186,8 @@ export async function importBankStatementMail(
       }
       place(
         `${pick.account.bank} …${pick.account.last4 ?? pick.learnLast4 ?? '?'}${pick.account.closed ? ' (closed)' : ''}`,
+        undefined,
+        pick.account.id,
       );
       if (opts.dryRun) {
         saved.add(pick.account.id);
