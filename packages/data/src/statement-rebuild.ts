@@ -5,6 +5,7 @@ import { savingsMovesOf } from './ledger';
 import { loadSettings } from './settings';
 import { loadOpenDeposits, paybacksFromLines, settleDepositPayout } from './deposit-settle';
 import { loadNeeds, syncNeededTasks } from './needed-store';
+import { syncBankFundSales, type BankSaleSync } from './fund-bank-sale';
 import { placeRemittances, syncRemittanceMoves } from './remittance-store';
 import { loadStatements, statementPicture, syncStatementMoves } from './statement-store';
 
@@ -56,11 +57,32 @@ export async function rebuildStatementMoves(
   needed: { added: number; closed: number; open: number };
   /** deposits the lines show were paid back, now marked matured */
   settled: number;
+  /** fund sales seen in the bank: recorded as estimates, set aside by a statement, asked about */
+  fundSales: BankSaleSync;
 }> {
-  const loaded = await loadPortfolioData(supabase, { householdId });
+  let loaded = await loadPortfolioData(supabase, { householdId });
   const { config } = await loadSettings(supabase, householdId);
   const stored = await loadStatements(supabase, householdId);
-  const picture = statementPicture(stored, loaded, config, positionFor(loaded, config, true));
+  let picture = statementPicture(stored, loaded, config, positionFor(loaded, config, true));
+  // a fund sale the bank shows before the fund statement: recorded as an estimate (or set aside once a statement covers it); the
+  // figures are read again when anything changed, so the movements below already pair the credit with its fund
+  const fundSales = await syncBankFundSales(supabase, householdId, {
+    loaded,
+    config,
+    stored,
+    classified: picture.classified,
+  }).catch((e: Error): BankSaleSync => ({
+    recorded: 0,
+    setAside: 0,
+    undone: 0,
+    asked: 0,
+    changed: false,
+    errors: [e.message],
+  }));
+  if (fundSales.changed) {
+    loaded = await loadPortfolioData(supabase, { householdId });
+    picture = statementPicture(stored, loaded, config, positionFor(loaded, config, true));
+  }
   const r = await syncStatementMoves(supabase, householdId, picture.moves);
   // a deposit the bank lines show was paid back is settled: marked matured, its money placed in the account it went into
   const settled = await settleFromLines(supabase, householdId, picture.classified, stored.lines);
@@ -86,9 +108,10 @@ export async function rebuildStatementMoves(
     config,
     stored,
     toAnswer,
+    classified: picture.classified,
   });
   const tasks = await syncNeededTasks(supabase, householdId, needs);
-  return { ...r, toAnswer, needed: tasks, settled };
+  return { ...r, toAnswer, needed: tasks, settled, fundSales };
 }
 
 /** The deposits the lines show were paid back (paybacksFromLines), settled; returns how many were. */

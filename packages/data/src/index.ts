@@ -710,6 +710,7 @@ export * from './statement-auto';
 export * from './remittance-store';
 export * from './trail-store';
 export * from './needed-store';
+export * from './fund-bank-sale';
 export * from './household-client';
 export * from './inactivity';
 export * from './deposit-settle';

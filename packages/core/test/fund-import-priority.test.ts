@@ -139,8 +139,12 @@ describe('which record wins (the table)', () => {
       'csv',
       'workbook',
       'estimate',
+      'bank',
       'manual',
     ]);
+    // a sale estimated from a bank credit is as provisional as an assumed SIP instalment
+    expect(sourceRank('bank')).toBe(sourceRank('estimate'));
+    expect(statementOutranks('bank')).toBe(true);
     expect(sourceRank('cas')).toBeGreaterThan(sourceRank('csv'));
     expect(sourceRank('csv')).toBeGreaterThan(sourceRank('workbook'));
     expect(sourceRank('workbook')).toBeGreaterThan(sourceRank('estimate'));

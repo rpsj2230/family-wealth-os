@@ -30,7 +30,12 @@
  * export does not overwrite what a statement dated on or after it decided.
  */
 import { sipAmountOn } from './estimate';
-import { fromInception, olderThanApplied, statementOutranks } from './fund-precedence';
+import {
+  fromInception,
+  isProvisionalSource,
+  olderThanApplied,
+  statementOutranks,
+} from './fund-precedence';
 import { formatInr } from './money';
 import { longDate } from './inbox-view';
 import {
@@ -378,7 +383,8 @@ export function matchLines(
   stored: OnFileLine[],
   tol: { units: number; money: number },
 ): LineMatch {
-  const real = stored.filter((l) => l.source !== 'estimate');
+  // a provisional line (an assumed instalment, a sale estimated from a bank credit) is never taken for a statement's own line
+  const real = stored.filter((l) => !isProvisionalSource(l.source));
   const taken = new Set<number>();
   const settled = new Set<number>();
   const byKey = new Map<string, number[]>();
@@ -501,7 +507,7 @@ export function readSip(
 ): SipRead {
   const byDate = new Map<string, number>();
   for (const t of stored)
-    if (t.source !== 'estimate' && t.kind === 'sip' && t.amount > 0)
+    if (!isProvisionalSource(t.source) && t.kind === 'sip' && t.amount > 0)
       byDate.set(t.date, Math.round(t.amount));
   for (const t of lines)
     if (t.kind === 'sip' && t.amount > 0 && t.units > 0) byDate.set(t.date, Math.round(t.amount));
@@ -1190,7 +1196,7 @@ function existingFundItem(
   const estimatesInWindow =
     s.lines.length === 0
       ? []
-      : (st?.lines ?? []).filter((l) => l.source === 'estimate' && inWin(l.date));
+      : (st?.lines ?? []).filter((l) => isProvisionalSource(l.source) && inWin(l.date));
   const unmatchedInWindow =
     s.lines.length === 0
       ? []
@@ -1235,7 +1241,9 @@ function existingFundItem(
   };
 
   const first = s.lines.map((l) => l.date).sort()[0] ?? null;
-  const realDates = (st?.lines ?? []).filter((l) => l.source !== 'estimate').map((l) => l.date);
+  const realDates = (st?.lines ?? [])
+    .filter((l) => !isProvisionalSource(l.source))
+    .map((l) => l.date);
   const earliestOnFile =
     (realDates.length > 0 ? realDates : [f.startedOn ?? '']).filter((x) => x !== '').sort()[0] ??
     null;
@@ -1320,7 +1328,7 @@ function existingFundItem(
       (s.openingUnits ?? 1) <= rules.unitTolerance &&
       // the statement is where the fund starts: a start date on file that is earlier stands only if lines on file back it
       !(st?.lines ?? []).some(
-        (l) => l.source !== 'estimate' && !replacingKeys.has(l.key) && l.date < s.startedOn!,
+        (l) => !isProvisionalSource(l.source) && !replacingKeys.has(l.key) && l.date < s.startedOn!,
       )
     ) {
       position.startedOn = s.startedOn;

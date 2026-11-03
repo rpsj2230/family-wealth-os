@@ -9,7 +9,7 @@
  */
 
 /** Where a stored transaction line came from (mf_transactions.source). */
-export type LineSource = 'cas' | 'csv' | 'workbook' | 'estimate' | 'manual';
+export type LineSource = 'cas' | 'csv' | 'workbook' | 'estimate' | 'bank' | 'manual';
 
 export interface PrecedenceRow {
   source: LineSource;
@@ -42,6 +42,12 @@ export const SOURCE_PRECEDENCE: readonly PrecedenceRow[] = [
     label: 'Estimated',
     what: 'worked out from the start date and the monthly investment',
   },
+  {
+    source: 'bank',
+    rank: 2,
+    label: 'Estimated from a bank credit',
+    what: 'a sale seen as a credit from a fund house in your bank account, before the fund statement shows it',
+  },
   { source: 'manual', rank: 1, label: 'Typed by hand', what: 'entered by hand' },
 ];
 
@@ -51,6 +57,13 @@ const ALIAS: Record<string, LineSource> = { file: 'csv', excel: 'workbook', shee
 
 const rowOf = (source: string | null | undefined): PrecedenceRow | null =>
   BY_SOURCE.get(ALIAS[source ?? ''] ?? source ?? '') ?? null;
+
+/**
+ * A provisional line: assumed (a SIP instalment from the plan) or estimated (a sale seen in the bank). A fund statement never takes
+ * one for its own line; it replaces every one inside the period it covers.
+ */
+export const isProvisionalSource = (source: string | null | undefined): boolean =>
+  source === 'estimate' || source === 'bank';
 
 /** The rank of a stored source. A source nobody knows ranks with typed-by-hand, the lowest. */
 export const sourceRank = (source: string | null | undefined): number => rowOf(source)?.rank ?? 1;

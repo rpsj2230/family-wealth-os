@@ -349,6 +349,13 @@ export interface AppConfig {
     noLedgerNoteAbove: number;
     /** a fund with no ledger has its units rebuilt from its SIP plan; the plan's money in may differ from the amount invested by this share before it is adjusted (0.02 = 2%) */
     planTolerance: number;
+    /**
+     * a credit from a fund house or clearing house that no fund statement has yet is recorded as an estimated sale of the fund it fits,
+     * when it is no older than this many days (0 = never); the next fund statement replaces the estimate with the exact sale
+     */
+    bankSaleDays: number;
+    /** such a credit this share or more of everything the fund held is taken as every unit sold (the rest is exit load and tax withheld) */
+    bankSaleFullShare: number;
     /** matching a fund to a scheme: an official price this close (a share) to the price a unit of its recorded value is the same */
     matchPriceTolerance: number;
     /** and the official prices of this many days up to the recorded value are compared */
@@ -579,6 +586,8 @@ export const DEFAULT_CONFIG: AppConfig = {
     matchSearchResults: 10,
     noLedgerNoteAbove: 0,
     planTolerance: 0.02,
+    bankSaleDays: 60,
+    bankSaleFullShare: 0.9,
     matchPriceTolerance: 0.002,
     matchPriceDays: 7,
     platformRules: ['in hdfc = HDFC Securities', '* = Kuvera'],
@@ -1093,6 +1102,8 @@ export function configFromJson(raw: unknown): AppConfig {
       ),
       noLedgerNoteAbove: Math.round(num(fun.noLedgerNoteAbove, d.funds.noLedgerNoteAbove, 0, 1000)),
       planTolerance: num(fun.planTolerance, d.funds.planTolerance, 0, 0.5),
+      bankSaleDays: Math.round(num(fun.bankSaleDays, d.funds.bankSaleDays, 0, 366)),
+      bankSaleFullShare: num(fun.bankSaleFullShare, d.funds.bankSaleFullShare, 0.5, 1),
       matchPriceTolerance: num(fun.matchPriceTolerance, d.funds.matchPriceTolerance, 0, 0.05),
       matchPriceDays: Math.round(num(fun.matchPriceDays, d.funds.matchPriceDays, 1, 31)),
       platformRules: Array.isArray(fun.platformRules)

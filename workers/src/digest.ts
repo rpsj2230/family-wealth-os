@@ -25,6 +25,8 @@ import {
   syncTypedLoans,
   planHarvest,
   rebuildStatementMoves,
+  rebuildSnapshots,
+  refreshBankFundSales,
   syncStatementLoans,
 } from '@fwos/data';
 import {
@@ -195,6 +197,26 @@ const store: DigestStore = {
       }
     } catch (e) {
       console.warn(`Statement pairing skipped: ${(e as Error).message}`);
+    }
+    // a fund sale the bank showed before the fund statement: recorded as an estimate, or set aside once a statement covers its day;
+    // when anything changed the movements and the net-worth history follow it today
+    try {
+      const fs = await refreshBankFundSales(db, householdId);
+      if (fs.changed || fs.asked > 0 || fs.errors.length > 0)
+        console.log(
+          `Fund sales seen in the bank: ${fs.recorded} recorded as estimates, ${fs.setAside} replaced by a fund statement, ${fs.undone} undone, ${fs.asked} to answer${fs.errors.length ? `; ${fs.errors.length} not saved: ${fs.errors[0]}` : ''}.`,
+        );
+      if (fs.changed) {
+        await rebuildStatementMoves(db, householdId);
+        const h = await rebuildSnapshots(db, householdId);
+        console.log(
+          h.ok
+            ? `Net-worth history rebuilt: ${h.written} month ends.`
+            : `History not rebuilt: ${h.error}`,
+        );
+      }
+    } catch (e) {
+      console.warn(`Fund sales seen in the bank skipped: ${(e as Error).message}`);
     }
     // what is still needed from you (statements, answers, a setting), kept as tasks before the summary reads them
     try {

@@ -8,7 +8,11 @@ type Filter = (r: Row) => boolean;
  * eq / in / like / order / limit). Rows are plain objects per table. Not a database: it exists so the sync logic can be tested
  * without one.
  */
-export function fakeDb(seed: Record<string, Row[]> = {}) {
+export function fakeDb(
+  seed: Record<string, Row[]> = {},
+  /** what each database function answers (rpc), by name; every call is logged */
+  rpcs: Record<string, (args: Row) => unknown> = {},
+) {
   const tables: Record<string, Row[]> = Object.fromEntries(
     Object.entries(seed).map(([k, v]) => [k, v.map((r) => ({ ...r }))]),
   );
@@ -19,6 +23,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}) {
   class Query implements PromiseLike<{ data: Row[] | null; error: null }> {
     private filters: Filter[] = [];
     private cap = Infinity;
+    private skip = 0;
     private op: 'select' | 'insert' | 'update' | 'delete' = 'select';
     private payload: unknown;
     constructor(private readonly table: string) {}
@@ -54,11 +59,20 @@ export function fakeDb(seed: Record<string, Row[]> = {}) {
       this.filters.push((r) => typeof r[col] === 'string' && re.test(r[col] as string));
       return this;
     }
+    gte(col: string, val: unknown) {
+      this.filters.push((r) => String(r[col]) >= String(val));
+      return this;
+    }
     order() {
       return this;
     }
     limit(n: number) {
       this.cap = n;
+      return this;
+    }
+    range(from: number, to: number) {
+      this.skip = from;
+      this.cap = to - from + 1;
       return this;
     }
     private run(): { data: Row[] | null; error: null } {
@@ -81,7 +95,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}) {
       }
       return {
         data: hit()
-          .slice(0, this.cap)
+          .slice(this.skip, this.skip + this.cap)
           .map((r) => ({ ...r })),
         error: null,
       };
@@ -94,6 +108,18 @@ export function fakeDb(seed: Record<string, Row[]> = {}) {
     }
   }
 
-  const db = { from: (t: string) => new Query(t) } as unknown as SupabaseClient;
-  return { db, tables, rows, log };
+  const calls: { name: string; args: Row }[] = [];
+  const db = {
+    from: (t: string) => new Query(t),
+    rpc: (name: string, args: Row) => {
+      calls.push({ name, args });
+      const fn = rpcs[name];
+      return Promise.resolve(
+        fn
+          ? { data: fn(args), error: null }
+          : { data: null, error: { message: `no function ${name}` } },
+      );
+    },
+  } as unknown as SupabaseClient;
+  return { db, tables, rows, log, calls };
 }

@@ -103,6 +103,8 @@ export interface ClassifyContext {
     date: string;
     amount: number;
     side: 'buy' | 'sell';
+    /** an estimated sale made from this very credit (fund-bank-sale.ts), not yet on a fund statement */
+    estimated?: boolean;
   }[];
   /**
    * What you have said about a person or words (Transactions > Bank statements > Rules), for every line that names them, past
@@ -736,8 +738,12 @@ export function classifyLines(lines: StmtLine[], ctx: ClassifyContext): Classifi
       if (usedFund.has(k) || !near(t.amount, amt)) return false;
       if (l.amount < 0 && t.side === 'buy')
         return l.date <= addDaysIso(t.date, 1) && l.date >= addDaysIso(t.date, -ctx.fundDays);
+      // an estimated sale is dated on its price day, which may be a long weekend before the credit it was made from
       if (l.amount > 0 && t.side === 'sell')
-        return l.date >= addDaysIso(t.date, -1) && l.date <= addDaysIso(t.date, ctx.fundDays);
+        return (
+          l.date >= addDaysIso(t.date, -1) &&
+          l.date <= addDaysIso(t.date, ctx.fundDays + (t.estimated ? 7 : 0))
+        );
       return false;
     });
     if (i === undefined) continue;
@@ -745,6 +751,8 @@ export function classifyLines(lines: StmtLine[], ctx: ClassifyContext): Classifi
     const fund = ctx.fundTxns[i]!.assetId ?? null;
     const whose = ctx.fundTxns[i]!.ownerId === l.ownerId ? 'your' : 'another person’s';
     if (l.amount < 0) set(l, 'fund_buy', `A fund purchase of this amount is in ${whose} CAS`, fund);
+    else if (ctx.fundTxns[i]!.estimated)
+      set(l, 'fund_sell', 'Recorded as an estimated fund sale until the fund statement', fund);
     else set(l, 'fund_sell', `A fund sale of this amount is in ${whose} CAS`, fund);
   }
 

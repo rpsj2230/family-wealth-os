@@ -42,6 +42,8 @@ describe('settings fields', () => {
       platformRules: 'in hdfc = HDFC Securities\n* = Kuvera',
       benchmarks: DEFAULT_CONFIG.funds.benchmarks.join('\n'),
       planTolerance: '2',
+      bankSaleDays: '60',
+      bankSaleFullShare: '90',
     });
     const ok = parseGroup(
       group('funds'),
@@ -57,6 +59,8 @@ describe('settings fields', () => {
         matchPriceDays: '10',
         platformRules: ' In HDFC = HDFC Securities \n\n* = Kuvera',
         planTolerance: '3',
+        bankSaleDays: '30',
+        bankSaleFullShare: '95',
       }),
     );
     expect(ok).toEqual({
@@ -75,6 +79,8 @@ describe('settings fields', () => {
           platformRules: ['In HDFC = HDFC Securities', '* = Kuvera'],
           benchmarks: [],
           planTolerance: 0.03,
+          bankSaleDays: 30,
+          bankSaleFullShare: 0.95,
         },
       },
     });

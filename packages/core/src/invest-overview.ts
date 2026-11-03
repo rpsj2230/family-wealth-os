@@ -7,6 +7,7 @@ import { BEFORE_STATEMENT, type RealisedSummary, type StatFund } from './fund-st
 import { addDaysIso, addMonthsIso } from './harvest-lots';
 import { sipSummary } from './fund-timeline';
 import { readSip, sipStanding } from './fund-import-diff';
+import { isProvisionalSource } from './fund-precedence';
 import type { LedgerStatus, LedgerVerdict } from './ledger-check';
 
 // ------------------------------------------------------------------------------------------------
@@ -211,7 +212,7 @@ export function sipSeenOf(
   rules: { sipMinInstalments: number; moneyTolerance: number },
 ): SipSeen | null {
   const buys = lines
-    .filter((l) => (l.kind === 'sip' || l.kind === 'purchase') && l.source !== 'estimate')
+    .filter((l) => (l.kind === 'sip' || l.kind === 'purchase') && !isProvisionalSource(l.source))
     .map((l) => ({ date: l.date, kind: 'sip', amount: Math.abs(l.amount) }));
   const read = readSip([], buys, rules);
   if (!read.cadence || !read.last || read.runLength < Math.max(2, rules.sipMinInstalments))

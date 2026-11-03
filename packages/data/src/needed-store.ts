@@ -5,6 +5,7 @@ import {
   neededFromYou,
   type FeedStatusRow,
   type AppConfig,
+  type Classified,
   type FeedPoint,
   type Need,
 } from '@fwos/core';
@@ -15,6 +16,7 @@ import { pageAll } from './paging';
 import { loadSettings } from './settings';
 import { ALERTS_FILE } from './statement-save';
 import { classifyContext, loadStatements, stmtLinesOf } from './statement-store';
+import { bankSaleNeeds, loadBankSaleState } from './fund-bank-sale';
 
 const PREFIX = 'needed:';
 const PROVEN = new Set(['statement', 'person']);
@@ -78,6 +80,8 @@ export async function loadNeeds(
     config?: AppConfig;
     stored?: Awaited<ReturnType<typeof loadStatements>>;
     toAnswer?: number;
+    /** the lines as the rules sorted them, when the caller has them (a fund sale seen in the bank is read from them) */
+    classified?: Classified[];
     /** handed the feed's figures as they are worked out (Transactions > Bank feed) */
     onFeed?: (input: Parameters<typeof feedStatus>[0]) => void;
   },
@@ -173,7 +177,21 @@ export async function loadNeeds(
       ).filter((c) => c.cls === 'ask_in' || c.cls === 'ask_out').length,
     ownershipFrom: config.capital.ownershipFrom,
   });
-  return [...needs, ...feed].sort((x, y) => x.rank - y.rank || x.title.localeCompare(y.title));
+  // a credit from a fund house that fits several funds, or none, is asked about (one that fits one fund is recorded by itself)
+  const sales = pre?.onFeed
+    ? []
+    : bankSaleNeeds(
+        await loadBankSaleState(db, householdId, {
+          loaded,
+          config,
+          stored,
+          ...(pre?.classified ? { classified: pre.classified } : {}),
+        }).catch(() => null),
+        loaded,
+      );
+  return [...needs, ...feed, ...sales].sort(
+    (x, y) => x.rank - y.rank || x.title.localeCompare(y.title),
+  );
 }
 
 /** The gaps in what the banks tell us by e-mail, now that statements are not uploaded (core feed-health.ts). */

@@ -38,6 +38,7 @@
     "statement-redo": "tsx src/statement-redo.ts",
     "statement-proof": "tsx src/statement-proof.ts",
     "line-dedupe": "tsx src/line-dedupe.ts",
+    "fund-sale-check": "tsx src/fund-sale-check.ts",
     "lines-check": "tsx src/lines-check.ts"
   },
   "dependencies": {

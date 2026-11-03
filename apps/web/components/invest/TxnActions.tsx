@@ -49,6 +49,7 @@ export function TxnActions({
   const r = useMemo(() => buildTxn({ ...d, asset: t.assetId }, today), [d, t.assetId, today]);
   const fromStatement = t.source === 'cas';
   const estimate = t.source === 'estimate';
+  const fromBank = t.source === 'bank';
 
   if (estimate)
     return (
@@ -57,6 +58,20 @@ export function TxnActions({
           This is an estimated SIP instalment, kept until a fund statement shows the real one. To
           change it, change the SIP on the fund’s{' '}
           <a href={`/asset/${t.assetId}?tab=sip`}>SIP plan</a>.
+        </p>
+      </section>
+    );
+
+  // a sale (or an instalment kept with it) estimated from a bank credit: the next fund statement replaces it with the exact figures
+  if (fromBank)
+    return (
+      <section className="detailsection" aria-label="Change this line" data-testid="txn-actions">
+        <p className="muted small" data-testid="bank-estimate-note">
+          This line is estimated from a credit from a fund house in your bank account, and is
+          counted until a fund statement shows the real one. The next fund statement that covers
+          this date replaces it with the exact units, price and tax withheld, and sets the units
+          held from its own figures, so it is never counted twice. If it is the wrong fund, the same
+          statement sets it aside and records the sale on the fund that really paid it.
         </p>
       </section>
     );

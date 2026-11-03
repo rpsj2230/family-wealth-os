@@ -455,6 +455,11 @@ async function main() {
     console.log(
       `New statement lines from bank e-mails: ${alertLines}. Movements: ${rb.added} added, ${rb.removed} replaced. Lines to answer: ${rb.toAnswer}.`,
     );
+    const fs = rb.fundSales;
+    if (fs.changed || fs.asked > 0 || fs.errors.length > 0)
+      console.log(
+        `Fund sales seen in the bank: ${fs.recorded} recorded as estimates, ${fs.setAside} replaced by a fund statement, ${fs.undone} undone, ${fs.asked} to answer${fs.errors.length ? `; ${fs.errors.length} not saved: ${fs.errors[0]}` : ''}.`,
+      );
   }
   // a balance or a statement taken in can change past days too (a statement's month-end balances): the net-worth history is rebuilt
   // from what is on file, so Home, Reports and every chart follow it today, not only when someone presses Rebuild on Import
