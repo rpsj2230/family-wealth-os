@@ -131,14 +131,31 @@ async function main() {
     async alreadySeen(messageId) {
       const r = await db
         .from('inbox_messages')
-        .select('outcome, reason, subject')
+        .select('outcome, reason, subject, reading, resolved_at')
         .eq('household_id', hh)
         .eq('message_id', messageId)
         .limit(1);
       if (r.error) throw new Error(`seen check: ${r.error.message}`);
       const row = (r.data ?? [])[0] as
-        { outcome: string; reason: string | null; subject: string | null } | undefined;
+        | {
+            outcome: string;
+            reason: string | null;
+            subject: string | null;
+            reading: { source?: string } | null;
+            resolved_at: string | null;
+          }
+        | undefined;
       if (!row) return false;
+      // a balance read by the rules that no account matched (its last four digits were not on record yet): read again on every
+      // run, so it is recorded by itself once the account has its number (the AI is never asked again for it; one you ignored stays
+      // ignored)
+      if (
+        row.outcome === 'needs_review' &&
+        !row.resolved_at &&
+        /no single account matches/i.test(row.reason ?? '') &&
+        row.reading?.source !== 'ai'
+      )
+        return false;
       // a deposit's payout e-mail that was waiting for a balance before payouts were read: read once more, so it settles the deposit
       if (
         row.outcome === 'needs_review' &&
