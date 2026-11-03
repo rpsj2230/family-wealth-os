@@ -1,3 +1,4 @@
+import { accountLast4 } from '../src/bank-statement';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
@@ -410,5 +411,53 @@ describe('an account number printed masked, only its last three digits shown', (
         accts,
       ),
     ).toMatchObject({ ok: true, account: { id: 'a' } });
+  });
+});
+
+describe('the account number: only a labelled one, and learned only from that, never onto a closed account', () => {
+  it('reads "Acct Number" and passes over a MICR code after "Savings Account"', () => {
+    expect(accountLast4(['Acct Number : XXXXXXXXXX3668'])).toBe('3668');
+    expect(accountLast4(['NRE Savings Account 400025005 MICR'])).toBeNull();
+    expect(accountLast4(['Account No : XXXXXXXX1234'])).toBe('1234');
+  });
+  const accts = [
+    {
+      id: 'open',
+      ownerId: 'r',
+      last4: null,
+      bank: 'AU Small Finance Bank',
+      currency: 'INR',
+      owner: 'Rupash',
+    },
+    {
+      id: 'shut',
+      ownerId: 'r',
+      last4: null,
+      bank: 'AU Small Finance Bank',
+      currency: 'INR',
+      owner: 'Rupash',
+      closed: true,
+    },
+  ];
+  it('a number from the file name or a masked one is never learned', () => {
+    for (const from of ['file', 'masked'] as const)
+      expect(
+        pickStatementAccount(
+          { last4: '3193', header: 'MR. RUPASH SINGH', last4From: from },
+          null,
+          'x@aubank.in',
+          accts,
+        ).ok,
+      ).toBe(false);
+  });
+  it('a labelled number is learned onto the open account only', () => {
+    expect(
+      pickStatementAccount(
+        { last4: '7787', header: 'MR. RUPASH SINGH' },
+        null,
+        'x@aubank.in',
+        accts,
+      ),
+    ).toMatchObject({ ok: true, account: { id: 'open' }, learnLast4: '7787' });
   });
 });

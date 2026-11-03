@@ -63,6 +63,8 @@ export interface StatementAccount {
   currency: string;
   /** the holder's name as on file ("Ragini"), to find on the statement or the mail it came to */
   owner?: string;
+  /** closed: a statement goes to it only when no open account fits, and it never learns a number */
+  closed?: boolean;
 }
 
 /** The part of a sender's domain that names the bank: "alerts@hdfcbank.net" → "hdfcbank", "x@estatement.yesbank.in" → "yesbank". */
@@ -179,7 +181,10 @@ export function firstNamed(header: string, people: readonly string[]): string | 
 }
 
 export function pickStatementAccount(
-  stmt: Pick<BankStatement, 'last4' | 'header'>,
+  stmt: Pick<BankStatement, 'last4' | 'header'> & {
+    /** where last4 came from: the labelled account number (the default), a masked number, or the file's name */
+    last4From?: 'label' | 'masked' | 'file';
+  },
   ownerId: string | null,
   fromAddress: string,
   accounts: readonly StatementAccount[],
@@ -215,11 +220,19 @@ export function pickStatementAccount(
             accounts.map((a) => a.owner ?? ''),
           )
         : null;
-      const open = word
-        ? fit.filter(
-            (a) => !a.last4 && bankFitsSender(a.bank, word) && !!holder && a.owner === holder,
-          )
-        : [];
+      // only a number the statement labels as the account's is learned (never a file name's or a masked one, which may be a customer
+      // ID or a code), and only onto an open account
+      const open =
+        word && (stmt.last4From ?? 'label') === 'label'
+          ? fit.filter(
+              (a) =>
+                !a.last4 &&
+                !a.closed &&
+                bankFitsSender(a.bank, word) &&
+                !!holder &&
+                a.owner === holder,
+            )
+          : [];
       if (open.length === 1) return { ok: true, account: open[0]!, learnLast4: stmt.last4 };
     }
     fit = exact;
@@ -241,6 +254,7 @@ export function pickStatementAccount(
   // the PDF decides, in this order: the number it prints (above), the bank that sent it, the holder's name it prints; only then whose
   // password opened it and whose mailbox it came to (several people's statements often come to one mailbox)
   if (fit.length > 1 && word) fit = narrow(fit, (a) => bankFitsSender(a.bank, word));
+  if (fit.length > 1) fit = narrow(fit, (a) => !a.closed);
   if (fit.length > 1 && stmt.header) fit = narrow(fit, (a) => namesPerson(stmt.header!, a.owner));
   if (fit.length > 1 && ownerId) fit = narrow(fit, (a) => a.ownerId === ownerId);
   if (fit.length > 1 && to) fit = narrow(fit, (a) => namesPerson(to, a.owner));

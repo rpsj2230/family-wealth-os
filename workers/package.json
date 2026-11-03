@@ -29,7 +29,8 @@
     "statement-rules": "tsx src/statement-rules.ts",
     "zero-check": "tsx src/zero-check.ts",
     "layout-check": "tsx src/layout-check.ts",
-    "statement-reread": "tsx src/statement-reread.ts"
+    "statement-reread": "tsx src/statement-reread.ts",
+    "statement-fix": "tsx src/statement-fix.ts"
   },
   "dependencies": {
     "@fwos/core": "workspace:*",

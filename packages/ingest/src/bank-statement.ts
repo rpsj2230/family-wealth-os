@@ -264,8 +264,10 @@ export function headingColumns(row: Cell[]): Columns | null {
   return null;
 }
 
+// "Account No : XXXXXXXX1234", "A/c Number: ...", "Acct Number : XXXXXXXXXX3668": a label that says it is the number. A number after
+// "Savings Account" alone is not taken: it may be the branch's MICR code or a customer ID ("NRE Savings Account 400025005").
 const ACCOUNT_NO =
-  /(?:a\/?c|account)\s*(?:no|number|num)?\.?\s*[:-]?\s*[X*x\d][X*x\d\s-]{3,}?(\d{4})\b/i;
+  /(?:a\/?c|acct|account)\.?\s*(?:no|number|num)\b\.?\s*[:-]?\s*[X*x\d][X*x\d\s-]{3,}?(\d{4})\b/i;
 
 /** The account's last four digits from the lines above the table ("Account No : XXXXXXXX1234"). */
 export function accountLast4(rows: string[]): string | null {

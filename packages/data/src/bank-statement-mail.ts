@@ -53,6 +53,7 @@ async function statementAccounts(db: SupabaseClient, hh: string): Promise<Statem
       bank: bank.get(a.institution_id as string) ?? '',
       currency: String(a.currency ?? 'INR'),
       owner: ownerName.get(a.owner_id as string) ?? '',
+      closed: a.status === 'closed' || a.status === 'stopped',
     }));
 }
 
@@ -102,13 +103,15 @@ export async function importBankStatementMail(
     // the PDF's own account number first; then one it prints masked ("15XXXXXXX258"); last, the digits in the file's name, which
     // may be a customer ID rather than the account's
     const pick = pickStatementAccount(
-      {
-        ...opened.stmt,
-        last4:
-          opened.stmt.last4 ??
-          (opened.stmt as { accountTail?: string | null }).accountTail ??
-          last4FromFileName(a.filename),
-      },
+      (() => {
+        const tail = (opened.stmt as { accountTail?: string | null }).accountTail ?? null;
+        const fromFile = last4FromFileName(a.filename);
+        return opened.stmt.last4
+          ? { ...opened.stmt, last4From: 'label' as const }
+          : tail
+            ? { ...opened.stmt, last4: tail, last4From: 'masked' as const }
+            : { ...opened.stmt, last4: fromFile, last4From: 'file' as const };
+      })(),
       opened.ownerId,
       m.from ?? '',
       accounts,

@@ -1,0 +1,110 @@
+/* eslint-disable no-console */
+/**
+ * By hand, once: undoes two wrong placements of 3 Nov 2026, when the statement reader briefly learned an account's last four digits
+ * from a file name and from a branch code:
+ *   - RBL: an open account given "3193" (the customer ID in the file's name): the number is cleared; its statement stays (it is that
+ *     account's), and the next read learns the number the statement labels as the account's.
+ *   - AU: a closed account given "5005" (the branch's MICR code), which then took September's statement: the number is cleared, and
+ *     that e-mailed statement is removed from it with its lines, so the next read puts it on the right account. The balances it left
+ *     stay (balances are append-only); a closed account is counted nowhere, so they change no total.
+ * Only rows matching exactly these are touched. "plan" writes nothing. Prints counts and bank names only.
+ */
+import { createClient } from '@supabase/supabase-js';
+
+const need = (n: string) => {
+  const v = process.env[n];
+  if (!v) throw new Error(`missing ${n}`);
+  return v;
+};
+const db = createClient(need('SUPABASE_URL'), need('SUPABASE_SERVICE_ROLE_KEY'), {
+  auth: { persistSession: false },
+});
+const apply = process.env.MODE === 'apply';
+const must = <T>(r: { data: T | null; error: { message: string } | null }, what: string): T => {
+  if (r.error) throw new Error(`${what}: ${r.error.message}`);
+  return r.data as T;
+};
+
+async function main() {
+  const insts = must(await db.from('institutions').select('id, name'), 'banks') as {
+    id: string;
+    name: string;
+  }[];
+  const bankIds = (re: RegExp) => insts.filter((i) => re.test(i.name)).map((i) => i.id);
+  const rbl = bankIds(/^rbl/i);
+  const au = bankIds(/^au\b|au small/i);
+
+  const rblAcc = must(
+    await db
+      .from('assets')
+      .select('id, status')
+      .eq('type', 'bank_account')
+      .in('institution_id', rbl)
+      .eq('identifier_last4', '3193'),
+    'RBL account',
+  ) as { id: string; status: string }[];
+  const auAcc = must(
+    await db
+      .from('assets')
+      .select('id, status')
+      .eq('type', 'bank_account')
+      .in('institution_id', au)
+      .eq('identifier_last4', '5005')
+      .eq('status', 'closed'),
+    'AU account',
+  ) as { id: string; status: string }[];
+  console.log(
+    `RBL accounts given 3193: ${rblAcc.length}; AU closed accounts given 5005: ${auAcc.length}`,
+  );
+
+  const auStmts = auAcc.length
+    ? (must(
+        await db
+          .from('bank_statements')
+          .select('id, asset_id, from_on, to_on, line_count, uploaded_at')
+          .in(
+            'asset_id',
+            auAcc.map((a) => a.id),
+          )
+          .like('file_label', 'E-mailed 2026-11-03%'),
+        'AU statements',
+      ) as { id: string; from_on: string; to_on: string; line_count: number }[])
+    : [];
+  for (const s of auStmts)
+    console.log(
+      `AU statement on the closed account: ${s.from_on} to ${s.to_on}, ${s.line_count} lines`,
+    );
+  let balances = 0;
+  for (const s of auStmts) {
+    const obs = must(
+      await db.from('observations').select('id').like('source_ref', `stmt:${s.id}:%`),
+      'its balances',
+    ) as { id: string }[];
+    balances += obs.length;
+  }
+  console.log(
+    `Balances it left on the closed account (kept; a closed account is counted nowhere): ${balances}${apply ? '' : ' (plan: nothing written)'}`,
+  );
+  if (!apply) return;
+
+  for (const s of auStmts) {
+    must(
+      await db.from('observations').delete().like('source_ref', `stmt:${s.id}:%`).select('id'),
+      'remove balances',
+    );
+    must(await db.from('bank_statements').delete().eq('id', s.id).select('id'), 'remove statement');
+  }
+  for (const a of [...rblAcc, ...auAcc])
+    must(
+      await db.from('assets').update({ identifier_last4: null }).eq('id', a.id).select('id'),
+      'clear number',
+    );
+  console.log(
+    'Done: numbers cleared, the misplaced statement removed. Read the statement e-mails again next.',
+  );
+}
+
+main().catch((e) => {
+  console.error((e as Error).message);
+  process.exit(1);
+});
