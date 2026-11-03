@@ -2311,6 +2311,42 @@ details.bankdet {
   color: var(--primary, #4f46e5);
   border-bottom-color: var(--primary, #4f46e5);
 }
+/* a tab that was clicked shows a moving bar until its view arrives */
+.tab2 {
+  position: relative;
+}
+.tab2-pending {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.tab2-pending.on::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: var(--primary, #4f46e5);
+  animation: tab2-pending 0.9s ease-in-out infinite;
+}
+@keyframes tab2-pending {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab2-pending.on::after {
+    width: 100%;
+    animation: none;
+    opacity: 0.6;
+  }
+}
 .tab2-badge {
   font-size: 0.72rem;
   background: var(--soft, #eef2ff);

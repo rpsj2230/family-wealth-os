@@ -29,6 +29,7 @@ import { loadGoalSummaries } from './goals-view';
 import { buildHome, type HomeInput, type HomeModel } from './home';
 import { fundPace, loadInvestmentView } from './investments';
 import { loadPortfolio } from './portfolio-data';
+import { versioned } from './versioned';
 
 type Supabase = Ctx['supabase'];
 
@@ -39,7 +40,16 @@ const RECENT = 6;
  * Reads everything Home needs for the signed-in household and builds the page model. Row Level Security limits every read to the
  * household. Returns null while nothing has been recorded yet. The portfolio is loaded once and shared by the fund, goal and bank views.
  */
-export async function loadHome(
+export function loadHome(
+  supabase: Supabase,
+  range: HomeRange,
+  movement?: { key: MovementKey; custom?: { from?: string; to?: string } },
+): Promise<HomeModel | null> {
+  // read again only when something in the database changed since the last view of the same period
+  return versioned('home', [range, movement ?? null], () => readHome(supabase, range, movement));
+}
+
+async function readHome(
   supabase: Supabase,
   range: HomeRange,
   movement?: { key: MovementKey; custom?: { from?: string; to?: string } },

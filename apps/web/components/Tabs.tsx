@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { TabPending } from './TabPending';
 
 /** Tabs that are links, so each view has its own address and the back button works. */
 export function Tabs({
@@ -31,6 +32,7 @@ export function Tabs({
           scroll={false}
         >
           {t.label}
+          <TabPending />
           {t.badge !== null && t.badge !== undefined && t.badge !== 0 && (
             <span className="tab2-badge">{t.badge}</span>
           )}

@@ -55,6 +55,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { fundLedger } from './fund-ledger';
 import { loadPortfolio } from './portfolio-data';
 import type { Ctx } from './data';
+import { versioned } from './versioned';
 
 export interface FundRow {
   assetId: string;
@@ -207,7 +208,19 @@ function totalsOf(rows: FundRow[], forReturns: FundForReturns[], today: string):
 }
 
 /** Everything the Investments page and the dashboard show about mutual funds. `loaded` avoids reading the portfolio twice. */
-export async function loadInvestmentView(
+export function loadInvestmentView(
+  supabase: Supabase,
+  loaded?: LoadedPortfolio,
+  onlyOwner?: string | null,
+  range: FundRangeKey = 'all',
+): Promise<InvestmentView> {
+  // the same person and period reuse the view until something in the database changes
+  return versioned('investments', [onlyOwner ?? null, range], () =>
+    readInvestmentView(supabase, loaded, onlyOwner, range),
+  );
+}
+
+async function readInvestmentView(
   supabase: Supabase,
   loaded?: LoadedPortfolio,
   onlyOwner?: string | null,

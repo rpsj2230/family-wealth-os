@@ -13,6 +13,7 @@ import { capitalDays, capitalStart, ledgerMovesFor, loadPositionInput } from '@f
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { demoHomeInput } from './demo-home';
 import type { loadPortfolio } from './portfolio-data';
+import { versioned } from './versioned';
 
 const BANK_TYPES = new Set(['bank_account', 'fixed_deposit']);
 
@@ -33,7 +34,21 @@ export function runningOf(rows: GrowthRow[]) {
  * How the money in banks is growing (core bank-growth.ts), for Accounts and Deposits: the capital ledger over the bank holdings of the
  * household, or of one person, valued on the same days Home values them. Null when it cannot be worked out, so the page still draws.
  */
-export async function loadBankGrowth(
+export function loadBankGrowth(
+  supabase: SupabaseClient,
+  loaded: Awaited<ReturnType<typeof loadPortfolio>>,
+  config: AppConfig,
+  opts: { owner: string | null; rows: GrowthRow[]; fdNow: number; cashNow: number },
+): Promise<BankGrowth | null> {
+  // the same person and figures reuse the result until something in the database changes (Accounts and Deposits, every tab)
+  return versioned(
+    'bank-growth',
+    [opts.owner, opts.fdNow, opts.cashNow, runningOf(opts.rows).length, opts.rows.length],
+    () => readBankGrowth(supabase, loaded, config, opts),
+  );
+}
+
+async function readBankGrowth(
   supabase: SupabaseClient,
   loaded: Awaited<ReturnType<typeof loadPortfolio>>,
   config: AppConfig,
