@@ -88,6 +88,39 @@ async function main() {
       )
       .join(', ');
   };
+  // where each statement e-mailed in the last 3 days went: bank, the account's last four digits and status, period, lines
+  const since = new Date(Date.now() - 3 * 86_400_000).toISOString();
+  const { data: stmts } = await db
+    .from('bank_statements')
+    .select('asset_id, from_on, to_on, line_count, file_label, uploaded_at')
+    .like('file_label', 'E-mailed %')
+    .gte('uploaded_at', since)
+    .order('uploaded_at');
+  const { data: accts } = await db
+    .from('assets')
+    .select('id, institution_id, identifier_last4, status');
+  const acc = new Map(
+    (
+      (accts ?? []) as {
+        id: string;
+        institution_id: string | null;
+        identifier_last4: string | null;
+        status: string;
+      }[]
+    ).map((a) => [a.id, a]),
+  );
+  console.log('\nStatements e-mailed in the last 3 days, and the account each went to:');
+  for (const st of (stmts ?? []) as {
+    asset_id: string;
+    from_on: string;
+    to_on: string;
+    line_count: number;
+  }[]) {
+    const a = acc.get(st.asset_id);
+    console.log(
+      `  ${instName.get(a?.institution_id ?? '') ?? '?'} …${a?.identifier_last4 ?? '(no number)'} (${a?.status ?? '?'}): ${st.from_on} to ${st.to_on}, ${st.line_count} lines`,
+    );
+  }
   const seen = new Set<string>();
   for (const r of rows) {
     const bank = bankForDomain(r.from_domain ?? '') ?? r.from_domain ?? 'unknown sender';
