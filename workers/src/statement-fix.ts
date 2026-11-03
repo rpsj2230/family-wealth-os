@@ -103,15 +103,66 @@ async function main() {
     balances += obs.length;
   }
   console.log(
-    `Balances it left on the closed account (kept; a closed account is counted nowhere): ${balances}${apply ? '' : ' (plan: nothing written)'}`,
+    `Balances it left on the closed account (each to be replaced by its balance before): ${balances}${apply ? '' : ' (plan: nothing written)'}`,
   );
   if (!apply) return;
 
   for (const s of auStmts) {
-    must(
-      await db.from('observations').delete().like('source_ref', `stmt:${s.id}:%`).select('id'),
-      'remove balances',
-    );
+    // the balances it left: each superseded by a correction that puts back what the closed account showed before (balances are
+    // append-only, so the wrong ones stay in its history, marked replaced)
+    const wrong = must(
+      await db
+        .from('observations')
+        .select('id, household_id, asset_id, as_of, kind, currency')
+        .like('source_ref', `stmt:${s.id}:%`)
+        .is('superseded_by', null),
+      'its balances',
+    ) as {
+      id: string;
+      household_id: string;
+      asset_id: string;
+      as_of: string;
+      kind: string;
+      currency: string;
+    }[];
+    for (const w of wrong) {
+      const before = must(
+        await db
+          .from('observations')
+          .select('amount')
+          .eq('asset_id', w.asset_id)
+          .eq('kind', 'balance')
+          .is('superseded_by', null)
+          .not('source_ref', 'like', 'stmt:%')
+          .lt('as_of', w.as_of)
+          .order('as_of', { ascending: false })
+          .limit(1),
+        'the balance before',
+      ) as { amount: number }[];
+      const fix = must(
+        await db
+          .from('observations')
+          .insert({
+            household_id: w.household_id,
+            asset_id: w.asset_id,
+            kind: w.kind,
+            amount: Number(before[0]?.amount ?? 0),
+            currency: w.currency,
+            as_of: w.as_of,
+            source: 'manual',
+            source_ref: `fix:${w.id}`,
+            confidence: 'manual_confirmed',
+            note: 'Correction: another account’s statement was put on this closed account by mistake',
+          })
+          .select('id')
+          .single(),
+        'correction',
+      ) as { id: string };
+      must(
+        await db.from('observations').update({ superseded_by: fix.id }).eq('id', w.id).select('id'),
+        'mark replaced',
+      );
+    }
     must(await db.from('bank_statements').delete().eq('id', s.id).select('id'), 'remove statement');
   }
   for (const a of [...rblAcc, ...auAcc])

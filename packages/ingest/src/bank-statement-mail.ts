@@ -126,7 +126,9 @@ export function maskedAccountTail(text: string): string | null {
   // an account number is 10 to 18 characters long; a customer ID printed masked ("1XXXX256") is shorter and is passed over
   const seen = new Map<string, { len: number; n: number }>();
   for (const line of text.split('\n')) {
-    if (/deposit|\bfd\b|term|loan|customer/i.test(line)) continue;
+    // a line about the account ("15XXXXXXX258 Savings Account INR ..."), not a deposit's, a customer's or a card's
+    if (!/account|a\/c/i.test(line) || /deposit|\bfd\b|term|loan|customer|card/i.test(line))
+      continue;
     for (const m of line.matchAll(/\b\d{0,8}[Xx*]{3,}(\d{3,4})\b/g)) {
       if (m[0].length < 10 || m[0].length > 18) continue;
       const cur = seen.get(m[1]!);

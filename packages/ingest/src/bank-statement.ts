@@ -270,10 +270,18 @@ const ACCOUNT_NO =
   /(?:a\/?c|acct|account)\.?\s*(?:no|number|num)\b\.?\s*[:-]?\s*[X*x\d][X*x\d\s-]{3,}?(\d{4})\b/i;
 
 /** The account's last four digits from the lines above the table ("Account No : XXXXXXXX1234"). */
+// "Savings Account -NRE - 409001235076": a full account number (10 to 18 digits) straight after the kind of account. A 9-digit number
+// there is the branch's MICR code ("NRE Savings Account 400025005") and is not taken.
+const KIND_ACCOUNT_NO = /(?:savings|current|sb)\s+account[^0-9\n]{0,24}?(\d{10,18})\b/i;
+
 export function accountLast4(rows: string[]): string | null {
   for (const r of rows) {
     const m = ACCOUNT_NO.exec(r);
     if (m) return m[1]!;
+  }
+  for (const r of rows) {
+    const m = KIND_ACCOUNT_NO.exec(r);
+    if (m) return m[1]!.slice(-4);
   }
   return null;
 }

@@ -376,6 +376,7 @@ describe('an account number printed masked, only its last three digits shown', (
     'Summary for Customer ID - 12344256',
     'Account No Account Type Currency Balance',
     '15XXXXXXX258 Savings Account INR 12,345.67',
+    'Card Number : XXXXXXXXXX3668',
     '15XXXXXXX901 TERM DEPOSIT - NRE INR 5,00,000.00',
     'Account Number Customer ID',
     '15XXXXXXX258 12344256',
@@ -419,6 +420,7 @@ describe('the account number: only a labelled one, and learned only from that, n
     expect(accountLast4(['Acct Number : XXXXXXXXXX3668'])).toBe('3668');
     expect(accountLast4(['NRE Savings Account 400025005 MICR'])).toBeNull();
     expect(accountLast4(['Account No : XXXXXXXX1234'])).toBe('1234');
+    expect(accountLast4(['Savings Account -NRE - 409001235076'])).toBe('5076');
   });
   const accts = [
     {
