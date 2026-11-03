@@ -230,7 +230,7 @@ describe('orderForSender: the password saved for the sending bank is tried first
     },
     {
       ownerId: 'ravi',
-      passwords: ['PQRST5678K', 'pqrst5678k', 'RAVI0202'],
+      passwords: ['RAVI-PAN-X', 'ravi-pan-x', 'RAVI0202'],
       panLast4: '678K',
       banks: [{ bank: 'Yes Bank', password: 'RAVI0202' }],
     },
@@ -247,7 +247,7 @@ describe('orderForSender: the password saved for the sending bank is tried first
     const out = orderForSender([...people].reverse(), 'alerts@hdfcbank.net');
     expect(out[0]!.ownerId).toBe('asha');
     expect(out[0]!.passwords[0]).toBe('ASHA0101');
-    expect(out[1]!.passwords[0]).toBe('PQRST5678K');
+    expect(out[1]!.passwords[0]).toBe('RAVI-PAN-X');
   });
 
   it('an unknown sender keeps the saved order', () => {
