@@ -147,8 +147,11 @@ export function statementPeriod(header: string): { from: string; to: string } | 
 function withPeriod(s: BankStatement, header: string): BankStatement {
   const p = statementPeriod(header);
   if (!p) return s;
-  if (s.from && (p.from > s.from || p.to < s.to!)) return s;
-  if (s.lines.length > 0) return { ...s, from: p.from, to: p.to };
+  // a line posted a few days after the period (the period's interest, credited on the 1st) still belongs to it: the statement then
+  // runs to that line
+  const late = !!s.to && s.to > p.to && s.to <= addDaysIso(p.to, 5);
+  if (s.from && (p.from > s.from || (p.to < s.to! && !late))) return s;
+  if (s.lines.length > 0) return { ...s, from: p.from, to: late ? s.to : p.to };
   const bal =
     /(?:opening|closing|available|ledger)\s+balance[^0-9\-(]{0,20}([-(]?(?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{2}\)?(?:\s*(?:cr|dr)\.?)?)/i.exec(
       header.replace(/\s+/g, ' '),

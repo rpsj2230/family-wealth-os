@@ -463,3 +463,28 @@ describe('the account number: only a labelled one, and learned only from that, n
     ).toMatchObject({ ok: true, account: { id: 'open' }, learnLast4: '7787' });
   });
 });
+
+describe('a statement is never placed by digits that are not its account number', () => {
+  it('a masked mobile number on an account line is passed over; the row under "Account No" is read', () => {
+    const text = [
+      'Balance Requirement : Rs 10,000 ( NRE / NRO Savings Account ), Mobile No for SMS : +91-XXXXXX1454',
+      'Account No Account Type Product Currency Amount Balance',
+      '15XXXXXXX258 SAVINGS NRE INR 0.00 10,000.00',
+    ].join('\n');
+    expect(maskedAccountTail(text)).toBe('258');
+    expect(maskedAccountTail('Account update: call +91 XXXXXX1454')).toBeNull();
+  });
+  it('the same last four digits at another bank do not take a statement the sender’s bank sent', () => {
+    const accts = [
+      { id: 'jana', ownerId: 'r', last4: '1454', bank: 'Jana Small Finance Bank', currency: 'INR' },
+      { id: 'ind', ownerId: 'r', last4: '7258', bank: 'IndusInd Bank', currency: 'INR' },
+    ];
+    expect(
+      pickStatementAccount({ last4: '1454', last4From: 'masked' }, null, 'x@indusind.com', accts)
+        .ok,
+    ).toBe(false);
+    expect(
+      pickStatementAccount({ last4: '258', last4From: 'masked' }, null, 'x@indusind.com', accts),
+    ).toMatchObject({ ok: true, account: { id: 'ind' } });
+  });
+});

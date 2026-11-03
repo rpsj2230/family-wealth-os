@@ -27,6 +27,15 @@ export interface BankMailResult {
   lines: number;
   /** a statement that opened but no line could be read from: its layout with every digit masked, to make a format from */
   layout?: string;
+  /** where each statement (each account's part of a PDF of several) went, or would go on a dry run: bank and last four digits only */
+  placements: {
+    file: string;
+    format: string | null;
+    lines: number;
+    period: string | null;
+    to: string | null;
+    reason?: string;
+  }[];
 }
 
 /** The household's rupee bank accounts, with the bank's name, for placing a statement. */
@@ -68,6 +77,8 @@ export async function importBankStatementMail(
     to?: string;
     attachments: { filename: string; content: Uint8Array }[];
   },
+  /** dryRun: read and place every statement, save nothing (a check) */
+  opts: { dryRun?: boolean } = {},
 ): Promise<BankMailResult> {
   const [allPasswords, accounts, formats] = await Promise.all([
     loadStatementCandidates(db, hh),
@@ -85,6 +96,7 @@ export async function importBankStatementMail(
   const label = (f: string) => f.replace(/\d{5,}/g, (d) => `…${d.slice(-4)}`);
   const owners = new Set<string>();
   const saved = new Set<string>();
+  const placements: BankMailResult['placements'] = [];
   let lines = 0;
   for (const a of m.attachments) {
     const opened = await openBankStatement(a.content, candidates, read);
@@ -108,8 +120,18 @@ export async function importBankStatementMail(
           ? `${label(a.filename)} (account ${stmt.last4 ? `…${stmt.last4}` : '?'})`
           : label(a.filename);
       // a statement with no line still counts when it prints its period: nothing moved in it
+      const place = (to: string | null, reason?: string) =>
+        placements.push({
+          file: name,
+          format: (stmt as { formatName?: string | null }).formatName ?? null,
+          lines: stmt.lines.length,
+          period: stmt.from ? `${stmt.from} to ${stmt.to}` : null,
+          to,
+          ...(reason ? { reason } : {}),
+        });
       if (stmt.lines.length === 0 && !stmt.from) {
         problems.push(`${name}: no transaction lines were found in it.`);
+        place(null, 'no transaction lines were found in it');
         continue;
       }
       // the PDF's own account number first; then one it prints masked ("15XXXXXXX258"); last, the digits in the file's name, which
@@ -129,6 +151,14 @@ export async function importBankStatementMail(
       );
       if (!pick.ok) {
         problems.push(`${name}: ${pick.reason}`);
+        place(null, pick.reason);
+        continue;
+      }
+      place(
+        `${pick.account.bank} …${pick.account.last4 ?? pick.learnLast4 ?? '?'}${pick.account.closed ? ' (closed)' : ''}`,
+      );
+      if (opts.dryRun) {
+        saved.add(pick.account.id);
         continue;
       }
       const r = await saveBankStatement(
@@ -159,5 +189,6 @@ export async function importBankStatementMail(
     accounts: saved.size,
     lines,
     ...(layout ? { layout } : {}),
+    placements,
   };
 }

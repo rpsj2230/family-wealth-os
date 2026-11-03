@@ -125,12 +125,18 @@ export function last4FromFileName(name: string): string | null {
 export function maskedAccountTail(text: string): string | null {
   // an account number is 10 to 18 characters long; a customer ID printed masked ("1XXXX256") is shorter and is passed over
   const seen = new Map<string, { len: number; n: number }>();
-  for (const line of text.split('\n')) {
-    // a line about the account ("15XXXXXXX258 Savings Account INR ..."), not a deposit's, a customer's or a card's
-    if (!/account|a\/c/i.test(line) || /deposit|\bfd\b|term|loan|customer|card/i.test(line))
-      continue;
+  const lines = text.split('\n');
+  const other = /deposit|\bfd\b|term|loan|customer|card/i;
+  for (const [i, line] of lines.entries()) {
+    // a line about the account ("15XXXXXXX258 Savings Account INR ..."), or the row under a heading "Account No" (IndusInd prints its
+    // summary as a table); never a deposit's, a customer's or a card's
+    const underHeading = /account\s*(?:no\b|number)/i.test(lines[i - 1] ?? '');
+    if ((!/account|a\/c/i.test(line) && !underHeading) || other.test(line)) continue;
     for (const m of line.matchAll(/\b\d{0,8}[Xx*]{3,}(\d{3,4})\b/g)) {
       if (m[0].length < 10 || m[0].length > 18) continue;
+      // a mobile number printed masked ("+91-XXXXXX1454", "Mob. No: XXXXXX1454") is not the account's
+      const before = line.slice(Math.max(0, m.index! - 14), m.index);
+      if (/\+\s*\d{0,3}[\s-]*$|mob|phone|mobile|contact/i.test(before)) continue;
       const cur = seen.get(m[1]!);
       seen.set(m[1]!, { len: Math.max(cur?.len ?? 0, m[0].length), n: (cur?.n ?? 0) + 1 });
     }
@@ -208,11 +214,15 @@ export function pickStatementAccount(
   let fit = accounts.filter((a) => a.currency === 'INR');
   if (stmt.last4) {
     // a masked number may show only its last three digits: they match the end of the last four on record
-    const exact = fit.filter(
+    let exact = fit.filter(
       (a) =>
         !!a.last4 &&
         (a.last4 === stmt.last4 || (stmt.last4!.length === 3 && a.last4.endsWith(stmt.last4!))),
     );
+    // the same digits at another bank are not this statement's account: when the sender's bank holds accounts on record, only its
+    // own are candidates
+    if (word && fit.some((a) => bankFitsSender(a.bank, word)))
+      exact = exact.filter((a) => bankFitsSender(a.bank, word));
     if (exact.length === 0) {
       // the account may be on record without its number yet: one at the sender's bank, with no number, held by the person the
       // statement names

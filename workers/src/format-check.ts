@@ -20,7 +20,7 @@ import {
   unwrapForward,
   type BankStatement,
 } from '@fwos/ingest';
-import { loadStatementCandidates, loadStatementFormats } from '@fwos/data';
+import { importBankStatementMail, loadStatementCandidates, loadStatementFormats } from '@fwos/data';
 import { connectDb, householdId, need } from './shared';
 import { safeLine } from './safe-line';
 
@@ -76,6 +76,29 @@ async function main() {
         if (/cams|kfintech|karvy|cdsl|nsdl|mfcentral|incometax|traces/i.test(domain)) continue;
         const bank = bankForDomain(domain) ?? domain;
         const candidates = orderForSender(passwords, from);
+        // where each statement would go, by the importer itself on a dry run (nothing saved)
+        const dry = await importBankStatementMail(
+          db,
+          hh,
+          {
+            messageId: p.messageId ?? `uid-${m.uid}`,
+            receivedOn: (p.date ?? new Date()).toISOString().slice(0, 10),
+            from,
+            to: [
+              ...(Array.isArray(p.to) ? p.to.map((x) => x.text) : p.to ? [p.to.text] : []),
+              String(p.headers.get('delivered-to') ?? ''),
+            ].join(' ; '),
+            attachments: pdfs.map((a) => ({
+              filename: a.filename ?? 'statement.pdf',
+              content: new Uint8Array(a.content),
+            })),
+          },
+          { dryRun: true },
+        );
+        for (const pl of dry.placements)
+          console.log(
+            `\n>> ${bank}: ${pl.format ?? 'standard rules'}; ${pl.lines} lines, ${pl.period ?? 'no period'}; would go to ${pl.to ?? `nowhere (${safeLine(String(pl.reason).replace(/\d/g, '9'))})`}`,
+          );
         for (const a of pdfs) {
           n++;
           let text = '';

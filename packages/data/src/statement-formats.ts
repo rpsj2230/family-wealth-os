@@ -23,6 +23,7 @@ export interface StatementFormatRow {
   sample: string | null;
   enabled: boolean;
   replaces?: string | null;
+  account_start?: string | null;
   updated_at: string;
 }
 
@@ -40,6 +41,7 @@ export function formatOfRow(r: StatementFormatRow): StatementFormat {
     enabled: r.enabled,
     sample: r.sample ?? '',
     replaces: r.replaces ?? null,
+    accountStart: r.account_start ?? null,
   };
 }
 
@@ -52,7 +54,7 @@ export async function loadStatementFormatRows(
   const run = async (withReplaces: boolean) => {
     let q = db
       .from('statement_formats')
-      .select(withReplaces ? `${cols}, replaces` : cols)
+      .select(withReplaces ? `${cols}, replaces, account_start` : cols)
       .order('created_at');
     if (householdId) q = q.eq('household_id', householdId);
     return q;
