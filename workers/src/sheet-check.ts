@@ -1,0 +1,220 @@
+/* eslint-disable no-console */
+/**
+ * Read-only: is what the Google Sheet holds what the app shows? Reads this month's tab (or the newest month tab) exactly as the sync
+ * reads it, matches every line to the app's accounts with the sync's own rules (planSheetSync), and reports for each kind of line
+ * (savings, deposits, funds, loans):
+ *   - lines the same as the app, lines that differ (by which column and by how much, as a percentage), and the row numbers;
+ *   - lines for something the app has closed (a deposit renewed or paid out, an account closed) that still carry an amount, and the
+ *     share of the kind's sheet total they make up: the sync leaves such lines alone, so they keep counting in the sheet;
+ *   - lines the sync could not match to anything, and app accounts the sheet has no line for;
+ *   - the sheet's total for the kind against the app's.
+ * Prints row numbers, counts, percentages and totals only: never a name, a narration or one holding's amount. Writes nothing.
+ */
+import { buildBankBlocks } from '@fwos/core';
+import {
+  GoogleSheetsClient,
+  chooseTabs,
+  parseServiceAccountKey,
+  planSheetSync,
+  type SyncAsset,
+} from '@fwos/ingest';
+import { loadPortfolioData, loadSettings } from '@fwos/data';
+import { foreignLines } from '../../apps/web/lib/accounts-summary';
+import { loanLines } from '../../apps/web/lib/others-summary';
+import { buildSyncAssets } from '../../apps/web/lib/sheet-sync-assets';
+import { connectDb, householdId } from './shared';
+
+const db = connectDb();
+const lakh = (n: number) => `₹${(n / 100_000).toFixed(2)} L`;
+const pct = (a: number, b: number) =>
+  b === 0 ? (a === 0 ? '0%' : 'n/a') : `${(((a - b) / Math.abs(b)) * 100).toFixed(2)}%`;
+const money = (s: string): number | null => {
+  const t = s.replace(/[₹,\s]/g, '').replace(/^\((.*)\)$/, '-$1');
+  const n = Number(t);
+  return t !== '' && Number.isFinite(n) ? n : null;
+};
+
+async function main() {
+  const hh = await householdId(db);
+  const { data: s } = await db
+    .from('integration_settings')
+    .select(
+      'gsheet_id, gsheet_key, gsheet_synced_at, gsheet_sync_ok, gsheet_sync_month, gsheet_sync_note',
+    )
+    .eq('household_id', hh)
+    .maybeSingle();
+  const set = s as {
+    gsheet_id: string | null;
+    gsheet_key: string | null;
+    gsheet_synced_at: string | null;
+    gsheet_sync_ok: boolean | null;
+    gsheet_sync_month: string | null;
+    gsheet_sync_note: string | null;
+  } | null;
+  if (!set?.gsheet_id || !set.gsheet_key) {
+    console.log('No Google Sheet is connected.');
+    return;
+  }
+  console.log(
+    `Last sync: ${set.gsheet_synced_at ?? 'never'} · ${set.gsheet_sync_ok ? 'succeeded' : 'did not succeed'} · month ${set.gsheet_sync_month ?? '-'}`,
+  );
+
+  // the app's side, as the sync builds it (apps/web lib/sheet-sync-data.ts)
+  const [loaded, { config }, inst, pos, recv, pays, owners] = await Promise.all([
+    loadPortfolioData(db, { householdId: hh }),
+    loadSettings(db, hh),
+    db.from('institutions').select('id, name').eq('household_id', hh),
+    db
+      .from('mf_positions')
+      .select('asset_id, fund_name, invested, started_on, sip_stopped')
+      .eq('household_id', hh),
+    db
+      .from('receivables')
+      .select('asset_id, counterparty, lent, lent_on, expected_on')
+      .eq('household_id', hh),
+    db.from('receivable_payments').select('asset_id, amount, paid_on').eq('household_id', hh),
+    db.from('owners').select('id, display_name').eq('household_id', hh).order('created_at'),
+  ]);
+  const institutionName = Object.fromEntries(
+    ((inst.data ?? []) as { id: string; name: string }[]).map((i) => [i.id, i.name]),
+  );
+  const blocks = buildBankBlocks({
+    assets: loaded.assetRows,
+    observations: loaded.obsRows,
+    fds: loaded.fdRows,
+    portfolio: loaded.portfolio,
+    institutionNames: institutionName,
+    today: loaded.today,
+    hideMaturedAfterDays: loaded.hideMaturedAfterDays,
+  });
+  const valueOf = new Map(
+    loaded.portfolio.valued.map((v) => [v.assetId, v.estimate?.estimatedAmount ?? null]),
+  );
+  const ownerOf = new Map(loaded.assetRows.map((a) => [a.id, a.owner_id]));
+  const gifted = new Set(loaded.assetRows.filter((a) => a.status === 'gifted').map((a) => a.id));
+  const today = loaded.today.toISOString().slice(0, 10);
+  const loans = loanLines(
+    ((recv.data ?? []) as Record<string, unknown>[]).map((r) => ({
+      assetId: r.asset_id as string,
+      counterparty: r.counterparty as string,
+      ownerId: ownerOf.get(r.asset_id as string) ?? null,
+      gift: gifted.has(r.asset_id as string),
+      lent: Number(r.lent),
+      lentOn: (r.lent_on as string | null) ?? null,
+      expectedOn: (r.expected_on as string | null) ?? null,
+      repayments: ((pays.data ?? []) as Record<string, unknown>[])
+        .filter((p) => p.asset_id === r.asset_id)
+        .map((p) => ({ amount: Number(p.amount), on: p.paid_on as string })),
+    })),
+    today,
+  );
+  const assets: SyncAsset[] = buildSyncAssets({
+    assets: loaded.assetRows,
+    blocks,
+    fundValue: valueOf,
+    positions: ((pos.data ?? []) as Record<string, unknown>[]).map((p) => ({
+      asset_id: p.asset_id as string,
+      fund_name: (p.fund_name as string | null) ?? null,
+      invested: p.invested === null ? null : Number(p.invested),
+      started_on: (p.started_on as string | null) ?? null,
+      sip_stopped: !!p.sip_stopped,
+    })),
+    loans,
+    foreign: foreignLines(loaded.assetRows, loaded.obsRows, valueOf, loaded.marketDates.fx),
+    ownerName: loaded.ownerName,
+    institutionName,
+  });
+  const names = ((owners.data ?? []) as { display_name: string }[]).map((o) => o.display_name);
+  const opts = {
+    owners: names,
+    defaultOwner: names[0] ?? '',
+    firstRow: config.sheetSync.firstRow,
+    lastRow: config.sheetSync.lastRow,
+  };
+
+  // the sheet's side: the month's tab as the sync reads it
+  const api = new GoogleSheetsClient(parseServiceAccountKey(set.gsheet_key), { fetch });
+  const choice = await chooseTabs(api, set.gsheet_id, new Date(), config.sheetSync);
+  const tab = choice.existing ?? choice.template!;
+  const info = choice.all.find((t) => t.sheetId === tab.sheetId)!;
+  const grid = await api.readGrid(
+    set.gsheet_id,
+    info,
+    Math.min(info.rows, config.sheetSync.lastRow * 2),
+    'AD',
+  );
+  console.log(
+    `Tab read: ${choice.existing ? "this month's own tab" : `no tab for this month yet; the newest month tab`} (${tab.title})`,
+  );
+  const plan = planSheetSync(grid, assets, opts);
+
+  // what each kind holds in the sheet (column F) and in the app
+  const kinds = ['cash', 'cash_sg', 'fd', 'fund', 'ulip', 'loan', 'third_party'] as const;
+  const kindName: Record<string, string> = {
+    cash: 'Savings (INR)',
+    cash_sg: 'Singapore cash',
+    fd: 'Fixed deposits (principal)',
+    fund: 'Mutual funds',
+    ulip: 'ULIP',
+    loan: 'Money lent',
+    third_party: 'Held by others',
+  };
+  const sheetF = (row: number) => {
+    const v = grid.at(row, 6).value;
+    return typeof v === 'number' ? v : (money(String(v ?? '')) ?? 0);
+  };
+  const live = (a: SyncAsset) =>
+    !['closed', 'renewed', 'matured', 'gifted', 'merged'].includes(a.status);
+  const appValue = (a: SyncAsset) => (a.kind === 'fd' ? (a.fd?.principal ?? 0) : (a.value ?? 0));
+
+  for (const k of kinds) {
+    const rows = plan.rows.filter((r) => r.kind === k);
+    const appAll = assets.filter((a) => a.kind === k && live(a));
+    if (rows.length === 0 && appAll.length === 0) continue;
+    const by = (st: string) => rows.filter((r) => r.status === st);
+    const sum = (rs: typeof rows) => rs.reduce((t, r) => t + sheetF(r.row), 0);
+    const sheetTotal = sum(rows);
+    const appTotal = appAll.reduce((t, a) => t + appValue(a), 0);
+    console.log(`\n== ${kindName[k]}`);
+    console.log(
+      `  sheet lines ${rows.length}: same as app ${by('same').length}, differ ${by('update').length}, closed in app ${by('closed').length}, not matched ${by('unmatched').length}; app accounts ${appAll.length}`,
+    );
+    console.log(
+      `  sheet total ${lakh(sheetTotal)} · app total ${lakh(appTotal)} · difference ${lakh(sheetTotal - appTotal)} (${pct(sheetTotal, appTotal)})`,
+    );
+    const closed = by('closed').filter((r) => Math.abs(sheetF(r.row)) >= 1);
+    if (closed.length)
+      console.log(
+        `  closed in the app but still carrying an amount: ${closed.length} lines, ${lakh(sum(closed))} (${sheetTotal ? ((sum(closed) / sheetTotal) * 100).toFixed(1) : '0'}% of the sheet total) · rows ${closed.map((r) => r.row).join(', ')}`,
+      );
+    const un = by('unmatched').filter((r) => Math.abs(sheetF(r.row)) >= 1);
+    if (un.length)
+      console.log(
+        `  not matched to anything in the app but carrying an amount: ${un.length} lines, ${lakh(sum(un))} · rows ${un.map((r) => r.row).join(', ')}`,
+      );
+    for (const r of by('update')) {
+      const cols = r.changes
+        .map((c) => {
+          const o = money(c.old);
+          const n = money(c.next);
+          return o !== null && n !== null && c.column !== 'Rate'
+            ? `${c.column} ${pct(o, n)}`
+            : `${c.column} differs`;
+        })
+        .join('; ');
+      console.log(`  row ${r.row}: ${cols}`);
+    }
+  }
+  const missing = plan.placeByHand.length + plan.counts.added;
+  console.log(
+    `\nApp accounts with no line in the sheet: ${missing} (${plan.counts.added} the sync would add, ${plan.placeByHand.length} to place by hand).`,
+  );
+  console.log(
+    `Cells the sync would change now: ${plan.counts.cells}; formulas it leaves alone: ${plan.counts.formulasKept}.`,
+  );
+}
+
+main().catch((e) => {
+  console.error('Sheet check failed:', (e as Error).message);
+  process.exit(1);
+});
