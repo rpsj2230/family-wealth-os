@@ -323,13 +323,26 @@ async function sync(input: SyncRunInput): Promise<SyncView> {
   if (structure.length > 0) await api.batchUpdate(spreadsheetId, structure);
 
   // 4. the values
-  await api.writeValues(
-    spreadsheetId,
-    plan.writes.map((w) => ({
-      range: `'${tab.title.replace(/'/g, "''")}'!${w.ref}`,
-      values: [[w.value]],
-    })),
-  );
+  if (plan.writes.length > 0)
+    await api.writeValues(
+      spreadsheetId,
+      plan.writes.map((w) => ({
+        range: `'${tab.title.replace(/'/g, "''")}'!${w.ref}`,
+        values: [[w.value]],
+      })),
+    );
+
+  // 5. the lines of what the app closed or joined into another line, bottom first so the rows above keep their numbers; a range a
+  //    total adds up (F3:F90) shrinks with them
+  if (plan.removals.length > 0)
+    await api.batchUpdate(
+      spreadsheetId,
+      plan.removals.map((row) => ({
+        deleteDimension: {
+          range: { sheetId: tab.sheetId, dimension: 'ROWS', startIndex: row - 1, endIndex: row },
+        },
+      })),
+    );
   return view(plan, 'applied');
 }
 

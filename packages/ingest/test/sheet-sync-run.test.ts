@@ -89,17 +89,21 @@ describe('a month with no tab yet', () => {
     expect(w.google.value('Oct 2026', 'F5')).toBe(25_678.12);
     expect(w.google.cell('Oct 2026', 'G5').f).toBe('=F5');
     expect(w.google.value('Oct 2026', 'G5')).toBe(25_678.12);
-    expect(w.google.value('Oct 2026', 'I10')).toBe(281_000.5 - 276_000);
-    expect(w.google.cell('Oct 2026', 'G10').f).toBe('=F10');
+    // the closed account's line (row 8) is gone, so every row below it is one higher
+    expect(v.counts.removed).toBe(1);
+    expect(w.google.value('Oct 2026', 'B8')).toBe('Cash');
+    expect(w.google.value('Oct 2026', 'I9')).toBe(281_000.5 - 276_000);
+    expect(w.google.cell('Oct 2026', 'G9').f).toBe('=F9');
     // fixed deposit
     expect(w.google.value('Oct 2026', 'C4')).toBe(0.0725);
     expect(w.google.cell('Oct 2026', 'C4').fmt?.type).toBe('PERCENT');
     expect(w.google.value('Oct 2026', 'G3')).toBe(1_161_000);
     // Singapore note, in the note's own format
-    expect(w.google.value('Oct 2026', 'N9')).toBe('Base: $1= Rs 74.26\nBal : $100.00');
-    expect(w.google.value('Oct 2026', 'F9')).toBe(7_426);
-    // the sheet's own total follows
-    expect(typeof w.google.value('Oct 2026', 'F20')).toBe('number');
+    expect(w.google.value('Oct 2026', 'N8')).toBe('Base: $1= Rs 74.26\nBal : $100.00');
+    expect(w.google.value('Oct 2026', 'F8')).toBe(7_426);
+    // the sheet's own total follows, its range one row shorter
+    expect(w.google.cell('Oct 2026', 'F19').f).toBe('=SUM(F3:F18)');
+    expect(typeof w.google.value('Oct 2026', 'F19')).toBe('number');
   });
 
   it('is named like the existing tabs and uses few API calls', async () => {
@@ -144,11 +148,11 @@ describe('a month with no tab yet', () => {
     // rows below moved down together with their formulas
     expect(g.cell('Oct 2026', 'G6').f).toBe('=F6');
     expect(g.value('Oct 2026', 'F6')).toBe(25_678.12);
-    // the total row (now 3 rows lower) still sums the whole register, so it includes the new rows
+    // the total row (3 rows lower for the new ones, 1 higher for the closed account's line) still sums the whole register
     const totalRow = [...Array(40).keys()]
       .map((i) => i + 1)
       .find((r) => g.cell('Oct 2026', `F${r}`).f?.startsWith('=SUM'))!;
-    expect(totalRow).toBe(23);
+    expect(totalRow).toBe(22);
     const sum = [...Array(totalRow - 3).keys()].reduce((n, i) => {
       const v = g.value('Oct 2026', `F${i + 3}`);
       return n + (typeof v === 'number' ? v : 0);
@@ -203,8 +207,9 @@ describe('a month that already has a tab', () => {
     a.assets.find((x) => x.last4 === '5555')!.value = 2_000;
     await sync(w, true, a);
     expect(w.google.value('Oct 2026', 'F5')).toBe(25_678.12);
-    expect(w.google.cell('Oct 2026', 'F17').f).toBe('=500+500');
-    expect(w.google.value('Oct 2026', 'F17')).toBe(1_000);
+    // F17 is F16 once the closed account's line above it is removed
+    expect(w.google.cell('Oct 2026', 'F16').f).toBe('=500+500');
+    expect(w.google.value('Oct 2026', 'F16')).toBe(1_000);
   });
 
   it('refuses to delete a visible tab that happens to have the safety copy’s name', async () => {

@@ -398,6 +398,13 @@ export class FakeGoogle {
         );
         for (const row of s.rows) for (const c of row) if (c?.f) c.f = shiftRefs(c.f, at, n);
         replies.push({});
+      } else if (name === 'deleteDimension') {
+        const s = this.byId(a.range.sheetId)!;
+        const at = a.range.startIndex as number;
+        const n = (a.range.endIndex as number) - at;
+        s.rows.splice(at, n);
+        for (const row of s.rows) for (const c of row) if (c?.f) c.f = shiftRefs(c.f, at + n, -n);
+        replies.push({});
       } else if (name === 'copyPaste') {
         const s = this.byId(a.source.sheetId)!;
         const src = s.rows[a.source.startRowIndex]?.[a.source.startColumnIndex];

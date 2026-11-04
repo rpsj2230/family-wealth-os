@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { demoSyncView, DEMO_SYNC_INFO, DEMO_TEST } from './demo-sheet-sync';
 
 describe('the public sample of the Google Sheet sync', () => {
-  it('is the real planner over an invented month: changes, a new row, a closed deposit, an unmatched line, one to place by hand', () => {
+  it('is the real planner over an invented month: changes, a new row, a closed deposit removed, an unmatched line, one to place by hand', () => {
     const v = demoSyncView();
     expect(v.stage).toBe('preview');
     expect(v.target).toEqual({
@@ -11,7 +11,7 @@ describe('the public sample of the Google Sheet sync', () => {
       copiedFrom: 'Sep 2026',
       position: 'left',
     });
-    expect(v.counts).toMatchObject({ added: 1, closed: 1, unmatched: 1 });
+    expect(v.counts).toMatchObject({ added: 1, removed: 1, unmatched: 1 });
     expect(v.counts.updated).toBeGreaterThanOrEqual(5);
     expect(v.placeByHand).toHaveLength(1);
     const cash = v.rows.find((r) => r.label === 'Cash-NRE-1100')!;

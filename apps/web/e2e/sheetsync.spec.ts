@@ -41,8 +41,11 @@ test.describe('Sync with Google Sheet (public sample)', () => {
     await expect(card.getByText('New row', { exact: true }).first()).toBeVisible();
     await expect(card.getByText('Change', { exact: true }).first()).toBeVisible();
     // the lists that only need a look are folded; opening one shows its rows, each with its word
-    await card.locator('summary', { hasText: /Closed in the app, still in the sheet/ }).click();
-    await expect(card.getByText('Closed in the app', { exact: true })).toBeVisible();
+    // a deposit closed in the app is removed from the sheet, shown open with its word
+    await expect(
+      card.locator('summary', { hasText: /To remove: closed in the app/ }),
+    ).toBeVisible();
+    await expect(card.getByText('Removed', { exact: true })).toBeVisible();
     await card.locator('summary', { hasText: 'In the sheet, not in the app' }).click();
     await expect(card.getByText('Not matched', { exact: true })).toBeVisible();
     await noOverflow(page);

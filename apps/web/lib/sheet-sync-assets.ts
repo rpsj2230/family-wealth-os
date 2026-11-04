@@ -158,3 +158,44 @@ export function buildSyncAssets(src: SyncSource): SyncAsset[] {
   }
   return out;
 }
+
+/** A fund record the app joined into another (the same holding entered twice), as the sync reads it: its sheet line is a duplicate. */
+export interface MergedFundRow {
+  id: string;
+  owner_id: string;
+  label: string | null;
+  nickname: string;
+  sort_order: number | null;
+}
+
+/**
+ * The joined fund records as sync assets (status 'merged', no figures): the sync matches them only to lines nothing live claimed, and
+ * removes those lines, or gives one of them to the live fund of the same house that has no line (a scheme renamed).
+ */
+export function mergedFundAssets(
+  rows: MergedFundRow[],
+  ownerName: Map<string, string>,
+): SyncAsset[] {
+  return rows.map((m) => {
+    const label = (m.label ?? '').trim();
+    return {
+      id: m.id,
+      kind: 'fund',
+      label,
+      names: [...new Set([label, m.nickname.trim()].filter(Boolean))],
+      owner: ownerName.get(m.owner_id) ?? '',
+      institution: null,
+      holder: null,
+      last4: null,
+      joint: false,
+      accountKind: null,
+      status: 'merged',
+      sortOrder: m.sort_order ?? null,
+      value: null,
+      foreign: null,
+      fd: null,
+      fund: null,
+      loan: null,
+    };
+  });
+}

@@ -21,7 +21,11 @@ import {
 import { loadPortfolioData, loadSettings } from '@fwos/data';
 import { foreignLines } from '../../apps/web/lib/accounts-summary';
 import { loanLines } from '../../apps/web/lib/others-summary';
-import { buildSyncAssets } from '../../apps/web/lib/sheet-sync-assets';
+import {
+  buildSyncAssets,
+  mergedFundAssets,
+  type MergedFundRow,
+} from '../../apps/web/lib/sheet-sync-assets';
 import { connectDb, householdId } from './shared';
 
 const db = connectDb();
@@ -124,6 +128,14 @@ async function main() {
     ownerName: loaded.ownerName,
     institutionName,
   });
+  // the fund records joined into another, as the sync reads them (their lines are duplicates)
+  const { data: mergedRows } = await db
+    .from('assets')
+    .select('id, owner_id, label, nickname, sort_order')
+    .eq('household_id', hh)
+    .eq('type', 'mutual_fund')
+    .eq('status', 'merged');
+  assets.push(...mergedFundAssets((mergedRows ?? []) as MergedFundRow[], loaded.ownerName));
   const names = ((owners.data ?? []) as { display_name: string }[]).map((o) => o.display_name);
   const opts = {
     owners: names,
@@ -177,8 +189,13 @@ async function main() {
     const appTotal = appAll.reduce((t, a) => t + appValue(a), 0);
     console.log(`\n== ${kindName[k]}`);
     console.log(
-      `  sheet lines ${rows.length}: same as app ${by('same').length}, differ ${by('update').length}, closed in app ${by('closed').length}, not matched ${by('unmatched').length}; app accounts ${appAll.length}`,
+      `  sheet lines ${rows.length}: same as app ${by('same').length}, differ ${by('update').length}, the next sync removes ${by('removed').length}, closed in app and kept ${by('closed').length}, not matched ${by('unmatched').length}; app accounts ${appAll.length}`,
     );
+    const gone = by('removed');
+    if (gone.length)
+      console.log(
+        `  the next sync removes ${gone.length} lines (closed in the app, or a second line for the same fund), ${lakh(sum(gone))} · rows ${gone.map((r) => r.row).join(', ')}`,
+      );
     console.log(
       `  sheet total ${lakh(sheetTotal)} · app total ${lakh(appTotal)} · difference ${lakh(sheetTotal - appTotal)} (${pct(sheetTotal, appTotal)})`,
     );

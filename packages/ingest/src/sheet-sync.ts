@@ -96,7 +96,7 @@ export interface CellChange {
   next: string;
 }
 
-export type RowStatus = 'update' | 'same' | 'closed' | 'unmatched' | 'added';
+export type RowStatus = 'update' | 'same' | 'closed' | 'unmatched' | 'added' | 'removed';
 
 export interface RowPlan {
   /** the row in the sheet as it will be (a new row has its place after the rows added above it) */
@@ -150,6 +150,11 @@ export interface SyncPlan {
   writes: CellWrite[];
   inserts: PlannedInsert[];
   dateFormats: DateFormatFix[];
+  /**
+   * rows to delete once the values are written, numbered as the sheet is after the new rows are in: lines of deposits, accounts and
+   * funds the app has closed, and duplicate lines of a fund the app joined into another, so the sheet's totals count each holding once
+   */
+  removals: number[];
   /** in the app but not in the sheet, and not added */
   placeByHand: NeedsPlacing[];
   counts: {
@@ -157,6 +162,7 @@ export interface SyncPlan {
     unchanged: number;
     added: number;
     closed: number;
+    removed: number;
     unmatched: number;
     cells: number;
     formulasKept: number;
@@ -178,8 +184,35 @@ const COLUMN_NAME: Record<string, string> = {
   N: 'Notes',
 };
 
-/** The closed states of an asset: the row stays in the sheet and is listed. */
+/** The closed states of an asset: its line is removed from the sheet (a money-lent line is left and listed). */
 const CLOSED = new Set(['closed', 'renewed', 'matured', 'gifted']);
+/** A record the app joined into another (the same holding entered twice): its line is a duplicate. */
+const MERGED = 'merged';
+/** A fund house: the first word of a fund's name ("Axis Bluechip" and "Axis Large Cap" are one house). */
+const houseOf = (name: string) =>
+  norm(
+    name
+      .replace(/\(STOPPED\)/i, '')
+      .trim()
+      .split(/\s+/)[0] ?? '',
+  );
+
+/**
+ * The rows a formula of the tab points at one by one (not inside a range such as F3:F90, which simply shrinks when a row goes). A line
+ * such a formula reads is never removed: the formula would break.
+ */
+function rowsReadByFormulas(grid: SheetGrid, except: Set<number>): Set<number> {
+  const out = new Set<number>();
+  for (const f of grid.formulas()) {
+    if (except.has(f.row)) continue;
+    const singles = f.formula
+      .replace(/'[^']*'!\$?[A-Z]{1,3}\$?\d+(:\$?[A-Z]{1,3}\$?\d+)?/g, '')
+      .replace(/\$?[A-Z]{1,3}\$?\d+:\$?[A-Z]{1,3}\$?\d+/g, '');
+    for (const m of singles.matchAll(/(?<![A-Za-z0-9_])\$?[A-Z]{1,3}\$?(\d+)(?![\d(])/g))
+      out.add(Number(m[1]));
+  }
+  return out;
+}
 const IN_REGISTER = new Set(['active', 'matured_unconfirmed', 'stopped']);
 
 const norm = (s: string | null | undefined): string =>
@@ -730,6 +763,43 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
   const { rows, spans } = scan(grid, opts, end);
   const inRegister = assets.filter((a) => IN_REGISTER.has(a.status) || CLOSED.has(a.status));
   const paired = matchAll(rows, inRegister, opts);
+  // the lines left over may be duplicates of a fund the app joined into another: matched to those records only after the live ones
+  const mergedAssets = assets.filter((a) => a.status === MERGED);
+  const leftRows = rows.filter((r) => !paired.has(r));
+  for (const [r, a] of matchAll(leftRows, mergedAssets, opts)) paired.set(r, a);
+  // a live fund with no line, whose duplicate line is there (the scheme renamed: "Axis Bluechip" is now "Axis Large Cap"): that line
+  // is the fund's own line, renamed to its current name; the fund's other duplicate lines go
+  const renamed = new Set<SheetRow>();
+  const withLine = new Set(paired.values());
+  for (const a of inRegister.filter(
+    (x) => x.kind === 'fund' && IN_REGISTER.has(x.status) && !withLine.has(x),
+  )) {
+    const name = a.names[0] ?? a.label;
+    const cands = [...paired]
+      .filter(
+        ([r, m]) =>
+          m.status === MERGED &&
+          m.kind === 'fund' &&
+          norm(r.group.owner ?? opts.defaultOwner) === norm(a.owner) &&
+          a.names.some((n) => houseOf(n) === houseOf(r.b)),
+      )
+      .map(([r]) => r)
+      .sort(
+        (x, y) =>
+          Number(/\(STOPPED\)/i.test(x.b)) - Number(/\(STOPPED\)/i.test(y.b)) || x.row - y.row,
+      );
+    if (!cands[0] || !name) continue;
+    paired.set(cands[0], a);
+    withLine.add(a);
+    renamed.add(cands[0]);
+  }
+  // a line removed must not be one a formula of the tab reads by itself
+  const leaving = new Set(
+    [...paired]
+      .filter(([, a]) => a.status === MERGED || (CLOSED.has(a.status) && a.kind !== 'loan'))
+      .map(([r]) => r.row),
+  );
+  const readByFormula = rowsReadByFormulas(grid, leaving);
   const patterns = datePatterns(grid, rows);
 
   const rowPlans: RowPlan[] = [];
@@ -765,10 +835,24 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
     }
     usedAssets.add(a);
     plan.asset = assetName(a);
-    if (CLOSED.has(a.status) || (a.kind === 'loan' && a.value !== null && a.value <= 0)) {
+    if (a.status === MERGED || (CLOSED.has(a.status) && a.kind !== 'loan')) {
+      const why =
+        a.status === MERGED
+          ? 'A second line for a fund the app already counts on another line (the same holding entered twice)'
+          : `${a.kind === 'fd' ? 'This deposit is' : a.kind === 'fund' || a.kind === 'ulip' ? 'This fund is' : 'This account is'} ${a.status === 'renewed' ? 'renewed' : a.status === 'matured' ? 'matured and paid out' : 'closed'} in the app`;
+      if (readByFormula.has(r.row)) {
+        plan.status = 'closed';
+        plan.note = `${why}, but a formula in the tab reads this row, so it was left as it is. Remove it by hand once the formula no longer needs it.`;
+      } else {
+        plan.status = 'removed';
+        plan.note = `${why}: the row is removed, so the sheet's totals count each holding once. The tab as it was is kept in the hidden safety copy.`;
+      }
+      continue;
+    }
+    if (a.kind === 'loan' && (CLOSED.has(a.status) || (a.value !== null && a.value <= 0))) {
       plan.status = 'closed';
       plan.note =
-        'Closed in the app, still in the sheet: left as it is. Remove the row yourself when you no longer want it.';
+        'Repaid or given away in the app, still in the sheet: left as it is. Remove the row yourself when you no longer want it.';
       continue;
     }
     plan.status = 'same';
@@ -793,11 +877,19 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
       }
     } else if (a.kind === 'fund' || a.kind === 'ulip') {
       if (a.value !== null) want('F', { kind: 'money', v: round2(a.value) });
+      if (renamed.has(r)) {
+        const name = a.names[0] ?? a.label;
+        want('B', {
+          kind: 'text',
+          v: a.fund?.stopped ? `(STOPPED) ${name}` : name,
+        });
+        plan.note = `The line of the fund under its earlier name (“${r.b}”), renamed to its current name.`;
+      }
       if (a.kind === 'fund' && a.fund) {
         if (a.fund.invested !== null && a.fund.invested > 0)
           want('H', { kind: 'money', v: round2(a.fund.invested) });
         if (a.fund.startedOn) want('D', { kind: 'date', iso: a.fund.startedOn });
-        if (a.fund.stopped && !/\(STOPPED\)/i.test(r.b))
+        if (a.fund.stopped && !/\(STOPPED\)/i.test(r.b) && !renamed.has(r))
           want('B', { kind: 'text', v: `(STOPPED) ${r.b}` });
       }
     } else if (a.kind === 'loan') {
@@ -930,7 +1022,8 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
       const { col, row } = parseRef(ref);
       return `${colLetters(col)}${finalRow(row)}`;
     });
-    if (plan.status === 'unmatched' || plan.status === 'closed') continue;
+    if (plan.status === 'unmatched' || plan.status === 'closed' || plan.status === 'removed')
+      continue;
     plan.status = plan.changes.length > 0 ? 'update' : 'same';
   }
   for (const [anchor, list] of perAnchor) {
@@ -975,12 +1068,18 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
     writes,
     inserts,
     dateFormats,
+    // already in the numbering after the new rows (plan.row was moved above); removed bottom first by the runner
+    removals: rowPlans
+      .filter((p) => p.status === 'removed')
+      .map((p) => p.row)
+      .sort((a, b) => b - a),
     placeByHand,
     counts: {
       updated: count('update'),
       unchanged: count('same'),
       added: count('added'),
       closed: count('closed'),
+      removed: count('removed'),
       unmatched: count('unmatched'),
       cells: writes.length,
       formulasKept: rowPlans.reduce((n, p) => n + p.keptFormulas.length, 0),
@@ -1084,6 +1183,10 @@ export function describePlan(p: SyncPlan): string {
     `${p.counts.unchanged} already right`,
   ];
   if (p.counts.added) bits.push(`${p.counts.added} new row${p.counts.added === 1 ? '' : 's'}`);
+  if (p.counts.removed)
+    bits.push(
+      `${p.counts.removed} row${p.counts.removed === 1 ? '' : 's'} removed (closed in the app, or a second line for the same fund)`,
+    );
   if (p.counts.closed) bits.push(`${p.counts.closed} closed in the app, still in the sheet`);
   if (p.counts.unmatched) bits.push(`${p.counts.unmatched} not matched`);
   if (p.placeByHand.length) bits.push(`${p.placeByHand.length} to place by hand`);

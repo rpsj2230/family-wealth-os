@@ -258,17 +258,70 @@ describe('matching rows to assets', () => {
     expect(plan.counts.unmatched).toBeGreaterThan(0);
   });
 
-  it('closed, renewed or matured in the app: the row stays and is listed, never written or removed', async () => {
+  it('closed, renewed or matured in the app: the row is removed (after the writes), never written', async () => {
     const { plan, w } = await writesOf(appAssets());
     const closed = row(plan.rows, 8);
-    expect(closed.status).toBe('closed');
-    expect(closed.note).toMatch(/Closed in the app, still in the sheet/);
+    expect(closed.status).toBe('removed');
+    expect(closed.note).toMatch(/closed in the app: the row is removed/);
     expect(w.F8).toBeUndefined();
+    expect(plan.removals).toEqual([8]);
+    expect(plan.counts.removed).toBe(1);
     const assets = appAssets();
     assets[1]!.status = 'renewed';
     const r = await writesOf(assets);
-    expect(row(r.plan.rows, 4).status).toBe('closed');
+    expect(row(r.plan.rows, 4)).toMatchObject({ status: 'removed' });
+    expect(row(r.plan.rows, 4).note).toMatch(/This deposit is renewed in the app/);
     expect(r.w.C4).toBeUndefined();
+    // bottom first, so the rows above keep their numbers while the rows go
+    expect(r.plan.removals).toEqual([8, 4]);
+  });
+
+  it('a closed line that a formula of the tab reads by itself is kept and said so, never removed', async () => {
+    const rows = monthRows();
+    rows[21]![7] = { f: '=F8*2' };
+    const { plan } = await writesOf(appAssets(), rows);
+    expect(row(plan.rows, 8)).toMatchObject({ status: 'closed' });
+    expect(row(plan.rows, 8).note).toMatch(/a formula in the tab reads this row/);
+    expect(plan.removals).toEqual([]);
+  });
+
+  it('a second line for a fund the app joined into another is removed', async () => {
+    const assets = appAssets();
+    const beta = assets.find((a) => a.label === 'Beta Flexi Cap Direct Plan')!;
+    beta.status = 'merged';
+    beta.fund = null;
+    const { plan, w } = await writesOf(assets);
+    expect(row(plan.rows, 11)).toMatchObject({ status: 'removed' });
+    expect(row(plan.rows, 11).note).toMatch(/A second line for a fund the app already counts/);
+    expect(w.F11).toBeUndefined();
+    expect(plan.removals).toContain(11);
+  });
+
+  it('a renamed fund takes the line of its earlier name: renamed and written, not removed', async () => {
+    const assets = appAssets();
+    const beta = assets.find((a) => a.label === 'Beta Flexi Cap Direct Plan')!;
+    beta.status = 'merged';
+    beta.fund = null;
+    assets.push({
+      ...beta,
+      id: 'renamed',
+      label: '',
+      names: ['Beta Large Cap Direct Plan'],
+      status: 'active',
+      value: 201_000,
+      fund: { invested: 182_000, startedOn: '2024-07-26', stopped: false },
+    });
+    const { plan, w } = await writesOf(assets);
+    expect(row(plan.rows, 11)).toMatchObject({
+      status: 'update',
+      asset: 'Beta Large Cap Direct Plan',
+    });
+    expect(row(plan.rows, 11).note).toMatch(/under its earlier name .*renamed to its current name/);
+    expect(w.B11).toBe('Beta Large Cap Direct Plan');
+    expect(w.F11).toBe(201_000);
+    expect(w.H11).toBe(182_000);
+    expect(plan.removals).not.toContain(11);
+    expect(plan.placeByHand.map((p) => p.asset)).not.toContain('Beta Large Cap Direct Plan');
   });
 
   it('a deposit past its maturity date that is awaiting confirmation is still written', async () => {

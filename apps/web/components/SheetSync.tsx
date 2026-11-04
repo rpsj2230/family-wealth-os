@@ -13,6 +13,7 @@ const TAG: Record<RowPlan['status'], string> = {
   update: 'Change',
   added: 'New row',
   closed: 'Closed in the app',
+  removed: 'Removed',
   unmatched: 'Not matched',
   same: 'Already right',
 };
@@ -88,6 +89,7 @@ export function SyncPreview({ view }: { view: SyncView }) {
   const changed = view.rows.filter((r) => r.status === 'update');
   const added = view.rows.filter((r) => r.status === 'added');
   const closed = view.rows.filter((r) => r.status === 'closed');
+  const removed = view.rows.filter((r) => r.status === 'removed');
   const unmatched = view.rows.filter((r) => r.status === 'unmatched');
   const t = view.target;
   const applied = view.stage === 'applied';
@@ -128,7 +130,10 @@ export function SyncPreview({ view }: { view: SyncView }) {
           <strong>{view.counts.unchanged}</strong> already right
         </li>
         <li>
-          <strong>{view.counts.closed}</strong> closed in the app
+          <strong>{view.counts.removed ?? 0}</strong> {applied ? 'removed' : 'to remove'}
+        </li>
+        <li>
+          <strong>{view.counts.closed}</strong> closed in the app, kept
         </li>
         <li>
           <strong>{view.counts.unmatched + view.placeByHand.length}</strong> to look at
@@ -150,6 +155,17 @@ export function SyncPreview({ view }: { view: SyncView }) {
       <Group title="New rows added under their group" count={added.length} open>
         <ul className="ss-rows">
           {added.map((r) => (
+            <RowItem key={`${r.row}-${r.label}`} r={r} />
+          ))}
+        </ul>
+      </Group>
+      <Group
+        title={`${applied ? 'Removed' : 'To remove'}: closed in the app, or a second line for the same fund`}
+        count={removed.length}
+        open
+      >
+        <ul className="ss-rows">
+          {removed.map((r) => (
             <RowItem key={`${r.row}-${r.label}`} r={r} />
           ))}
         </ul>

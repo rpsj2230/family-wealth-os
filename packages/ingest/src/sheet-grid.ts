@@ -76,6 +76,17 @@ export class SheetGrid {
     return this.cells.length;
   }
 
+  /** Every cell holding a formula, with its 1-based row and column. */
+  formulas(): { row: number; col: number; formula: string }[] {
+    const out: { row: number; col: number; formula: string }[] = [];
+    this.cells.forEach((r, i) =>
+      r.forEach((c, j) => {
+        if (c.formula) out.push({ row: i + 1, col: j + 1, formula: c.formula });
+      }),
+    );
+    return out;
+  }
+
   at(row: number, col: number): GridCell {
     return this.cells[row - 1]?.[col - 1] ?? EMPTY_CELL;
   }

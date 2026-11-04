@@ -6,7 +6,7 @@ import { foreignLines } from './accounts-summary';
 import type { Ctx } from './data';
 import { loanLines } from './others-summary';
 import { loadPortfolio } from './portfolio-data';
-import { buildSyncAssets } from './sheet-sync-assets';
+import { buildSyncAssets, mergedFundAssets, type MergedFundRow } from './sheet-sync-assets';
 import type { SheetSyncInfo } from './sheet-sync-status';
 
 type Supabase = Ctx['supabase'];
@@ -16,7 +16,7 @@ export async function loadSyncApp(
   supabase: Supabase,
 ): Promise<{ app: SyncApp; config: SyncConfig }> {
   const db = supabase as unknown as SupabaseClient;
-  const [loaded, inst, pos, recv, pays, owners, settings] = await Promise.all([
+  const [loaded, inst, pos, recv, pays, owners, settings, merged] = await Promise.all([
     loadPortfolio(supabase),
     supabase.from('institutions').select('id, name'),
     supabase.from('mf_positions').select('asset_id, fund_name, invested, started_on, sip_stopped'),
@@ -24,6 +24,12 @@ export async function loadSyncApp(
     supabase.from('receivable_payments').select('asset_id, amount, paid_on'),
     supabase.from('owners').select('id, display_name').order('created_at'),
     loadSettings(db),
+    // fund records joined into another (the same holding entered twice): their sheet lines are duplicates
+    supabase
+      .from('assets')
+      .select('id, owner_id, label, nickname, sort_order')
+      .eq('type', 'mutual_fund')
+      .eq('status', 'merged'),
   ]);
   const { today, assetRows, obsRows, fdRows, ownerName, portfolio, marketDates } = loaded;
   const institutionName = Object.fromEntries(
@@ -61,22 +67,25 @@ export async function loadSyncApp(
   const names = (owners.data ?? []).map((o) => o.display_name as string);
   return {
     app: {
-      assets: buildSyncAssets({
-        assets: assetRows,
-        blocks,
-        fundValue: valueOf,
-        positions: (pos.data ?? []).map((p) => ({
-          asset_id: p.asset_id as string,
-          fund_name: (p.fund_name as string | null) ?? null,
-          invested: p.invested === null ? null : Number(p.invested),
-          started_on: (p.started_on as string | null) ?? null,
-          sip_stopped: !!p.sip_stopped,
-        })),
-        loans,
-        foreign: foreignLines(assetRows, obsRows, valueOf, marketDates.fx),
-        ownerName,
-        institutionName,
-      }),
+      assets: [
+        ...buildSyncAssets({
+          assets: assetRows,
+          blocks,
+          fundValue: valueOf,
+          positions: (pos.data ?? []).map((p) => ({
+            asset_id: p.asset_id as string,
+            fund_name: (p.fund_name as string | null) ?? null,
+            invested: p.invested === null ? null : Number(p.invested),
+            started_on: (p.started_on as string | null) ?? null,
+            sip_stopped: !!p.sip_stopped,
+          })),
+          loans,
+          foreign: foreignLines(assetRows, obsRows, valueOf, marketDates.fx),
+          ownerName,
+          institutionName,
+        }),
+        ...mergedFundAssets((merged.data ?? []) as MergedFundRow[], ownerName),
+      ],
       owners: names.length > 0 ? names : [...ownerName.values()],
       defaultOwner: names[0] ?? [...ownerName.values()][0] ?? '',
     },
