@@ -222,6 +222,15 @@ async function main() {
         console.log(
           `    row ${r.row}: matures ${e instanceof Date ? e.toISOString().slice(0, 10) : String(e ?? '')} · the app has it as closed`,
         );
+        // the formulas that read this row by itself (why it is kept): their cell and text, never a value
+        for (const f of grid.formulas())
+          if (
+            f.row !== r.row &&
+            new RegExp(`(?<![A-Za-z0-9_])\\$?[A-Z]{1,3}\\$?${r.row}(?![\\d(:])`).test(f.formula)
+          )
+            console.log(
+              `      read by ${String.fromCharCode(64 + f.col)}${f.row}: ${f.formula.slice(0, 80)}`,
+            );
       }
     for (const r of by('update')) {
       const cols = r.changes
