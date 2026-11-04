@@ -101,7 +101,8 @@ export interface CellChange {
   next: string;
 }
 
-export type RowStatus = 'update' | 'same' | 'closed' | 'unmatched' | 'added' | 'removed';
+export type RowStatus =
+  'update' | 'same' | 'closed' | 'unmatched' | 'added' | 'removed' | 'cleared';
 
 export interface RowPlan {
   /** the row in the sheet as it will be (a new row has its place after the rows added above it) */
@@ -168,6 +169,8 @@ export interface SyncPlan {
     added: number;
     closed: number;
     removed: number;
+    /** lines that could not be taken out (a merged heading, a summary block on the row): amounts cleared and the line marked */
+    cleared: number;
     unmatched: number;
     cells: number;
     formulasKept: number;
@@ -690,6 +693,7 @@ function matchAll(
 // The plan
 // ----------------------------------------------------------------------------------------------
 type Next =
+  | { kind: 'clear' }
   | { kind: 'money'; v: number }
   | { kind: 'rate'; v: number }
   | { kind: 'date'; iso: string }
@@ -712,17 +716,21 @@ function sameValue(cell: GridCell, next: Next): boolean {
       return v instanceof Date && isoDate(v) === next.iso;
     case 'text':
       return typeof v === 'string' && v === next.v;
+    case 'clear':
+      return v === null || v === '';
   }
 }
 
 const showNext = (n: Next): string =>
-  n.kind === 'money'
-    ? showMoney(n.v)
-    : n.kind === 'rate'
-      ? showRate(n.v)
-      : n.kind === 'date'
-        ? showDate(n.iso)
-        : n.v;
+  n.kind === 'clear'
+    ? '(empty)'
+    : n.kind === 'money'
+      ? showMoney(n.v)
+      : n.kind === 'rate'
+        ? showRate(n.v)
+        : n.kind === 'date'
+          ? showDate(n.iso)
+          : n.v;
 
 /** Rows and groups of the sheet that a new line can go under. */
 function groupFor(spans: GroupSpan[], a: SyncAsset): GroupSpan | null {
@@ -875,12 +883,19 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
         a.status === MERGED
           ? 'A second line for a fund the app already counts on another line (the same holding entered twice)'
           : `${a.kind === 'fd' ? 'This deposit is' : a.kind === 'fund' || a.kind === 'ulip' ? 'This fund is' : 'This account is'} ${a.status === 'renewed' ? 'renewed' : a.status === 'matured' ? 'matured and paid out' : 'closed'} in the app`;
-      const kept = readByFormula.has(r.row)
-        ? 'a formula in the tab reads this row'
-        : whyKept(grid, r.row, opts.merges);
-      if (kept) {
+      const want0 = (col: string, next: Next) => drafts.push({ row: r.row, col, next });
+      const structural = readByFormula.has(r.row) ? null : whyKept(grid, r.row, opts.merges);
+      if (readByFormula.has(r.row)) {
+        // a register formula reads its amounts (a renewal's principal may be the old deposit's maturity value): left exactly as it is
         plan.status = 'closed';
-        plan.note = `${why}, but ${kept}, so it was left as it is. Remove it by hand when you are ready.`;
+        plan.note = `${why}, but a formula in the register reads this line's cells, so it was left as it is. Change it by hand when you are ready.`;
+      } else if (structural) {
+        // the line cannot come out without cutting a merged heading or a summary block on the same row: it stays, counting nothing
+        const mark = a.status === MERGED ? '(DUPLICATE)' : '(CLOSED)';
+        plan.status = 'cleared';
+        plan.note = `${why}. It cannot be taken out (${structural}), so it stays with its amounts cleared and is marked ${mark}: it no longer counts in the sheet's totals. The tab as it was is kept in the hidden safety copy.`;
+        for (const col of ['F', 'G', 'H']) want0(col, { kind: 'clear' });
+        if (!r.b.toUpperCase().startsWith(mark)) want0('B', { kind: 'text', v: `${mark} ${r.b}` });
       } else {
         plan.status = 'removed';
         plan.note = `${why}: the line is taken out of the register (columns A to N; anything to the right stays where it is), so the sheet's totals count each holding once. The tab as it was is kept in the hidden safety copy.`;
@@ -1033,7 +1048,7 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
   const addWrite = (ref: string, next: Next, cell: GridCell | null) => {
     writes.push({
       ref,
-      value: next.kind === 'date' ? dateToSerial(next.iso) : next.v,
+      value: next.kind === 'date' ? dateToSerial(next.iso) : next.kind === 'clear' ? '' : next.v,
       isDate: next.kind === 'date',
     });
     if (next.kind === 'date' && !cell?.isDate) {
@@ -1060,8 +1075,7 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
       const { col, row } = parseRef(ref);
       return `${colLetters(col)}${finalRow(row)}`;
     });
-    if (plan.status === 'unmatched' || plan.status === 'closed' || plan.status === 'removed')
-      continue;
+    if (['unmatched', 'closed', 'removed', 'cleared'].includes(plan.status)) continue;
     plan.status = plan.changes.length > 0 ? 'update' : 'same';
   }
   for (const [anchor, list] of perAnchor) {
@@ -1118,6 +1132,7 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
       added: count('added'),
       closed: count('closed'),
       removed: count('removed'),
+      cleared: count('cleared'),
       unmatched: count('unmatched'),
       cells: writes.length,
       formulasKept: rowPlans.reduce((n, p) => n + p.keptFormulas.length, 0),
@@ -1224,6 +1239,10 @@ export function describePlan(p: SyncPlan): string {
   if (p.counts.removed)
     bits.push(
       `${p.counts.removed} row${p.counts.removed === 1 ? '' : 's'} removed (closed in the app, or a second line for the same fund)`,
+    );
+  if (p.counts.cleared)
+    bits.push(
+      `${p.counts.cleared} line${p.counts.cleared === 1 ? '' : 's'} cleared and marked (closed in the app, or a second line for the same fund)`,
     );
   if (p.counts.closed) bits.push(`${p.counts.closed} closed in the app, still in the sheet`);
   if (p.counts.unmatched) bits.push(`${p.counts.unmatched} not matched`);

@@ -14,6 +14,7 @@ const TAG: Record<RowPlan['status'], string> = {
   added: 'New row',
   closed: 'Closed in the app',
   removed: 'Removed',
+  cleared: 'Cleared',
   unmatched: 'Not matched',
   same: 'Already right',
 };
@@ -89,7 +90,7 @@ export function SyncPreview({ view }: { view: SyncView }) {
   const changed = view.rows.filter((r) => r.status === 'update');
   const added = view.rows.filter((r) => r.status === 'added');
   const closed = view.rows.filter((r) => r.status === 'closed');
-  const removed = view.rows.filter((r) => r.status === 'removed');
+  const removed = view.rows.filter((r) => r.status === 'removed' || r.status === 'cleared');
   const unmatched = view.rows.filter((r) => r.status === 'unmatched');
   const t = view.target;
   const applied = view.stage === 'applied';
@@ -130,7 +131,8 @@ export function SyncPreview({ view }: { view: SyncView }) {
           <strong>{view.counts.unchanged}</strong> already right
         </li>
         <li>
-          <strong>{view.counts.removed ?? 0}</strong> {applied ? 'removed' : 'to remove'}
+          <strong>{(view.counts.removed ?? 0) + (view.counts.cleared ?? 0)}</strong>{' '}
+          {applied ? 'removed or cleared' : 'to remove or clear'}
         </li>
         <li>
           <strong>{view.counts.closed}</strong> closed in the app, kept
@@ -160,7 +162,7 @@ export function SyncPreview({ view }: { view: SyncView }) {
         </ul>
       </Group>
       <Group
-        title={`${applied ? 'Removed' : 'To remove'}: closed in the app, or a second line for the same fund`}
+        title={`${applied ? 'Removed or cleared' : 'To remove or clear'}: closed in the app, or a second line for the same fund`}
         count={removed.length}
         open
       >

@@ -190,12 +190,17 @@ async function main() {
     const appTotal = appAll.reduce((t, a) => t + appValue(a), 0);
     console.log(`\n== ${kindName[k]}`);
     console.log(
-      `  sheet lines ${rows.length}: same as app ${by('same').length}, differ ${by('update').length}, the next sync removes ${by('removed').length}, closed in app and kept ${by('closed').length}, not matched ${by('unmatched').length}; app accounts ${appAll.length}`,
+      `  sheet lines ${rows.length}: same as app ${by('same').length}, differ ${by('update').length}, the next sync removes ${by('removed').length}, clears ${by('cleared').length}, closed in app and kept ${by('closed').length}, not matched ${by('unmatched').length}; app accounts ${appAll.length}`,
     );
     const gone = by('removed');
     if (gone.length)
       console.log(
         `  the next sync removes ${gone.length} lines (closed in the app, or a second line for the same fund), ${lakh(sum(gone))} · rows ${gone.map((r) => r.row).join(', ')}`,
+      );
+    const cleared = by('cleared');
+    if (cleared.length)
+      console.log(
+        `  the next sync clears the amounts of ${cleared.length} lines it cannot take out (marked (CLOSED) or (DUPLICATE)), ${lakh(sum(cleared))} · rows ${cleared.map((r) => r.row).join(', ')}`,
       );
     console.log(
       `  sheet total ${lakh(sheetTotal)} · app total ${lakh(appTotal)} · difference ${lakh(sheetTotal - appTotal)} (${pct(sheetTotal, appTotal)})`,
@@ -233,6 +238,11 @@ async function main() {
               `      read by ${String.fromCharCode(64 + f.col)}${f.row}: ${f.formula.slice(0, 80)}`,
             );
       }
+    const after = sheetTotal - sum(gone) - sum(cleared);
+    if (gone.length || cleared.length)
+      console.log(
+        `  sheet total after the next sync (before differing amounts are written) ${lakh(after)} · app ${lakh(appTotal)}`,
+      );
     for (const r of by('update')) {
       const cols = r.changes
         .map((c) => {
@@ -247,8 +257,8 @@ async function main() {
     }
   }
   // what else lives on the rows the sync would remove: a group heading in column A, cells right of the register (column letters only)
-  console.log('\nRows the sync removes, and what else is on them:');
-  for (const r of plan.rows.filter((x) => x.status === 'removed' || x.status === 'closed')) {
+  console.log('\nRows the sync removes or clears, and what else is on them:');
+  for (const r of plan.rows.filter((x) => ['removed', 'cleared', 'closed'].includes(x.status))) {
     const a = grid.at(r.row, 1);
     const right: string[] = [];
     for (let c = 15; c <= 30; c++) {

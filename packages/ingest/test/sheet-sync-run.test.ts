@@ -231,16 +231,20 @@ describe('a month that already has a tab', () => {
     expect(w.google.value('Oct 2026', 'W9')).toBe(50);
   });
 
-  it('keeps a closed line a merged cell covers, and keeps every line when the merges cannot be read', async () => {
+  it('clears a closed line a merged cell covers instead of cutting the merge', async () => {
     const w = workbook(['Oct 2026', 'Sep 2026']);
     w.google.sheet('Oct 2026')!.merges = [
       { startRowIndex: 6, endRowIndex: 8, startColumnIndex: 13, endColumnIndex: 14 }, // N7:N8
     ];
     const v = view(await sync(w, false));
     const r8 = v.rows.find((r) => r.row === 8)!;
-    expect(r8.status).toBe('closed');
+    expect(r8.status).toBe('cleared');
     expect(r8.note).toMatch(/a merged cell \(N7:N8\) covers it/);
     expect(v.counts.removed).toBe(0);
+    await sync(w, true);
+    expect(w.google.value('Oct 2026', 'B8')).toBe('(CLOSED) Cash-NRO-4444');
+    expect(w.google.value('Oct 2026', 'F8') ?? '').toBe('');
+    expect(w.google.value('Oct 2026', 'B9')).toBe('Cash');
   });
 
   it('refuses to delete a visible tab that happens to have the safety copy’s name', async () => {

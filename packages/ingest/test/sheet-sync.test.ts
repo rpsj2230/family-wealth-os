@@ -276,25 +276,34 @@ describe('matching rows to assets', () => {
     expect(r.plan.removals).toEqual([8, 4]);
   });
 
-  it('a closed line that a formula of the tab reads by itself is kept and said so, never removed', async () => {
-    const rows = monthRows();
-    rows[21]![7] = { f: '=F8*2' };
-    const { plan } = await writesOf(appAssets(), rows);
-    expect(row(plan.rows, 8)).toMatchObject({ status: 'closed' });
-    expect(row(plan.rows, 8).note).toMatch(/a formula in the tab reads this row/);
-    expect(plan.removals).toEqual([]);
-  });
-
-  it('a closed line that holds its group heading, or when the merged cells are unknown, is kept', async () => {
+  it('a closed line that cannot come out (its group heading, unknown merges) stays, its amounts cleared and marked', async () => {
     const assets = appAssets();
     assets[0]!.status = 'renewed'; // row 3: the first line of its group, with the heading in column A
-    const { plan } = await writesOf(assets);
-    expect(row(plan.rows, 3)).toMatchObject({ status: 'closed' });
+    const { plan, w } = await writesOf(assets);
+    expect(row(plan.rows, 3)).toMatchObject({ status: 'cleared' });
     expect(row(plan.rows, 3).note).toMatch(/its column A holds the group heading/);
+    expect(row(plan.rows, 3).note).toMatch(/no longer counts in the sheet's totals/);
+    expect(w.F3).toBe('');
+    expect(w.G3).toBe('');
+    expect(w.B3).toBe('(CLOSED) FD-NRE-1111');
+    expect(w.C3).toBeUndefined();
+    expect(plan.removals).not.toContain(3);
+    expect(plan.counts.cleared).toBe(1);
+    // a second sync of the cleared line changes nothing
     const grid = await gridOf(monthRows());
     const unknown = planSheetSync(grid, appAssets(), { ...OPTS, merges: null });
+    expect(row(unknown.rows, 8)).toMatchObject({ status: 'cleared' });
     expect(row(unknown.rows, 8).note).toMatch(/merged cells could not be read/);
     expect(unknown.removals).toEqual([]);
+  });
+
+  it('a closed line whose cells a register formula reads is left exactly as it is', async () => {
+    const rows = monthRows();
+    rows[21]![7] = { f: '=F8*2' };
+    const { plan, w } = await writesOf(appAssets(), rows);
+    expect(row(plan.rows, 8)).toMatchObject({ status: 'closed' });
+    expect(w.F8).toBeUndefined();
+    expect(w.B8).toBeUndefined();
   });
 
   it('a second line for a fund the app joined into another is removed', async () => {
