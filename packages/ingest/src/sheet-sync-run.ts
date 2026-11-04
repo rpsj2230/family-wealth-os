@@ -24,7 +24,7 @@ import {
   describePlan,
   layoutOf,
   planSheetSync,
-  REGISTER_COLUMNS,
+  removalRequests,
   type NeedsPlacing,
   type RowPlan,
   type SyncAsset,
@@ -270,7 +270,8 @@ async function sync(input: SyncRunInput): Promise<SyncView> {
   const grid = choice.existing
     ? first
     : await api.readGrid(spreadsheetId, tab, readRows(tab, config), LAST_COLUMN);
-  const plan = planSheetSync(grid, app.assets, { ...opts, merges: await mergesOf(tab) });
+  const merges = await mergesOf(tab);
+  const plan = planSheetSync(grid, app.assets, { ...opts, merges });
 
   // 3. new rows (bottom first, so the rows above keep their numbers), their formulas, and date formats for cells that had none
   const structure: object[] = [];
@@ -340,24 +341,10 @@ async function sync(input: SyncRunInput): Promise<SyncView> {
     );
 
   // 5. the lines of what the app closed or joined into another line, bottom first so the rows above keep their numbers; a range a
-  //    total adds up (F3:F90) shrinks with them
+  //    total adds up (F3:F90) shrinks with them. Only the register's columns move up: the summary blocks to the right stay where they
+  //    are. A group heading merged over several lines is unmerged, moved down when its first line goes, and merged again.
   if (plan.removals.length > 0)
-    await api.batchUpdate(
-      spreadsheetId,
-      plan.removals.map((row) => ({
-        // only the register's columns move up: the summary blocks to the right of it stay exactly where they are
-        deleteRange: {
-          range: {
-            sheetId: tab.sheetId,
-            startRowIndex: row - 1,
-            endRowIndex: row,
-            startColumnIndex: 0,
-            endColumnIndex: REGISTER_COLUMNS,
-          },
-          shiftDimension: 'ROWS',
-        },
-      })),
-    );
+    await api.batchUpdate(spreadsheetId, removalRequests(plan.removals, merges ?? [], tab.sheetId));
   return view(plan, 'applied');
 }
 

@@ -276,25 +276,40 @@ describe('matching rows to assets', () => {
     expect(r.plan.removals).toEqual([8, 4]);
   });
 
-  it('a closed line that cannot come out (its group heading, unknown merges) stays, its amounts cleared and marked', async () => {
+  it('a closed line under the group heading is taken out (the heading moves down); one that cannot come out is cleared', async () => {
     const assets = appAssets();
     assets[0]!.status = 'renewed'; // row 3: the first line of its group, with the heading in column A
-    const { plan, w } = await writesOf(assets);
-    expect(row(plan.rows, 3)).toMatchObject({ status: 'cleared' });
-    expect(row(plan.rows, 3).note).toMatch(/its column A holds the group heading/);
-    expect(row(plan.rows, 3).note).toMatch(/no longer counts in the sheet's totals/);
-    expect(w.F3).toBe('');
-    expect(w.G3).toBe('');
-    expect(w.B3).toBe('(CLOSED) FD-NRE-1111');
-    expect(w.C3).toBeUndefined();
-    expect(plan.removals).not.toContain(3);
-    expect(plan.counts.cleared).toBe(1);
-    // a second sync of the cleared line changes nothing
+    const { plan } = await writesOf(assets);
+    expect(row(plan.rows, 3)).toMatchObject({ status: 'removed' });
+    expect(row(plan.rows, 3).note).toMatch(/a group heading moves to the next line/);
+    expect(plan.removals).toContain(3);
     const grid = await gridOf(monthRows());
+    // the merged cells could not be read: the line stays, its amounts cleared and marked
     const unknown = planSheetSync(grid, appAssets(), { ...OPTS, merges: null });
     expect(row(unknown.rows, 8)).toMatchObject({ status: 'cleared' });
     expect(row(unknown.rows, 8).note).toMatch(/merged cells could not be read/);
     expect(unknown.removals).toEqual([]);
+    const cleared = unknown.writes.filter((x) => /^[BFGH]8$/.test(x.ref));
+    expect(cleared.find((x) => x.ref === 'B8')?.value).toMatch(/^\(CLOSED\) /);
+    expect(cleared.find((x) => x.ref === 'F8')?.value).toBe('');
+    // a merged cell on the line reaching past the register (a summary block): cleared too
+    const across = planSheetSync(grid, appAssets(), { ...OPTS, merges: ['M8:P8'] });
+    expect(row(across.rows, 8)).toMatchObject({ status: 'cleared' });
+    expect(row(across.rows, 8).note).toMatch(/reaches past the register/);
+  });
+
+  it('a line an earlier sync cleared and marked is taken out now', async () => {
+    const rows = monthRows();
+    // row 8 as the earlier sync left it: marked, no amounts
+    rows[7]![1] = { v: '(CLOSED) Cash-NRO-4444' };
+    rows[7]![5] = {};
+    rows[7]![6] = {};
+    rows[7]![7] = {};
+    const grid = await gridOf(rows);
+    const plan = planSheetSync(grid, appAssets(), { ...OPTS, merges: [] });
+    expect(row(plan.rows, 8)).toMatchObject({ status: 'removed' });
+    expect(row(plan.rows, 8).note).toMatch(/Marked by an earlier sync/);
+    expect(plan.removals).toContain(8);
   });
 
   it('a closed line whose cells a register formula reads is left exactly as it is', async () => {

@@ -205,23 +205,101 @@ function rangeOf(a1: string): { r1: number; r2: number; c1: number; c2: number }
 }
 
 /**
- * Why a line cannot be taken out of the register's columns, or null when it can: its column A holds a group heading, a merged cell
- * covers it, or a merge below it reaches past the register (it could not move up with the rows under it). Merges unknown: never.
+ * Why a line cannot be taken out of the register's columns, or null when it can. A group heading in column A and a merged cell inside
+ * the register are no obstacle: `removalRequests` unmerges it, moves the heading down to the next line, takes the line out and merges
+ * the rest again. A line cannot come out when a merged cell on it, or below it, reaches past the register (it could not move up with
+ * the register while the summary block stays), or when the merged cells could not be read.
  */
-function whyKept(grid: SheetGrid, row: number, merges: string[] | null | undefined): string | null {
-  const a = grid.at(row, 1);
-  if (a.formula || (a.value !== null && a.value !== ''))
-    return 'its column A holds the group heading';
+function whyKept(row: number, merges: string[] | null | undefined): string | null {
   if (merges === null) return 'the tab’s merged cells could not be read';
   for (const m of merges ?? []) {
     const r = rangeOf(m);
-    if (!r || r.c1 > REGISTER_COLUMNS) continue;
-    if (r.r1 <= row && row <= r.r2) return `a merged cell (${m}) covers it`;
-    if (r.r1 > row && r.c2 > REGISTER_COLUMNS)
-      return `a merged cell below it (${m}) reaches past the register`;
+    if (!r || r.c1 > REGISTER_COLUMNS || r.c2 <= REGISTER_COLUMNS) continue;
+    if (r.r1 <= row && row <= r.r2) return `a merged cell (${m}) reaches past the register on it`;
+    if (r.r1 > row) return `a merged cell below it (${m}) reaches past the register`;
   }
   return null;
 }
+
+/** A Sheets API range (0-based, end exclusive). */
+interface GridRange {
+  sheetId: number;
+  startRowIndex: number;
+  endRowIndex: number;
+  startColumnIndex: number;
+  endColumnIndex: number;
+}
+export type RemovalRequest =
+  | { unmergeCells: { range: GridRange } }
+  | { mergeCells: { range: GridRange; mergeType: 'MERGE_ALL' } }
+  | {
+      copyPaste: {
+        source: GridRange;
+        destination: GridRange;
+        pasteType: 'PASTE_NORMAL';
+        pasteOrientation: 'NORMAL';
+      };
+    }
+  | { deleteRange: { range: GridRange; shiftDimension: 'ROWS' } };
+
+/**
+ * The requests that take lines out of the register (columns A to N only, so the summary blocks to the right stay), bottom first so the
+ * rows above keep their numbers. A merged cell in the register that covers a line (a group heading in column A over several lines) is
+ * unmerged first; when the line is the first of the group, its heading (value and format) is copied to the line under it; after the
+ * line is gone the cell is merged again over the lines that remain. A merged cell that lies on the line alone goes with it. Merges
+ * reaching past the register never get here (`whyKept`).
+ */
+export function removalRequests(
+  rows: readonly number[],
+  merges: readonly string[],
+  sheetId: number,
+): RemovalRequest[] {
+  const gr = (r1: number, r2: number, c1: number, c2: number): GridRange => ({
+    sheetId,
+    startRowIndex: r1 - 1,
+    endRowIndex: r2,
+    startColumnIndex: c1 - 1,
+    endColumnIndex: c2,
+  });
+  let live = merges
+    .map(rangeOf)
+    .filter((m): m is NonNullable<typeof m> => m !== null && m.c2 <= REGISTER_COLUMNS);
+  const out: RemovalRequest[] = [];
+  for (const row of [...new Set(rows)].sort((a, b) => b - a)) {
+    const covering = live.filter((m) => m.r1 <= row && row <= m.r2);
+    const again: typeof live = [];
+    for (const m of covering) {
+      if (m.r1 === m.r2) continue; // on this line alone: it goes with the line
+      out.push({ unmergeCells: { range: gr(m.r1, m.r2, m.c1, m.c2) } });
+      if (m.r1 === row)
+        out.push({
+          copyPaste: {
+            source: gr(row, row, m.c1, m.c2),
+            destination: gr(row + 1, row + 1, m.c1, m.c2),
+            pasteType: 'PASTE_NORMAL',
+            pasteOrientation: 'NORMAL',
+          },
+        });
+      again.push({ ...m, r2: m.r2 - 1 });
+    }
+    out.push({
+      deleteRange: { range: gr(row, row, 1, REGISTER_COLUMNS), shiftDimension: 'ROWS' },
+    });
+    for (const m of again)
+      if (m.r2 > m.r1 || m.c2 > m.c1)
+        out.push({ mergeCells: { range: gr(m.r1, m.r2, m.c1, m.c2), mergeType: 'MERGE_ALL' } });
+    live = [
+      ...live
+        .filter((m) => !covering.includes(m))
+        .map((m) => (m.r1 > row ? { ...m, r1: m.r1 - 1, r2: m.r2 - 1 } : m)),
+      ...again.filter((m) => m.r2 >= m.r1),
+    ];
+  }
+  return out;
+}
+
+/** The mark an earlier sync put on a line it could not take out. */
+const MARKED = /^\((?:CLOSED|DUPLICATE)\)\s/i;
 
 /** A record the app joined into another (the same holding entered twice): its line is a duplicate. */
 const MERGED = 'merged';
@@ -842,6 +920,7 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
       .filter(([, a]) => a.status === MERGED || (CLOSED.has(a.status) && a.kind !== 'loan'))
       .map(([r]) => r.row),
   );
+  for (const r of rows) if (r.cls.kind === 'placeholder' && MARKED.test(r.b)) leaving.add(r.row);
   const readByFormula = rowsReadByFormulas(grid, leaving);
   const patterns = datePatterns(grid, rows);
 
@@ -854,6 +933,33 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
 
   // ---- rows that are already in the sheet
   for (const r of rows) {
+    // a line an earlier sync cleared and marked "(CLOSED)" or "(DUPLICATE)": taken out now, like any closed line
+    if (
+      r.cls.kind === 'placeholder' &&
+      MARKED.test(r.b) &&
+      [7, 8].every((c) => {
+        const v = grid.at(r.row, c).value;
+        return v === null || v === '';
+      })
+    ) {
+      const kept = readByFormula.has(r.row)
+        ? 'a formula in the register reads its cells'
+        : whyKept(r.row, opts.merges);
+      rowPlans.push({
+        row: r.row,
+        label: r.b,
+        group: r.group.raw.split('\n')[0]!.trim(),
+        kind: 'unknown',
+        status: kept ? 'closed' : 'removed',
+        asset: null,
+        changes: [],
+        keptFormulas: [],
+        note: kept
+          ? `Marked by an earlier sync and counting nothing; it stays because ${kept}.`
+          : 'Marked by an earlier sync (closed in the app, or a second line for the same fund) and counting nothing: the line is taken out of the register now. The tab as it was is kept in the hidden safety copy.',
+      });
+      continue;
+    }
     if (r.cls.kind === 'placeholder' || r.cls.kind === 'memo') continue;
     const kind = syncKindOfRow(r);
     const plan: RowPlan = {
@@ -884,7 +990,7 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
           ? 'A second line for a fund the app already counts on another line (the same holding entered twice)'
           : `${a.kind === 'fd' ? 'This deposit is' : a.kind === 'fund' || a.kind === 'ulip' ? 'This fund is' : 'This account is'} ${a.status === 'renewed' ? 'renewed' : a.status === 'matured' ? 'matured and paid out' : 'closed'} in the app`;
       const want0 = (col: string, next: Next) => drafts.push({ row: r.row, col, next });
-      const structural = readByFormula.has(r.row) ? null : whyKept(grid, r.row, opts.merges);
+      const structural = readByFormula.has(r.row) ? null : whyKept(r.row, opts.merges);
       if (readByFormula.has(r.row)) {
         // a register formula reads its amounts (a renewal's principal may be the old deposit's maturity value): left exactly as it is
         plan.status = 'closed';
@@ -898,7 +1004,7 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
         if (!r.b.toUpperCase().startsWith(mark)) want0('B', { kind: 'text', v: `${mark} ${r.b}` });
       } else {
         plan.status = 'removed';
-        plan.note = `${why}: the line is taken out of the register (columns A to N; anything to the right stays where it is), so the sheet's totals count each holding once. The tab as it was is kept in the hidden safety copy.`;
+        plan.note = `${why}: the line is taken out of the register (columns A to N; anything to the right stays where it is, and a group heading moves to the next line), so the sheet's totals count each holding once. The tab as it was is kept in the hidden safety copy.`;
       }
       continue;
     }

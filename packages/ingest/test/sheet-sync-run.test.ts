@@ -231,20 +231,47 @@ describe('a month that already has a tab', () => {
     expect(w.google.value('Oct 2026', 'W9')).toBe(50);
   });
 
-  it('clears a closed line a merged cell covers instead of cutting the merge', async () => {
+  it('takes out a closed line under a merged group heading: the heading moves down and stays merged, the summary block stays', async () => {
+    const w = workbook(['Oct 2026', 'Sep 2026']);
+    const sh = w.google.sheet('Oct 2026')!;
+    sh.merges = [
+      { startRowIndex: 2, endRowIndex: 6, startColumnIndex: 0, endColumnIndex: 1 }, // A3:A6, the group heading
+      { startRowIndex: 6, endRowIndex: 8, startColumnIndex: 13, endColumnIndex: 14 }, // N7:N8
+      { startRowIndex: 2, endRowIndex: 3, startColumnIndex: 21, endColumnIndex: 24 }, // V3:X3, a summary block
+    ];
+    (sh.rows[2] ??= [])[21] = { v: 'summary' }; // V3
+    const assets = appAssets();
+    assets[0]!.status = 'renewed'; // row 3, the group's first line
+    const a = { ...app(), assets };
+    const v = view(await sync(w, false, a));
+    expect(v.rows.find((r) => r.row === 3)!.status).toBe('removed');
+    expect(v.rows.find((r) => r.row === 8)!.status).toBe('removed');
+    const r = await sync(w, true, a);
+    expect(r.ok).toBe(true);
+    expect(w.google.value('Oct 2026', 'A3')).toBe('Sample Bank - Asha');
+    expect(w.google.value('Oct 2026', 'B3')).toBe('FD-NRE-1111');
+    expect(w.google.value('Oct 2026', 'N3')).toBe('FD Number : 555500002222-1');
+    expect(w.google.value('Oct 2026', 'B4')).toBe('Cash-NRE-1111');
+    // the summary block to the right never moved
+    expect(w.google.value('Oct 2026', 'V3')).toBe('summary');
+    const merged = (sh.merges ?? []).map(
+      (m) => `${m.startRowIndex},${m.endRowIndex},${m.startColumnIndex},${m.endColumnIndex}`,
+    );
+    expect(merged).toContain('2,5,0,1'); // A3:A5: the heading over the three lines left
+    expect(merged).toContain('2,3,21,24'); // V3:X3 untouched
+    expect(merged.filter((m) => m.endsWith(',13,14'))).toEqual([]); // N7:N8 had one line left: no merge
+  });
+
+  it('a merged cell reaching past the register keeps the line: cleared and marked instead', async () => {
     const w = workbook(['Oct 2026', 'Sep 2026']);
     w.google.sheet('Oct 2026')!.merges = [
-      { startRowIndex: 6, endRowIndex: 8, startColumnIndex: 13, endColumnIndex: 14 }, // N7:N8
+      { startRowIndex: 7, endRowIndex: 8, startColumnIndex: 12, endColumnIndex: 16 }, // M8:P8
     ];
     const v = view(await sync(w, false));
-    const r8 = v.rows.find((r) => r.row === 8)!;
-    expect(r8.status).toBe('cleared');
-    expect(r8.note).toMatch(/a merged cell \(N7:N8\) covers it/);
-    expect(v.counts.removed).toBe(0);
+    expect(v.rows.find((r) => r.row === 8)!.status).toBe('cleared');
     await sync(w, true);
     expect(w.google.value('Oct 2026', 'B8')).toBe('(CLOSED) Cash-NRO-4444');
     expect(w.google.value('Oct 2026', 'F8') ?? '').toBe('');
-    expect(w.google.value('Oct 2026', 'B9')).toBe('Cash');
   });
 
   it('refuses to delete a visible tab that happens to have the safety copy’s name', async () => {

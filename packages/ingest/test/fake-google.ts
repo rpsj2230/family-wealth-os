@@ -430,6 +430,40 @@ export class FakeGoogle {
         const n = (a.range.endRowIndex as number) - r0;
         const c0 = a.range.startColumnIndex as number;
         const c1 = a.range.endColumnIndex as number;
+        // like Google: a merged cell partly inside the range is refused; one wholly inside goes, one below moves up with the cells
+        const ms = s.merges ?? [];
+        const cuts = ms.find(
+          (m) =>
+            m.startRowIndex < r0 + n &&
+            m.endRowIndex > r0 &&
+            m.startColumnIndex < c1 &&
+            m.endColumnIndex > c0 &&
+            !(
+              m.startRowIndex >= r0 &&
+              m.endRowIndex <= r0 + n &&
+              m.startColumnIndex >= c0 &&
+              m.endColumnIndex <= c1
+            ),
+        );
+        if (cuts)
+          return this.json(400, {
+            error: { code: 400, message: 'You can’t delete a range that cuts a merged cell.' },
+          });
+        s.merges = ms
+          .filter(
+            (m) =>
+              !(
+                m.startRowIndex >= r0 &&
+                m.endRowIndex <= r0 + n &&
+                m.startColumnIndex >= c0 &&
+                m.endColumnIndex <= c1
+              ),
+          )
+          .map((m) =>
+            m.startRowIndex >= r0 + n && m.startColumnIndex >= c0 && m.endColumnIndex <= c1
+              ? { ...m, startRowIndex: m.startRowIndex - n, endRowIndex: m.endRowIndex - n }
+              : m,
+          );
         const height = s.rows.length;
         for (let r = r0; r < height; r++) {
           const row = (s.rows[r] ??= []);
@@ -445,6 +479,30 @@ export class FakeGoogle {
         const n = (a.range.endIndex as number) - at;
         s.rows.splice(at, n);
         for (const row of s.rows) for (const c of row) if (c?.f) c.f = shiftRefs(c.f, at + n, -n);
+        replies.push({});
+      } else if (name === 'unmergeCells' || name === 'mergeCells') {
+        const s = this.byId(a.range.sheetId)!;
+        const same = (m: NonNullable<FakeSheet['merges']>[number]) =>
+          m.startRowIndex === a.range.startRowIndex &&
+          m.endRowIndex === a.range.endRowIndex &&
+          m.startColumnIndex === a.range.startColumnIndex &&
+          m.endColumnIndex === a.range.endColumnIndex;
+        s.merges = (s.merges ?? []).filter((m) => !same(m));
+        if (name === 'mergeCells')
+          s.merges.push({
+            startRowIndex: a.range.startRowIndex,
+            endRowIndex: a.range.endRowIndex,
+            startColumnIndex: a.range.startColumnIndex,
+            endColumnIndex: a.range.endColumnIndex,
+          });
+        replies.push({});
+      } else if (name === 'copyPaste' && a.pasteType === 'PASTE_NORMAL') {
+        const s = this.byId(a.source.sheetId)!;
+        const dr = a.destination.startRowIndex as number;
+        for (let c = a.source.startColumnIndex; c < a.source.endColumnIndex; c++) {
+          const src = s.rows[a.source.startRowIndex]?.[c] ?? {};
+          (s.rows[dr] ??= [])[c] = JSON.parse(JSON.stringify(src)) as FakeCell;
+        }
         replies.push({});
       } else if (name === 'copyPaste') {
         const s = this.byId(a.source.sheetId)!;
