@@ -11,6 +11,8 @@ import { addDaysIso } from '@fwos/core';
 import { connectDb, householdId, must, need } from './shared';
 import {
   PROVIDER_SHORT,
+  bankSearchTerms,
+  bankSenderOf,
   looksLikeDepositCredit,
   runInbox,
   type AiAttempt,
@@ -380,45 +382,115 @@ async function main() {
     logger: false,
   });
   const messages: InboxMessage[] = [];
+  // already handled messages are skipped, so a longer look-back is safe and catches mail labelled late
+  const since = new Date(Date.now() - Number(process.env.INBOX_DAYS || 35) * 86_400_000);
+  const toMessage = async (source: Buffer, uid: number, box: string): Promise<InboxMessage> => {
+    const p = await simpleParser(source);
+    return {
+      messageId: p.messageId ?? `uid-${uid}@${box}`,
+      from: p.from?.text ?? '',
+      // whose mailbox it came to: the To and Delivered-To headers, and a forward's own "To:" line
+      to: [
+        ...(Array.isArray(p.to) ? p.to.map((x) => x.text) : p.to ? [p.to.text] : []),
+        String(p.headers.get('delivered-to') ?? ''),
+        ...((p.text ?? '').match(/^\s*To:\s*.+$/gim) ?? []).slice(0, 3),
+      ]
+        .filter(Boolean)
+        .join(' ; '),
+      subject: p.subject ?? '',
+      text: p.text ?? (typeof p.html === 'string' ? stripHtml(p.html) : ''),
+      receivedOn: (p.date ?? new Date()).toISOString().slice(0, 10),
+      receivedAt: (p.date ?? new Date()).toISOString(),
+      attachments: p.attachments
+        .filter((a) => /\.pdf$/i.test(a.filename ?? '') || a.contentType === 'application/pdf')
+        .map((a) => ({
+          filename: a.filename ?? 'attachment.pdf',
+          content: new Uint8Array(a.content),
+        })),
+    };
+  };
+  let foundAnywhere = 0;
   await client.connect();
   try {
     const lock = await client.getMailboxLock(label);
     try {
-      // already handled messages are skipped, so a longer look-back is safe and catches mail labelled late
-      const since = new Date(Date.now() - Number(process.env.INBOX_DAYS || 35) * 86_400_000);
       const uids = (await client.search({ since })) || [];
       for await (const m of client.fetch(uids, { source: true, uid: true })) {
         if (!m.source) continue;
-        const p = await simpleParser(m.source);
-        messages.push({
-          messageId: p.messageId ?? `uid-${m.uid}@${label}`,
-          from: p.from?.text ?? '',
-          // whose mailbox it came to: the To and Delivered-To headers, and a forward's own "To:" line
-          to: [
-            ...(Array.isArray(p.to) ? p.to.map((x) => x.text) : p.to ? [p.to.text] : []),
-            String(p.headers.get('delivered-to') ?? ''),
-            ...((p.text ?? '').match(/^\s*To:\s*.+$/gim) ?? []).slice(0, 3),
-          ]
-            .filter(Boolean)
-            .join(' ; '),
-          subject: p.subject ?? '',
-          text: p.text ?? (typeof p.html === 'string' ? stripHtml(p.html) : ''),
-          receivedOn: (p.date ?? new Date()).toISOString().slice(0, 10),
-          receivedAt: (p.date ?? new Date()).toISOString(),
-          attachments: p.attachments
-            .filter((a) => /\.pdf$/i.test(a.filename ?? '') || a.contentType === 'application/pdf')
-            .map((a) => ({
-              filename: a.filename ?? 'attachment.pdf',
-              content: new Uint8Array(a.content),
-            })),
-        });
+        messages.push(await toMessage(m.source, m.uid, label));
       }
     } finally {
       lock.release();
     }
+    // Mail from a bank's own address that has no label (a forwarding rule in your own mailbox, no Gmail filter): found in All Mail by
+    // searching for the banks' addresses only. Opened read only (EXAMINE); only search and fetch are called, so nothing is moved,
+    // labelled or marked read. Only the envelope is fetched first; the whole message only for a bank's address that is not yet handled.
+    if (inboxSettings.findBankMailAnywhere) {
+      const boxes = await client.list();
+      const all = boxes.find((b) => b.specialUse === '\\All')?.path ?? '[Gmail]/All Mail';
+      const seen = new Set(messages.map((x) => x.messageId));
+      const lockAll = await client.getMailboxLock(all, { readOnly: true });
+      try {
+        const uids = new Set<number>();
+        for (const term of bankSearchTerms())
+          for (const u of (await client.search({ from: term, since }, { uid: true })) || [])
+            uids.add(u);
+        const heads: { uid: number; messageId: string }[] = [];
+        if (uids.size > 0)
+          for await (const m of client.fetch(
+            [...uids],
+            { envelope: true, uid: true, headers: ['authentication-results'] },
+            { uid: true },
+          )) {
+            const address = m.envelope?.from?.[0]?.address ?? '';
+            const auth = m.headers?.toString('utf8') ?? '';
+            const id = m.envelope?.messageId ?? '';
+            // the bank's address itself (never the name shown), and not marked by Gmail as failing the bank's own checks
+            if (!id || !bankSenderOf(address) || /dmarc=fail/i.test(auth) || seen.has(id)) continue;
+            heads.push({ uid: m.uid, messageId: id });
+          }
+        // what the app already has on record is not downloaded again (a "Read again" request still is)
+        const known = new Set<string>();
+        for (let i = 0; i < heads.length; i += 200) {
+          const rows = must(
+            await db
+              .from('inbox_messages')
+              .select('message_id, rescan_requested_at')
+              .eq('household_id', hh)
+              .in(
+                'message_id',
+                heads.slice(i, i + 200).map((h) => h.messageId),
+              ),
+            'messages on record',
+          );
+          for (const r of rows)
+            if (r.rescan_requested_at === null) known.add(r.message_id as string);
+        }
+        const fresh = heads.filter((h) => !known.has(h.messageId));
+        if (fresh.length > 0)
+          for await (const m of client.fetch(
+            fresh.map((h) => h.uid),
+            { source: true, uid: true },
+            { uid: true },
+          )) {
+            if (!m.source) continue;
+            const msg = { ...(await toMessage(m.source, m.uid, all)), foundBySender: true };
+            if (seen.has(msg.messageId)) continue;
+            seen.add(msg.messageId);
+            messages.push(msg);
+            foundAnywhere++;
+          }
+      } finally {
+        lockAll.release();
+      }
+    }
   } finally {
     await client.logout();
   }
+  if (inboxSettings.findBankMailAnywhere)
+    console.log(
+      `Bank mail without the label, found by the banks' addresses: ${foundAnywhere} new.`,
+    );
   // messages you pressed "Read again" on (they had no kept copy): read once more, even though they were seen before
   const again = new Set(
     must(
@@ -443,7 +515,7 @@ async function main() {
     forwardUtcOffsetHours: inboxSettings.forwardUtcOffsetHours,
   });
   console.log(
-    `Inbox: ${report.seen} messages (${report.skipped} already handled): applied ${report.applied}, to review ${report.needsReview}, ignored ${report.ignored}, errors ${report.errors}`,
+    `Inbox: ${report.seen} messages (${report.skipped} already handled, ${report.passedOver} bank offers or notices passed over): applied ${report.applied}, to review ${report.needsReview}, ignored ${report.ignored}, errors ${report.errors}`,
   );
   for (const l of report.lines) console.log(' -', l);
   // lines from alerts are sorted at once by the rules, so the trail and the figures follow them today

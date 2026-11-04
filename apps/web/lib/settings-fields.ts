@@ -602,6 +602,13 @@ export const CONFIG_GROUPS: GroupSpec[] = [
         min: -12,
         max: 14,
       },
+      {
+        name: 'findBankMailAnywhere',
+        label: 'Find bank e-mails without the label',
+        hint: 'Also takes mail sent from a bank’s own address (HDFC, IDFC FIRST, AU, any bank on .bank.in, …) wherever it is in the Gmail, so mail your own mailbox forwards automatically is read even without a Gmail filter. The Gmail is searched for the banks’ addresses only: no other message is opened, and nothing is moved, labelled or marked read. Off, only the label is read.',
+        kind: 'check',
+        path: ['inbox', 'findBankMailAnywhere'],
+      },
     ],
   },
   {

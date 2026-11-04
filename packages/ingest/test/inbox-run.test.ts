@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bankMailWorthReading,
   runInbox,
   statementReason,
   type InboxIo,
@@ -799,5 +800,83 @@ describe('runInbox: a statement forwarded from your own mailbox', () => {
       { ...cfgNoAi, trustedForwarders: ['me@example.test'] },
     );
     expect(froms[0]).toContain('estatement@rblbank.com');
+  });
+});
+
+describe('runInbox: mail found by the bank’s address outside the label', () => {
+  it('reads alerts and statements, and passes over offers and notices without a record or the AI', async () => {
+    let asked = 0;
+    const { chain } = chainReplying(() => {
+      asked++;
+      return failure(500);
+    });
+    const { io, rows, applied } = fakeIo();
+    const offer = msg({
+      messageId: 'offer',
+      subject: 'Pre-approved personal loan at 10.5% just for you',
+      text: 'Get up to Rs 40,00,000 instantly. Check your balance and offers in the app.',
+      foundBySender: true,
+    });
+    const otp = msg({
+      messageId: 'otp',
+      subject: 'OTP for your transaction',
+      text: 'Your OTP is 482913. Do not share it with anyone.',
+      foundBySender: true,
+    });
+    const alert = msg({ messageId: 'alert', foundBySender: true });
+    const r = await runInbox([offer, otp, alert], io, { today: '2026-10-26', ai: chain });
+    expect(r.passedOver).toBe(2);
+    expect(r.applied).toBe(1);
+    expect(applied[0]).toMatchObject({ assetId: 'hdfc1' });
+    expect(rows.map((x) => x.messageId)).toEqual(['alert']);
+    expect(asked).toBe(0);
+  });
+
+  it('the same offer under the label is still shown, as before', async () => {
+    const { io, rows } = fakeIo();
+    const r = await runInbox(
+      [msg({ messageId: 'offer', subject: 'Festive offers', text: 'Shop and save' })],
+      io,
+      cfgNoAi,
+    );
+    expect(r.passedOver).toBe(0);
+    expect(rows).toHaveLength(1);
+  });
+});
+
+describe('bankMailWorthReading', () => {
+  const m = (subject: string, text: string, attachments: InboxMessage['attachments'] = []) =>
+    msg({ subject, text, attachments, foundBySender: true });
+  it('knows an alert, a movement, a statement and a deposit paid back', () => {
+    expect(bankMailWorthReading(m('Account update', HDFC))).toBe(true);
+    expect(
+      bankMailWorthReading(
+        m('Debit alert', 'Rs.500.00 debited from a/c **1234 on 03-11-26 to VPA x@y. Not you?'),
+      ),
+    ).toBe(true);
+    expect(
+      bankMailWorthReading(
+        m('Your account statement for October 2026', 'Please find attached your e-statement.', [
+          { filename: 'statement.pdf', content: new Uint8Array() },
+        ]),
+      ),
+    ).toBe(true);
+    expect(
+      bankMailWorthReading(
+        m(
+          'Fixed deposit closed',
+          'Your fixed deposit has matured and the proceeds of Rs 1,00,000 are credited to A/c XX4567.',
+        ),
+      ),
+    ).toBe(true);
+  });
+  it('passes over offers, newsletters and OTPs', () => {
+    expect(bankMailWorthReading(m('Festive offers', 'Up to 10% cashback on cards'))).toBe(false);
+    expect(bankMailWorthReading(m('Your OTP', 'OTP 482913 for login'))).toBe(false);
+    expect(
+      bankMailWorthReading(
+        m('Minimum balance', 'Maintain a balance of Rs 10,000 to avoid charges'),
+      ),
+    ).toBe(false);
   });
 });

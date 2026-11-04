@@ -1,0 +1,133 @@
+/**
+ * The bank-mail job timer (migration 20261104000100): the database starts the job that reads bank e-mails every 4 hours through
+ * GitHub, with a token saved once in Settings. What the app may know about it, and the words that say so. Never the token.
+ */
+export interface MailJobStatus {
+  tokenSaved: boolean;
+  tokenSetAt: string | null;
+  /** the database's scheduler runs and can call GitHub */
+  scheduler: boolean;
+  lastStartedAt: string | null;
+  lastHow: 'timer' | 'button' | null;
+  /** GitHub's answer to the last start: 204 = started */
+  answerStatus: number | null;
+  answerMessage: string | null;
+  /** the last start was sent moments ago and GitHub has not answered yet */
+  answerPending: boolean;
+}
+
+export const NO_MAIL_JOB: MailJobStatus = {
+  tokenSaved: false,
+  tokenSetAt: null,
+  scheduler: false,
+  lastStartedAt: null,
+  lastHow: null,
+  answerStatus: null,
+  answerMessage: null,
+  answerPending: false,
+};
+
+export function toMailJobStatus(row: Record<string, unknown> | null | undefined): MailJobStatus {
+  if (!row) return NO_MAIL_JOB;
+  const how = row.last_how;
+  return {
+    tokenSaved: row.token_saved === true,
+    tokenSetAt: (row.token_set_at as string | null) ?? null,
+    scheduler: row.scheduler === true,
+    lastStartedAt: (row.last_started_at as string | null) ?? null,
+    lastHow: how === 'timer' || how === 'button' ? how : null,
+    answerStatus:
+      row.answer_status === null || row.answer_status === undefined
+        ? null
+        : Number(row.answer_status),
+    answerMessage: (row.answer_message as string | null) ?? null,
+    answerPending: row.answer_pending === true,
+  };
+}
+
+/** What a refusal from GitHub means, and what to do about it. */
+function refusal(status: number, message: string | null): string {
+  if (status === 401)
+    return 'GitHub did not accept the token (it may have expired or been deleted). Create a new one and save it here.';
+  if (status === 403 || status === 404)
+    return 'The token cannot start jobs in this repository. Create it again with access to this repository only and “Actions: Read and write”.';
+  return `GitHub answered ${status}${message ? `: ${message}` : ''}.`;
+}
+
+export interface MailJobWords {
+  tone: 'ok' | 'warn' | 'bad';
+  pill: string;
+  line: string;
+}
+
+/** The state in one pill and one sentence. `now` is passed in so the words can be tested. */
+export function mailJobWords(s: MailJobStatus, now: Date = new Date()): MailJobWords {
+  if (!s.tokenSaved)
+    return {
+      tone: 'warn',
+      pill: 'Not set up',
+      line: 'GitHub’s own schedule runs the job, but GitHub often starts it hours late. Save a token below so it runs every 4 hours on time.',
+    };
+  if (!s.scheduler)
+    return {
+      tone: 'bad',
+      pill: 'Scheduler missing',
+      line: 'A token is saved, but the database’s scheduler is not running, so GitHub’s own schedule still runs the job.',
+    };
+  const when = s.lastStartedAt ? ago(new Date(s.lastStartedAt), now) : null;
+  if (!s.lastStartedAt)
+    return {
+      tone: 'ok',
+      pill: 'On',
+      line: 'Saved. The first start is at 20 minutes past the next fourth hour (UTC); press Check bank mail now to try it at once.',
+    };
+  if (s.answerPending || s.answerStatus === null)
+    return {
+      tone: 'ok',
+      pill: 'On',
+      line: `Started ${when}${s.answerPending ? '; waiting for GitHub’s answer' : ''}. The job reads the mail in about a minute.`,
+    };
+  if (s.answerStatus === 204)
+    return {
+      tone: 'ok',
+      pill: 'On',
+      line: `Last started ${when} (${s.lastHow === 'button' ? 'by the button' : 'on schedule'}); GitHub accepted it. Every 4 hours, at 20 past (UTC).`,
+    };
+  return {
+    tone: 'bad',
+    pill: 'Failing',
+    line: `The last start ${when} was refused. ${refusal(s.answerStatus, s.answerMessage)}`,
+  };
+}
+
+function ago(t: Date, now: Date): string {
+  const min = Math.max(0, Math.round((now.getTime() - t.getTime()) / 60_000));
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  const h = Math.round(min / 60);
+  if (h < 48) return `${h} hour${h === 1 ? '' : 's'} ago`;
+  return `${Math.round(h / 24)} days ago`;
+}
+
+/** The answer to "Check bank mail now", in words. */
+export function startWords(result: string): { ok: boolean; message: string } {
+  switch (result) {
+    case 'started':
+      return {
+        ok: true,
+        message:
+          'Started. The job reads the mail in about a minute; new statements show on the Inbox page.',
+      };
+    case 'too_soon':
+      return { ok: false, message: 'It was started less than two minutes ago. Try again shortly.' };
+    case 'no_token':
+      return {
+        ok: false,
+        message: 'Save a GitHub token first (Settings → Connections → Bank e-mails on time).',
+      };
+    case 'no_scheduler':
+      return { ok: false, message: 'The database cannot call GitHub here (no scheduler).' };
+    default:
+      return { ok: false, message: 'That did not work. Try again.' };
+  }
+}

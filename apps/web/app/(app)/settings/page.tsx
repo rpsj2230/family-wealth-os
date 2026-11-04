@@ -28,6 +28,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { PageHead } from '@/components/PageHead';
 import { loadContext } from '@/lib/data';
 import { loadGmailModel } from '@/lib/gmail-statements-data';
+import { toMailJobStatus } from '@/lib/mail-job';
+import { MailJobCard } from './MailJobCard';
 import { confirmedGroups } from '@/lib/settings-fields';
 import { setSetupItemOff } from './actions';
 import { SETTINGS_TABS, settingsTabOf, todoByTab } from '@/lib/settings-tabs';
@@ -59,7 +61,7 @@ export default async function SettingsPage({
   searchParams: Promise<{ tab?: string }>;
 }) {
   const tab = settingsTabOf((await searchParams).tab);
-  const { supabase, householdId } = await loadContext();
+  const { supabase, householdId, role } = await loadContext();
   if (!householdId) return <p>Create your household on the dashboard first.</p>;
   const db = supabase as unknown as SupabaseClient;
   const items = await loadSetupStatus(db);
@@ -89,7 +91,9 @@ export default async function SettingsPage({
           {tab === 'rules' && <RulesTab db={db} />}
           {tab === 'tax' && <TaxTab db={db} />}
           {tab === 'notifications' && <NotificationsTab db={db} />}
-          {tab === 'connections' && <ConnectionsTab db={db} />}
+          {tab === 'connections' && (
+            <ConnectionsTab db={db} householdId={householdId} isAdmin={role === 'admin'} />
+          )}
           {tab === 'access' && <AccessTab db={db} householdId={householdId} />}
         </div>
       </div>
@@ -214,8 +218,16 @@ async function NotificationsTab({ db }: { db: SupabaseClient }) {
   );
 }
 
-async function ConnectionsTab({ db }: { db: SupabaseClient }) {
-  const [integ, aiKeys, sources, gsheet] = await Promise.all([
+async function ConnectionsTab({
+  db,
+  householdId,
+  isAdmin,
+}: {
+  db: SupabaseClient;
+  householdId: string;
+  isAdmin: boolean;
+}) {
+  const [integ, aiKeys, sources, gsheet, mailJob] = await Promise.all([
     db.from('integration_settings').select('inbox_label').maybeSingle(),
     db
       .from('ai_keys')
@@ -225,6 +237,7 @@ async function ConnectionsTab({ db }: { db: SupabaseClient }) {
       .order('priority'),
     db.from('rate_sources').select('id, bank, url, kind, last_run_on, last_result').order('bank'),
     loadSheetSyncInfo(db as unknown as Parameters<typeof loadSheetSyncInfo>[0]),
+    db.rpc('mail_job_status', { p_household: householdId }),
   ]);
   const gmail = await loadGmailModel(
     db as unknown as Parameters<typeof loadGmailModel>[0],
@@ -291,6 +304,17 @@ async function ConnectionsTab({ db }: { db: SupabaseClient }) {
         sources={rows}
         gsheet={gsheet}
         gmail={gmail}
+        mailJob={
+          <MailJobCard
+            status={toMailJobStatus(((mailJob.data ?? []) as Record<string, unknown>[])[0] ?? null)}
+            isAdmin={isAdmin}
+            repo={
+              process.env.VERCEL_GIT_REPO_OWNER && process.env.VERCEL_GIT_REPO_SLUG
+                ? `${process.env.VERCEL_GIT_REPO_OWNER}/${process.env.VERCEL_GIT_REPO_SLUG}`
+                : 'rpsj2230/family-wealth-os'
+            }
+          />
+        }
       />
     </>
   );

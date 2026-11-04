@@ -154,6 +154,11 @@ export interface AppConfig {
      * 2026, 15:28"), and it orders two alerts of the same day
      */
     forwardUtcOffsetHours: number;
+    /**
+     * also take mail sent from a bank's own address wherever it is in the Gmail (found by searching for the banks' addresses only;
+     * nothing else is opened and nothing is changed), so a forwarding rule needs no Gmail filter or label
+     */
+    findBankMailAnywhere: boolean;
   };
   rates: {
     /** an offer not checked within this many days is shown as old (rates change only when you press Sync rates) */
@@ -470,7 +475,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   setup: { off: [] },
   reports: { saved: [] },
   growth: { years: 20, goodMargin: 0.03, steps: [0.01, 0.02] },
-  inbox: { trustedForwarders: [], forwardUtcOffsetHours: 8 },
+  inbox: { trustedForwarders: [], forwardUtcOffsetHours: 8, findBankMailAnywhere: true },
   rates: {
     staleDays: 45,
     syncDay: 30,
@@ -935,6 +940,7 @@ export function configFromJson(raw: unknown): AppConfig {
         Math.round(
           num(obj(r.inbox).forwardUtcOffsetHours, d.inbox.forwardUtcOffsetHours, -12, 14) * 4,
         ) / 4,
+      findBankMailAnywhere: bool(obj(r.inbox).findBankMailAnywhere, d.inbox.findBankMailAnywhere),
     },
     rates: {
       staleDays: Math.round(num(rat.staleDays, d.rates.staleDays, 1, 365)),

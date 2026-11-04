@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { CheckMailNow } from '../settings/MailJobCard';
 import {
   EMAIL_KINDS,
   type AccountChoice,
@@ -121,9 +122,12 @@ export default async function InboxPage({
           ...(emailCard ? [{ label: `Reader: ${emailCard.status}`, tone: emailCard.tone }] : []),
         ]}
         actions={
-          <Link className="btn" href="/monthly">
-            Monthly update
-          </Link>
+          <>
+            <CheckMailNow />
+            <Link className="btn" href="/monthly">
+              Monthly update
+            </Link>
+          </>
         }
       />
       <InboxBoard

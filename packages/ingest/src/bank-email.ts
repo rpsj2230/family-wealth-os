@@ -138,6 +138,24 @@ export function bankSenderDomains(): string[] {
 }
 
 /**
+ * What to search a whole mailbox for to find every bank's mail: each listed domain outside ".bank.in", and "bank.in" once (it covers
+ * every bank on RBI's reserved domain, listed or not). The server matches From as text, so each hit is checked again with
+ * `bankSenderOf` on the address itself.
+ */
+export function bankSearchTerms(): string[] {
+  return ['bank.in', ...bankSenderDomains().filter((d) => !/(^|\.)bank\.in$/.test(d))];
+}
+
+/**
+ * The bank a message comes from, judged on the sender's ADDRESS only (never the display name, which anyone can write): its key, or null
+ * for anyone else. A Gmail-forwarded copy keeps the bank's address, so it counts; a "Fwd:" written by a person does not.
+ */
+export function bankSenderOf(address: string): string | null {
+  const m = /@([a-z0-9.-]+)$/i.exec(address.trim());
+  return m ? bankForDomain(m[1]!) : null;
+}
+
+/**
  * Which bank a sender domain belongs to, or null. A bank in the list above gets its key; any other sender under ".bank.in" is a bank
  * too: RBI reserves that domain for banks (registered only through IDRBT, and every bank was told to move to it by 31 Oct 2025), so
  * its name is taken as the bank's key ("alerts.federalbank.bank.in" → "FEDERALBANK").

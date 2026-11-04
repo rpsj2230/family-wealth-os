@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bankSearchTerms,
+  bankSenderOf,
   buildAiRequest,
   matchAccount,
   parseAiResponse,
@@ -450,5 +452,23 @@ New balance is INR 8,654,533.93.`,
   it('reads US-style dates', () => {
     expect(parseBankDate('SEP 08, 2026')).toBe('2026-09-08');
     expect(parseBankDate('Sept 8 2026')).toBe('2026-09-08');
+  });
+});
+
+describe('finding bank mail by address', () => {
+  it('searches for "bank.in" once and each listed domain outside it', () => {
+    const t = bankSearchTerms();
+    expect(t[0]).toBe('bank.in');
+    expect(t).toContain('hdfcbank.net');
+    expect(t).toContain('aubank.in');
+    expect(t.filter((d) => d.endsWith('.bank.in'))).toEqual([]);
+  });
+  it('judges the bank by the address only', () => {
+    expect(bankSenderOf('estatement@idfcfirst.bank.in')).toBe('IDFC');
+    expect(bankSenderOf('alerts@federalbank.bank.in')).toBe('FEDERALBANK');
+    expect(bankSenderOf('statements@aubank.in')).toBe('AU');
+    expect(bankSenderOf('someone@gmail.com')).toBeNull();
+    expect(bankSenderOf('alerts@hdfcbank.bank.in.evil.example')).toBeNull();
+    expect(bankSenderOf('not an address')).toBeNull();
   });
 });

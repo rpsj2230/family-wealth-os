@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { formatInr, personStyles, type AppConfig, type EmergencyProfile } from '@fwos/core';
 import { SetupChecklist, type SetupChecklistItem } from '@/components/SetupChecklist';
@@ -454,9 +455,12 @@ export function ConnectionsSection({
   sources,
   gsheet,
   gmail,
+  mailJob,
   demoTest,
   demo = false,
 }: {
+  /** the card that starts the bank-mail job on time (left out in the demo) */
+  mailJob?: ReactNode;
   /** the Gmail fund-statements scan: its state in one line */
   gmail?: GmailModel | null;
   ai: {
@@ -492,13 +496,16 @@ export function ConnectionsSection({
         <h4>Gmail label for forwarded bank e-mails</h4>
         <ol className="stepper small">
           <li>
-            In Gmail, create a label (for example FWOS/Inbox) and a filter that applies it to bank
-            e-mails.
+            Mail sent from a bank’s own address is found without the label (Settings → Money rules →
+            Bank e-mail forwarding). For anything else you forward by hand, create a label (for
+            example FWOS/Inbox) and a filter that applies it.
           </li>
           <li>Type the label’s name below, exactly as it appears in Gmail.</li>
         </ol>
         <InboxLabelForm label={ai.label} />
       </section>
+
+      {mailJob}
 
       {gmail && <GmailConnection model={gmail} base={demo ? '/demo/import' : '/import'} />}
 

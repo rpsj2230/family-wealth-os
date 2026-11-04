@@ -64,6 +64,37 @@ export interface InboxMessage {
    * balance, the sender is taken as the bank's, and a reading is applied at once (you can correct the number afterwards).
    */
   reread?: boolean;
+  /**
+   * Found by the bank's address outside the label (a forwarding rule with no Gmail filter): read only when it looks like an alert or a
+   * statement (`bankMailWorthReading`); a bank's offers and newsletters are passed over without a record, and never shown to the AI.
+   */
+  foundBySender?: boolean;
+}
+
+/** A masked account number as alerts write it: "XX1234", "**1234", "A/c no. ...1234", "ending 1234". */
+const MASKED_ACCOUNT =
+  /(?:[x*]{2,}\s?\d{3,6}|\.{2,}\s?\d{3,6}|a\/c\s*(?:no\.?)?\s*[x*.\d]*\d{3,6}|ending(?:\s+with)?\s+\d{3,6})/i;
+
+/**
+ * Whether a message from a bank's address that did not come under the label is one the app reads: a balance alert or a statement the
+ * rules know, a movement alert ("debited for INR …"), a deposit paid back, or a balance with a masked account number. Offers,
+ * newsletters, OTPs and service notices are not.
+ */
+export function bankMailWorthReading(m: InboxMessage, templates?: AlertTemplate[]): boolean {
+  const parsed = parseBankEmail(
+    {
+      from: m.from,
+      subject: m.subject,
+      text: m.text,
+      attachments: m.attachments.map((a) => a.filename),
+      receivedOn: m.receivedOn,
+    },
+    templates,
+  );
+  if (parsed.kind !== 'unknown') return true;
+  if (alertMovement(m.text) && MASKED_ACCOUNT.test(`${m.subject} ${m.text}`)) return true;
+  if (looksLikeDepositCredit(m.subject, m.text)) return true;
+  return mentionsBalance(m.subject, m.text) && MASKED_ACCOUNT.test(`${m.subject} ${m.text}`);
 }
 
 export interface InboxRow {
@@ -167,6 +198,8 @@ export interface InboxReport {
   needsReview: number;
   ignored: number;
   errors: number;
+  /** mail found by a bank's address that is not an alert or a statement (offers, newsletters): passed over, no record kept */
+  passedOver: number;
   lines: string[];
 }
 
@@ -212,6 +245,7 @@ export async function runInbox(
     needsReview: 0,
     ignored: 0,
     errors: 0,
+    passedOver: 0,
     lines: [],
   };
   const accounts = await io.accounts();
@@ -394,6 +428,10 @@ export async function runInbox(
     try {
       if (!m.reread && (await io.alreadySeen(m.messageId))) {
         report.skipped++;
+        continue;
+      }
+      if (m.foundBySender && !m.reread && !bankMailWorthReading(m, cfg.templates)) {
+        report.passedOver++;
         continue;
       }
       // a forward from one of your own mailboxes: judge the bank by the original sender inside it

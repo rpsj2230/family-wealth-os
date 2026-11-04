@@ -282,17 +282,21 @@ export function GmailStatements({ model: m, demo = false }: { model: GmailModel;
       </fieldset>
 
       <details className="disclose gm-help" id="forward-bank-mail">
-        <summary>Your banks’ alerts and statements: make sure they get the label</summary>
+        <summary>Your banks’ alerts and statements: how they reach the app</summary>
         <p className="small">
-          The app reads your banks’ alerts and monthly statements only under the label set in
-          Settings → Connections (FWOS/Inbox unless you changed it), in the Gmail it uses
+          The app reads your banks’ alerts and monthly statements in the Gmail it uses
           {m.mailbox ? (
             <>
               {' '}
               (<span className="mono">{m.mailbox}</span>)
             </>
           ) : null}
-          . Nothing else in the mailbox is opened. One filter puts the label on every bank’s mail:
+          : those under the label set in Settings → Connections (FWOS/Inbox unless you changed it),
+          and those sent from a bank’s own address wherever they are (Settings → Money rules → Bank
+          e-mail forwarding; on unless you switched it off). That Gmail is searched for the banks’
+          addresses only; no other message is opened, and offers and newsletters from a bank are
+          passed over. So a rule in your own mailbox that forwards the banks’ mail is enough. A
+          filter that also labels it does no harm:
         </p>
         <ol className="small">
           <li>
