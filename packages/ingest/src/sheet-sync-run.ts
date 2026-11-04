@@ -24,6 +24,7 @@ import {
   describePlan,
   layoutOf,
   planSheetSync,
+  REGISTER_COLUMNS,
   type NeedsPlacing,
   type RowPlan,
   type SyncAsset,
@@ -205,7 +206,13 @@ async function sync(input: SyncRunInput): Promise<SyncView> {
   );
   if (layoutOf(first, opts).recognised === 0)
     throw new SheetSyncError('no_register', NOT_THE_LAYOUT(source.title));
-  if (!input.apply) return view(planSheetSync(first, app.assets, opts), 'preview');
+  // the merged cells decide which lines may be taken out; unreadable, none is
+  const mergesOf = (t: TabInfo) => api.readMerges(spreadsheetId, t).catch(() => null);
+  if (!input.apply)
+    return view(
+      planSheetSync(first, app.assets, { ...opts, merges: await mergesOf(sourceInfo) }),
+      'preview',
+    );
 
   if (oldBackup && !oldBackup.hidden)
     throw new SheetSyncError(
@@ -263,7 +270,7 @@ async function sync(input: SyncRunInput): Promise<SyncView> {
   const grid = choice.existing
     ? first
     : await api.readGrid(spreadsheetId, tab, readRows(tab, config), LAST_COLUMN);
-  const plan = planSheetSync(grid, app.assets, opts);
+  const plan = planSheetSync(grid, app.assets, { ...opts, merges: await mergesOf(tab) });
 
   // 3. new rows (bottom first, so the rows above keep their numbers), their formulas, and date formats for cells that had none
   const structure: object[] = [];
@@ -338,8 +345,16 @@ async function sync(input: SyncRunInput): Promise<SyncView> {
     await api.batchUpdate(
       spreadsheetId,
       plan.removals.map((row) => ({
-        deleteDimension: {
-          range: { sheetId: tab.sheetId, dimension: 'ROWS', startIndex: row - 1, endIndex: row },
+        // only the register's columns move up: the summary blocks to the right of it stay exactly where they are
+        deleteRange: {
+          range: {
+            sheetId: tab.sheetId,
+            startRowIndex: row - 1,
+            endRowIndex: row,
+            startColumnIndex: 0,
+            endColumnIndex: REGISTER_COLUMNS,
+          },
+          shiftDimension: 'ROWS',
         },
       })),
     );

@@ -262,7 +262,7 @@ describe('matching rows to assets', () => {
     const { plan, w } = await writesOf(appAssets());
     const closed = row(plan.rows, 8);
     expect(closed.status).toBe('removed');
-    expect(closed.note).toMatch(/closed in the app: the row is removed/);
+    expect(closed.note).toMatch(/closed in the app: the line is taken out of the register/);
     expect(w.F8).toBeUndefined();
     expect(plan.removals).toEqual([8]);
     expect(plan.counts.removed).toBe(1);
@@ -283,6 +283,18 @@ describe('matching rows to assets', () => {
     expect(row(plan.rows, 8)).toMatchObject({ status: 'closed' });
     expect(row(plan.rows, 8).note).toMatch(/a formula in the tab reads this row/);
     expect(plan.removals).toEqual([]);
+  });
+
+  it('a closed line that holds its group heading, or when the merged cells are unknown, is kept', async () => {
+    const assets = appAssets();
+    assets[0]!.status = 'renewed'; // row 3: the first line of its group, with the heading in column A
+    const { plan } = await writesOf(assets);
+    expect(row(plan.rows, 3)).toMatchObject({ status: 'closed' });
+    expect(row(plan.rows, 3).note).toMatch(/its column A holds the group heading/);
+    const grid = await gridOf(monthRows());
+    const unknown = planSheetSync(grid, appAssets(), { ...OPTS, merges: null });
+    expect(row(unknown.rows, 8).note).toMatch(/merged cells could not be read/);
+    expect(unknown.removals).toEqual([]);
   });
 
   it('a second line for a fund the app joined into another is removed', async () => {

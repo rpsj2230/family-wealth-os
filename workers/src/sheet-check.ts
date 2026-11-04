@@ -158,7 +158,8 @@ async function main() {
   console.log(
     `Tab read: ${choice.existing ? "this month's own tab" : `no tab for this month yet; the newest month tab`} (${tab.title})`,
   );
-  const plan = planSheetSync(grid, assets, opts);
+  const merges = await api.readMerges(set.gsheet_id, info).catch(() => null);
+  const plan = planSheetSync(grid, assets, { ...opts, merges });
 
   // what each kind holds in the sheet (column F) and in the app
   const kinds = ['cash', 'cash_sg', 'fd', 'fund', 'ulip', 'loan', 'third_party'] as const;
@@ -245,6 +246,24 @@ async function main() {
       console.log(`  row ${r.row}: ${cols}`);
     }
   }
+  // what else lives on the rows the sync would remove: a group heading in column A, cells right of the register (column letters only)
+  console.log('\nRows the sync removes, and what else is on them:');
+  for (const r of plan.rows.filter((x) => x.status === 'removed' || x.status === 'closed')) {
+    const a = grid.at(r.row, 1);
+    const right: string[] = [];
+    for (let c = 15; c <= 30; c++) {
+      const cell = grid.at(r.row, c);
+      if (cell.formula || (cell.value !== null && cell.value !== ''))
+        right.push(String.fromCharCode(64 + c));
+    }
+    console.log(
+      `  row ${r.row} (${r.status}): column A ${a.value !== null && a.value !== '' ? 'has a group heading' : 'empty'}; cells right of the register: ${right.join(' ') || 'none'}`,
+    );
+  }
+  console.log(
+    `Merged ranges in the tab: ${merges === null ? 'could not be read' : merges.join(', ') || 'none'}`,
+  );
+
   // funds in the app with no line in the sheet, and every fund the app knows by status, by scheme name
   const fundAssets = assets.filter((a) => a.kind === 'fund');
   const matched = new Set(plan.rows.map((r) => r.asset).filter(Boolean));

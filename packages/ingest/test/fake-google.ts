@@ -23,6 +23,13 @@ export interface FakeSheet {
   hidden: boolean;
   /** rows[0] is sheet row 1 */
   rows: FakeCell[][];
+  /** merged ranges, 0-based and end-exclusive as the API gives them */
+  merges?: {
+    startRowIndex: number;
+    endRowIndex: number;
+    startColumnIndex: number;
+    endColumnIndex: number;
+  }[];
 }
 
 export const TOKEN_URL = 'https://oauth2.fake.test/token';
@@ -59,6 +66,24 @@ function shiftRefs(formula: string, fromRowExclusive: number, by: number): strin
     /(\$?)([A-Z]{1,3})(\$?)(\d+)/g,
     (m, d1: string, col: string, d2: string, row: string) =>
       Number(row) > fromRowExclusive ? `${d1}${col}${d2}${Number(row) + by}` : m,
+  );
+}
+/** shiftRefs for the references to columns first..last (1-based) only: what a range shifted up moves. */
+function shiftRefsIn(
+  formula: string,
+  fromRowExclusive: number,
+  by: number,
+  first: number,
+  last: number,
+): string {
+  return formula.replace(
+    /(\$?)([A-Z]{1,3})(\$?)(\d+)/g,
+    (m, d1: string, col: string, d2: string, row: string) => {
+      const c = colNumber(col);
+      return c >= first && c <= last && Number(row) > fromRowExclusive
+        ? `${d1}${col}${d2}${Number(row) + by}`
+        : m;
+    },
   );
 }
 function moveRefs(formula: string, by: number): string {
@@ -285,7 +310,7 @@ export class FakeGoogle {
     if (u.searchParams.get('includeGridData') !== 'true')
       return this.json(200, {
         properties: { title: this.title },
-        sheets: this.sheets.map((s) => ({ properties: props(s) })),
+        sheets: this.sheets.map((s) => ({ properties: props(s), merges: s.merges ?? [] })),
       });
     const m = /^'((?:[^']|'')+)'!A1:([A-Z]+)(\d+)$/.exec(ranges ?? '');
     const s = m ? this.sheet(m[1]!.replace(/''/g, "'")) : undefined;
@@ -397,6 +422,22 @@ export class FakeGoogle {
           ...Array.from({ length: n }, () => above.map((c) => (c.fmt ? { fmt: c.fmt } : {}))),
         );
         for (const row of s.rows) for (const c of row) if (c?.f) c.f = shiftRefs(c.f, at, n);
+        replies.push({});
+      } else if (name === 'deleteRange') {
+        // the cells of these columns below the range move up; the columns right of it stay
+        const s = this.byId(a.range.sheetId)!;
+        const r0 = a.range.startRowIndex as number;
+        const n = (a.range.endRowIndex as number) - r0;
+        const c0 = a.range.startColumnIndex as number;
+        const c1 = a.range.endColumnIndex as number;
+        const height = s.rows.length;
+        for (let r = r0; r < height; r++) {
+          const row = (s.rows[r] ??= []);
+          const from = s.rows[r + n] ?? [];
+          for (let c = c0; c < c1; c++) row[c] = from[c] ?? {};
+        }
+        for (const row of s.rows)
+          for (const c of row) if (c?.f) c.f = shiftRefsIn(c.f, r0 + n, -n, c0 + 1, c1);
         replies.push({});
       } else if (name === 'deleteDimension') {
         const s = this.byId(a.range.sheetId)!;

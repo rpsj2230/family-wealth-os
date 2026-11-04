@@ -196,6 +196,14 @@ function demoGrid(): SheetGrid {
     },
     11: {
       A: 'Sample Closed Bank - Beena',
+      B: 'FD-NRO-4456',
+      C: 0.071,
+      D: { d: '2026-10-04' },
+      E: { d: '2027-10-04' },
+      F: 107_000,
+      G: 114_597,
+    },
+    12: {
       B: 'FD-NRO-4455',
       C: 0.07,
       D: { d: '2025-04-04' },
@@ -203,7 +211,7 @@ function demoGrid(): SheetGrid {
       F: 100_000,
       G: 107_000,
     },
-    13: { A: 'Total', F: { f: '=SUM(F3:F12)', v: 2_369_000 } },
+    13: { A: 'Total', F: { f: '=SUM(F3:F12)', v: 2_476_000 } },
     15: { A: 'Plans', B: 'Anil', D: 'Beena' },
   });
 }
@@ -307,6 +315,24 @@ function demoAssets(): SyncAsset[] {
       names: ['Loan to a relative'],
       value: 150_000,
       loan: { counterparty: 'Loan to a relative', lentOn: '2025-06-20' },
+    }),
+    // the deposit it was renewed into: the same bank, still running
+    base({
+      kind: 'fd',
+      owner: 'Beena',
+      institution: 'Sample Closed Bank',
+      label: 'FD-NRO-4456',
+      names: ['FD-NRO-4456'],
+      last4: '4456',
+      accountKind: 'NRO',
+      fd: {
+        principal: 107_000,
+        rate: 0.071,
+        bookedOn: '2026-10-04',
+        maturityOn: '2027-10-04',
+        maturityAmount: 114_597,
+        ref: null,
+      },
     }),
     base({
       kind: 'fd',

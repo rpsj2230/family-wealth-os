@@ -7,7 +7,7 @@
  * ever part of an error message or a return value.
  */
 import { createHash, createSign } from 'node:crypto';
-import { gridFromApi, type ApiGridData, type SheetGrid } from './sheet-grid';
+import { colLetters, gridFromApi, type ApiGridData, type SheetGrid } from './sheet-grid';
 import type { SheetTab } from './sheet-months';
 
 export const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
@@ -247,6 +247,8 @@ export interface SheetsApi {
   ): Promise<void>;
   /** proves that the account can edit, without changing anything (it sets the file name to what it already is) */
   confirmEditAccess(spreadsheetId: string, title: string): Promise<void>;
+  /** the merged ranges of a tab, as A1 ranges ("A3:A6") */
+  readMerges(spreadsheetId: string, tab: TabInfo): Promise<string[]>;
 }
 
 const GRID_FIELDS =
@@ -419,6 +421,28 @@ export class GoogleSheetsClient implements SheetsApi {
     const sheet =
       (j.sheets ?? []).find((s) => s.properties?.sheetId === tab.sheetId) ?? j.sheets?.[0];
     return gridFromApi(sheet?.data);
+  }
+
+  /** The merged ranges of a tab, as A1 ranges ("A3:A6"): a group heading is often one cell merged down its group's rows. */
+  async readMerges(spreadsheetId: string, tab: TabInfo): Promise<string[]> {
+    const j = (await this.api(
+      `${encodeURIComponent(spreadsheetId)}?fields=${encodeURIComponent('sheets(properties.sheetId,merges)')}`,
+    )) as {
+      sheets?: {
+        properties?: { sheetId?: number };
+        merges?: {
+          startRowIndex: number;
+          endRowIndex: number;
+          startColumnIndex: number;
+          endColumnIndex: number;
+        }[];
+      }[];
+    };
+    const sheet = (j.sheets ?? []).find((x) => x.properties?.sheetId === tab.sheetId);
+    return (sheet?.merges ?? []).map(
+      (m) =>
+        `${colLetters(m.startColumnIndex + 1)}${m.startRowIndex + 1}:${colLetters(m.endColumnIndex)}${m.endRowIndex}`,
+    );
   }
 
   async batchUpdate(

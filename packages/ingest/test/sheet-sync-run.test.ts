@@ -112,7 +112,8 @@ describe('a month with no tab yet', () => {
     expect(v.target.title).toBe("Oct'26");
     // list tabs, read the template, copy it, read the copy, write the values (plus the token)
     const api = w.google.calls.filter((c) => !c.url.includes('/token'));
-    expect(api.length).toBeLessThanOrEqual(6);
+    // … plus reading the merged cells (which lines may be taken out) and taking out the closed account's line
+    expect(api.length).toBeLessThanOrEqual(8);
     expect(w.google.tokenRequests).toBe(1);
   });
 
@@ -210,6 +211,36 @@ describe('a month that already has a tab', () => {
     // F17 is F16 once the closed account's line above it is removed
     expect(w.google.cell('Oct 2026', 'F16').f).toBe('=500+500');
     expect(w.google.value('Oct 2026', 'F16')).toBe(1_000);
+  });
+
+  it('takes a closed line out of the register only: a summary block to its right stays where it is', async () => {
+    const w = workbook(['Oct 2026', 'Sep 2026']);
+    const rows = w.google.sheet('Oct 2026')!.rows;
+    // a summary block in W:X on the register's rows, with formulas reading its own cells (as in the real sheet)
+    rows[6]![22] = { v: 100, fmt: { type: 'NUMBER' } }; // W7
+    rows[7]![22] = { v: 150, fmt: { type: 'NUMBER' } }; // W8: on the closed account's row
+    rows[8]![22] = { f: '=W8-W7', fmt: { type: 'NUMBER' } }; // W9
+    const v = view(await sync(w, true));
+    expect(v.counts.removed).toBe(1);
+    // the register moved up (UOB is now on row 8) …
+    expect(w.google.value('Oct 2026', 'B8')).toBe('Cash');
+    // … and the block did not: same cells, same formula, same result
+    expect(w.google.value('Oct 2026', 'W7')).toBe(100);
+    expect(w.google.value('Oct 2026', 'W8')).toBe(150);
+    expect(w.google.cell('Oct 2026', 'W9').f).toBe('=W8-W7');
+    expect(w.google.value('Oct 2026', 'W9')).toBe(50);
+  });
+
+  it('keeps a closed line a merged cell covers, and keeps every line when the merges cannot be read', async () => {
+    const w = workbook(['Oct 2026', 'Sep 2026']);
+    w.google.sheet('Oct 2026')!.merges = [
+      { startRowIndex: 6, endRowIndex: 8, startColumnIndex: 13, endColumnIndex: 14 }, // N7:N8
+    ];
+    const v = view(await sync(w, false));
+    const r8 = v.rows.find((r) => r.row === 8)!;
+    expect(r8.status).toBe('closed');
+    expect(r8.note).toMatch(/a merged cell \(N7:N8\) covers it/);
+    expect(v.counts.removed).toBe(0);
   });
 
   it('refuses to delete a visible tab that happens to have the safety copy’s name', async () => {

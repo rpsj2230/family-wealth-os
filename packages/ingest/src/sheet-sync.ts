@@ -82,6 +82,11 @@ export interface SyncOptions {
   /** the register's first and last row when the sheet does not show where it ends */
   firstRow: number;
   lastRow: number;
+  /**
+   * the tab's merged ranges (A1, "A3:A6"): a line is removed only where no merge would be cut. Null: they could not be read, so no line
+   * is removed. Absent: there are none (a plan made from a grid alone).
+   */
+  merges?: string[] | null;
 }
 
 // ----------------------------------------------------------------------------------------------
@@ -186,6 +191,35 @@ const COLUMN_NAME: Record<string, string> = {
 
 /** The closed states of an asset: its line is removed from the sheet (a money-lent line is left and listed). */
 const CLOSED = new Set(['closed', 'renewed', 'matured', 'gifted']);
+/** The register's columns, A to N: a line is removed from these only, so the summary blocks to the right never move. */
+export const REGISTER_COLUMNS = 14;
+
+/** A1 range to 1-based rows and columns. */
+function rangeOf(a1: string): { r1: number; r2: number; c1: number; c2: number } | null {
+  const m = /^([A-Z]{1,3})(\d+):([A-Z]{1,3})(\d+)$/.exec(a1);
+  if (!m) return null;
+  return { c1: colNumber(m[1]!), r1: Number(m[2]), c2: colNumber(m[3]!), r2: Number(m[4]) };
+}
+
+/**
+ * Why a line cannot be taken out of the register's columns, or null when it can: its column A holds a group heading, a merged cell
+ * covers it, or a merge below it reaches past the register (it could not move up with the rows under it). Merges unknown: never.
+ */
+function whyKept(grid: SheetGrid, row: number, merges: string[] | null | undefined): string | null {
+  const a = grid.at(row, 1);
+  if (a.formula || (a.value !== null && a.value !== ''))
+    return 'its column A holds the group heading';
+  if (merges === null) return 'the tab’s merged cells could not be read';
+  for (const m of merges ?? []) {
+    const r = rangeOf(m);
+    if (!r || r.c1 > REGISTER_COLUMNS) continue;
+    if (r.r1 <= row && row <= r.r2) return `a merged cell (${m}) covers it`;
+    if (r.r1 > row && r.c2 > REGISTER_COLUMNS)
+      return `a merged cell below it (${m}) reaches past the register`;
+  }
+  return null;
+}
+
 /** A record the app joined into another (the same holding entered twice): its line is a duplicate. */
 const MERGED = 'merged';
 /** A fund house: the first word of a fund's name ("Axis Bluechip" and "Axis Large Cap" are one house). */
@@ -198,8 +232,8 @@ const houseOf = (name: string) =>
   );
 
 /**
- * The rows a formula of the tab points at one by one (not inside a range such as F3:F90, which simply shrinks when a row goes). A line
- * such a formula reads is never removed: the formula would break.
+ * The register rows a formula of the tab points at one by one, in the register's columns (not inside a range such as F3:F90, which
+ * simply shrinks when a line goes). A line such a formula reads is never taken out: the formula would lose its cell.
  */
 function rowsReadByFormulas(grid: SheetGrid, except: Set<number>): Set<number> {
   const out = new Set<number>();
@@ -208,8 +242,9 @@ function rowsReadByFormulas(grid: SheetGrid, except: Set<number>): Set<number> {
     const singles = f.formula
       .replace(/'[^']*'!\$?[A-Z]{1,3}\$?\d+(:\$?[A-Z]{1,3}\$?\d+)?/g, '')
       .replace(/\$?[A-Z]{1,3}\$?\d+:\$?[A-Z]{1,3}\$?\d+/g, '');
-    for (const m of singles.matchAll(/(?<![A-Za-z0-9_])\$?[A-Z]{1,3}\$?(\d+)(?![\d(])/g))
-      out.add(Number(m[1]));
+    // only a cell of the register (columns A to N) moves when a line is taken out; a summary block's own cells stay
+    for (const m of singles.matchAll(/(?<![A-Za-z0-9_])\$?([A-Z]{1,3})\$?(\d+)(?![\d(])/g))
+      if (colNumber(m[1]!) <= REGISTER_COLUMNS) out.add(Number(m[2]));
   }
   return out;
 }
@@ -840,12 +875,15 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
         a.status === MERGED
           ? 'A second line for a fund the app already counts on another line (the same holding entered twice)'
           : `${a.kind === 'fd' ? 'This deposit is' : a.kind === 'fund' || a.kind === 'ulip' ? 'This fund is' : 'This account is'} ${a.status === 'renewed' ? 'renewed' : a.status === 'matured' ? 'matured and paid out' : 'closed'} in the app`;
-      if (readByFormula.has(r.row)) {
+      const kept = readByFormula.has(r.row)
+        ? 'a formula in the tab reads this row'
+        : whyKept(grid, r.row, opts.merges);
+      if (kept) {
         plan.status = 'closed';
-        plan.note = `${why}, but a formula in the tab reads this row, so it was left as it is. Remove it by hand once the formula no longer needs it.`;
+        plan.note = `${why}, but ${kept}, so it was left as it is. Remove it by hand when you are ready.`;
       } else {
         plan.status = 'removed';
-        plan.note = `${why}: the row is removed, so the sheet's totals count each holding once. The tab as it was is kept in the hidden safety copy.`;
+        plan.note = `${why}: the line is taken out of the register (columns A to N; anything to the right stays where it is), so the sheet's totals count each holding once. The tab as it was is kept in the hidden safety copy.`;
       }
       continue;
     }
