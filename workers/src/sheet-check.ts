@@ -192,6 +192,20 @@ async function main() {
       console.log(
         `  not matched to anything in the app but carrying an amount: ${un.length} lines, ${lakh(sum(un))} · rows ${un.map((r) => r.row).join(', ')}`,
       );
+    // a fund's line is its scheme's name (never a person's): shown, so the line can be matched by hand
+    if (k === 'fund' || k === 'ulip')
+      for (const r of un) console.log(`    row ${r.row}: "${r.label.slice(0, 80)}"`);
+    if (k === 'fd')
+      for (const r of closed) {
+        const a = assets.find(
+          (x) => x.kind === 'fd' && plan.rows.includes(r) && r.asset !== null && x.fd && r.asset,
+        );
+        void a;
+        const e = grid.at(r.row, 5).value;
+        console.log(
+          `    row ${r.row}: matures ${e instanceof Date ? e.toISOString().slice(0, 10) : String(e ?? '')} · the app has it as closed`,
+        );
+      }
     for (const r of by('update')) {
       const cols = r.changes
         .map((c) => {
@@ -205,6 +219,23 @@ async function main() {
       console.log(`  row ${r.row}: ${cols}`);
     }
   }
+  // funds in the app with no line in the sheet, and every fund the app knows by status, by scheme name
+  const fundAssets = assets.filter((a) => a.kind === 'fund');
+  const matched = new Set(plan.rows.map((r) => r.asset).filter(Boolean));
+  console.log('\nFunds in the app (scheme, status, has a line in the sheet):');
+  for (const a of fundAssets) {
+    const scheme = a.names[0] ?? '?';
+    const inSheet = plan.rows.some(
+      (r) =>
+        r.kind === 'fund' &&
+        r.status !== 'unmatched' &&
+        r.asset !== null &&
+        a.names.some((n) => r.label.toLowerCase().includes(n.toLowerCase().slice(0, 12))),
+    );
+    console.log(`  ${scheme.slice(0, 70)} · ${a.status} · ${inSheet ? 'yes' : 'NO'}`);
+  }
+  void matched;
+  for (const p of plan.placeByHand) console.log(`To place by hand: ${p.reason}`);
   const missing = plan.placeByHand.length + plan.counts.added;
   console.log(
     `\nApp accounts with no line in the sheet: ${missing} (${plan.counts.added} the sync would add, ${plan.placeByHand.length} to place by hand).`,
