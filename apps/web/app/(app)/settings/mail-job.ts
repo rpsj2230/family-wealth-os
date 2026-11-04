@@ -9,12 +9,13 @@ const TOKEN = /^(github_pat_[A-Za-z0-9_]{22,255}|ghp_[A-Za-z0-9]{36,255})$/;
 
 /**
  * Saves (or, with "remove" ticked, removes) the GitHub token the database uses to start the bank-mail job every 4 hours. Write-only: it
- * is never shown or returned, and only an admin can change it.
+ * is never shown or returned; any member of the household can change it (as with the AI keys).
  */
 export async function saveMailJobToken(_p: FormResult | null, f: FormData): Promise<FormResult> {
   const { supabase, householdId, role } = await loadContext();
   if (!householdId) return { ok: false, message: 'Create your household first.' };
-  if (role !== 'admin') return { ok: false, message: 'Only an admin can change the token.' };
+  if (role !== 'admin' && role !== 'member')
+    return { ok: false, message: 'Only a member of the household can change the token.' };
   const remove = f.get('remove') === 'on';
   const token = String(f.get('token') ?? '').trim();
   if (!remove && !TOKEN.test(token))

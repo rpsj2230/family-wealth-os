@@ -22,11 +22,11 @@ export function CheckMailNow({ disabled }: { disabled?: boolean }) {
 /** Settings → Connections: the database starts the bank-mail job every 4 hours with one GitHub token. */
 export function MailJobCard({
   status,
-  isAdmin,
+  canEdit,
   repo,
 }: {
   status: MailJobStatus;
-  isAdmin: boolean;
+  canEdit: boolean;
   repo: string;
 }) {
   const w = mailJobWords(status);
@@ -46,7 +46,7 @@ export function MailJobCard({
         {w.line}
       </p>
       <CheckMailNow disabled={!status.tokenSaved} />
-      {isAdmin ? (
+      {canEdit ? (
         <details className="disclose" open={!status.tokenSaved}>
           <summary>
             {status.tokenSaved ? 'Replace or remove the token' : 'Set it up (2 minutes)'}
@@ -105,7 +105,7 @@ export function MailJobCard({
         </details>
       ) : (
         !status.tokenSaved && (
-          <p className="muted small">An admin of the household can set this up here.</p>
+          <p className="muted small">A member of the household can set this up here.</p>
         )
       )}
     </section>

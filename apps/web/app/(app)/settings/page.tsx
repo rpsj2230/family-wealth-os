@@ -92,7 +92,11 @@ export default async function SettingsPage({
           {tab === 'tax' && <TaxTab db={db} />}
           {tab === 'notifications' && <NotificationsTab db={db} />}
           {tab === 'connections' && (
-            <ConnectionsTab db={db} householdId={householdId} isAdmin={role === 'admin'} />
+            <ConnectionsTab
+              db={db}
+              householdId={householdId}
+              canEdit={role === 'admin' || role === 'member'}
+            />
           )}
           {tab === 'access' && <AccessTab db={db} householdId={householdId} />}
         </div>
@@ -221,11 +225,11 @@ async function NotificationsTab({ db }: { db: SupabaseClient }) {
 async function ConnectionsTab({
   db,
   householdId,
-  isAdmin,
+  canEdit,
 }: {
   db: SupabaseClient;
   householdId: string;
-  isAdmin: boolean;
+  canEdit: boolean;
 }) {
   const [integ, aiKeys, sources, gsheet, mailJob] = await Promise.all([
     db.from('integration_settings').select('inbox_label').maybeSingle(),
@@ -307,7 +311,7 @@ async function ConnectionsTab({
         mailJob={
           <MailJobCard
             status={toMailJobStatus(((mailJob.data ?? []) as Record<string, unknown>[])[0] ?? null)}
-            isAdmin={isAdmin}
+            canEdit={canEdit}
             repo={
               process.env.VERCEL_GIT_REPO_OWNER && process.env.VERCEL_GIT_REPO_SLUG
                 ? `${process.env.VERCEL_GIT_REPO_OWNER}/${process.env.VERCEL_GIT_REPO_SLUG}`
