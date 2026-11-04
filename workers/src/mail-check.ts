@@ -80,7 +80,13 @@ async function main() {
           { uid: true },
         )) {
           const from = (m.envelope?.from?.[0]?.address ?? '').toLowerCase();
-          const bank = BANK.test(domainOf(from));
+          const subj = m.envelope?.subject ?? '';
+          const d = domainOf(from);
+          const bank =
+            BANK.test(d) ||
+            /bank|\.bank\.in$|sfb/i.test(d) ||
+            /statement|a\/c|account|e-?stat|credited|debited|balance/i.test(subj) ||
+            hasPdf(m.bodyStructure);
           const fwd = own.has(from);
           if (!bank && !fwd) {
             other++;
@@ -93,7 +99,7 @@ async function main() {
           const rec = handled.get(mid);
           const subject = (m.envelope?.subject ?? '').replace(/\d/g, '#').slice(0, 70);
           lines.push(
-            `  ${m.envelope?.date ? new Date(m.envelope.date).toISOString().slice(0, 16) : '?'} · ${fwd ? 'forward from one of your addresses' : domainOf(from)} · app label ${inLabel ? 'YES' : 'no'} · pdf ${hasPdf(m.bodyStructure) ? 'yes' : 'no'} · ${sys || '-'} · in app log: ${rec ?? 'no'} · "${subject}"`,
+            `  ${m.envelope?.date ? new Date(m.envelope.date).toISOString().slice(0, 16) : '?'} · ${fwd ? 'forward from one of your addresses' : /^(gmail|googlemail|yahoo|outlook|hotmail|live|icloud|rediffmail)\./.test(d) ? 'a personal mail address' : d} · app label ${inLabel ? 'YES' : 'no'} · pdf ${hasPdf(m.bodyStructure) ? 'yes' : 'no'} · ${sys || '-'} · in app log: ${rec ?? 'no'} · "${subject}"`,
           );
         }
         console.log(
