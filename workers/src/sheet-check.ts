@@ -235,6 +235,16 @@ async function main() {
     console.log(`  ${scheme.slice(0, 70)} · ${a.status} · ${inSheet ? 'yes' : 'NO'}`);
   }
   void matched;
+  // records the app joined into another (the same holding entered twice): counted on no day, so a sheet line for one is a duplicate
+  const { data: merged } = await db
+    .from('assets')
+    .select('label, nickname, type')
+    .eq('household_id', hh)
+    .eq('status', 'merged')
+    .eq('type', 'mutual_fund');
+  console.log('\nFund records joined into another (duplicates; their sheet line, if any):');
+  for (const m of (merged ?? []) as { label: string | null; nickname: string }[])
+    console.log(`  line "${(m.label ?? '').slice(0, 70)}"`);
   for (const p of plan.placeByHand) console.log(`To place by hand: ${p.reason}`);
   const missing = plan.placeByHand.length + plan.counts.added;
   console.log(
