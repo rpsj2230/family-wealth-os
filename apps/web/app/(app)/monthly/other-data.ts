@@ -34,7 +34,8 @@ export async function loadOtherRows(
         'id, owner_id, type, status, nickname, currency, account_kind, expected_freshness_days, interest_rate, tds_rate',
       )
       .not('type', 'in', '(bank_account,fixed_deposit,third_party_held)')
-      .neq('status', 'gifted'),
+      // a gift is not wealth; a deleted record (or one joined into another) is out of every list
+      .not('status', 'in', '(gifted,merged)'),
     supabase
       .from('observations')
       .select(

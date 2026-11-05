@@ -24,10 +24,17 @@ export interface OthersActions {
   setExpectedDate: Act;
   setLoanKind: Act;
   setLoanNote: Act;
+  editLoan: Act;
+  deleteRepayment: Act;
   addPolicy: Act;
+  savePolicy: Act;
+  editHolding: Act;
   updatePolicy: Act;
   addHolding: Act;
   recordHoldingValue: Act;
+  deleteLoan: Act;
+  deletePolicy: Act;
+  deleteHolding: Act;
 }
 
 export interface PolicyLine {
@@ -41,6 +48,10 @@ export interface PolicyLine {
   nominee: string | null;
   documents: string | null;
   insured: string[];
+  /** for the edit form: the ids of the people insured, the last four of the number, the notes */
+  insuredIds?: string[];
+  refLast4?: string | null;
+  notes?: string | null;
 }
 
 export interface Person {
@@ -124,7 +135,14 @@ export function LoansTab({
   today: string;
   actions: Pick<
     OthersActions,
-    'addLoan' | 'recordRepayment' | 'setExpectedDate' | 'setLoanKind' | 'setLoanNote'
+    | 'addLoan'
+    | 'recordRepayment'
+    | 'setExpectedDate'
+    | 'setLoanKind'
+    | 'setLoanNote'
+    | 'editLoan'
+    | 'deleteRepayment'
+    | 'deleteLoan'
   >;
 }) {
   return (
@@ -250,6 +268,69 @@ export function LoansTab({
                 </p>
               )}
               <details className="disclose">
+                <summary>Edit</summary>
+                <ActionForm action={actions.editLoan} submit="Save changes" keepAfterSave>
+                  <input type="hidden" name="asset" value={l.assetId} />
+                  <label>
+                    {l.status === 'gift' ? 'Given to' : 'Lent to'}
+                    <input name="who" required maxLength={120} defaultValue={l.counterparty} />
+                  </label>
+                  <label>
+                    Whose money
+                    <select name="owner" required defaultValue={l.ownerId ?? people[0]?.id}>
+                      {people.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {l.fromStatements && l.status !== 'gift' ? (
+                    <p className="small muted">
+                      Built from the bank statements: the amount ({rupee(l.lent)}) and the day lent
+                      follow the statement lines and change with them.
+                    </p>
+                  ) : (
+                    <>
+                      <label>
+                        Amount (₹)
+                        <input
+                          name="lent"
+                          inputMode="decimal"
+                          required
+                          defaultValue={String(Math.round(l.lent * 100) / 100)}
+                        />
+                      </label>
+                      <label>
+                        Day {l.status === 'gift' ? 'given' : 'lent'} (leave empty if not known)
+                        <input
+                          name="lent_on"
+                          type="date"
+                          max={today}
+                          defaultValue={l.lentOn ?? ''}
+                        />
+                      </label>
+                    </>
+                  )}
+                  {l.status !== 'gift' && (
+                    <label>
+                      Expected back by
+                      <input name="expected" type="date" defaultValue={l.expectedOn ?? ''} />
+                    </label>
+                  )}
+                </ActionForm>
+                <details className="disclose danger">
+                  <summary>Delete</summary>
+                  <ActionForm action={actions.deleteLoan} submit="Delete">
+                    <input type="hidden" name="asset" value={l.assetId} />
+                    <label className="check">
+                      <input type="checkbox" name="sure" value="yes" required /> Yes, delete this
+                      record: it leaves every list and total
+                    </label>
+                  </ActionForm>
+                </details>
+              </details>
+              <details className="disclose">
                 <summary>{l.note ? 'Edit the note' : 'Add a note'}</summary>
                 <ActionForm action={actions.setLoanNote} submit="Save note" keepAfterSave>
                   <input type="hidden" name="asset" value={l.assetId} />
@@ -270,8 +351,20 @@ export function LoansTab({
                   <summary>Repayments ({l.repayments.length})</summary>
                   <ul className="list small">
                     {l.repayments.map((r, i) => (
-                      <li key={i}>
+                      <li key={r.id ?? i}>
                         {rupee(r.amount)} on {niceDate(r.on)}
+                        {r.fromStatement && (
+                          <span className="muted"> · from the bank statement</span>
+                        )}
+                        {r.id && !r.fromStatement && (
+                          <ActionForm
+                            action={actions.deleteRepayment}
+                            submit="Remove"
+                            keepAfterSave
+                          >
+                            <input type="hidden" name="id" value={r.id} />
+                          </ActionForm>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -353,7 +446,7 @@ export function PoliciesTab({
   people: Person[];
   today: string;
   policyDays: number;
-  actions: Pick<OthersActions, 'addPolicy' | 'updatePolicy'>;
+  actions: Pick<OthersActions, 'addPolicy' | 'updatePolicy' | 'savePolicy' | 'deletePolicy'>;
 }) {
   const withDue = policies
     .map((p) => ({ p, d: policyDue(p, today, policyDays) }))
@@ -484,9 +577,35 @@ export function PoliciesTab({
                 )}
               </dl>
               <details className="disclose">
-                <summary>Update dates, nominee and documents</summary>
-                <ActionForm action={actions.updatePolicy} submit="Save" keepAfterSave>
+                <summary>Edit</summary>
+                <ActionForm action={actions.savePolicy} submit="Save changes" keepAfterSave>
                   <input type="hidden" name="id" value={p.id} />
+                  <label>
+                    Kind
+                    <select name="kind" required defaultValue={p.kind}>
+                      {Object.entries(POLICY_KIND).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Insurer
+                    <input name="insurer" required maxLength={120} defaultValue={p.insurer} />
+                  </label>
+                  <label>
+                    Cover, in a few words
+                    <input name="coverage" maxLength={300} defaultValue={p.coverage ?? ''} />
+                  </label>
+                  <label>
+                    Policy number (last 4 only)
+                    <input name="ref" maxLength={4} defaultValue={p.refLast4 ?? ''} />
+                  </label>
+                  <label>
+                    Paid by
+                    <input name="paid_by" maxLength={120} defaultValue={p.paidBy ?? ''} />
+                  </label>
                   <label>
                     Next renewal
                     <input name="renewal" type="date" defaultValue={p.renewalOn ?? ''} />
@@ -496,17 +615,42 @@ export function PoliciesTab({
                     <input name="expires" type="date" defaultValue={p.expiresOn ?? ''} />
                   </label>
                   <label>
-                    Nominee
-                    <input name="nominee" defaultValue={p.nominee ?? ''} />
+                    Nominee (name and relationship)
+                    <input name="nominee" maxLength={500} defaultValue={p.nominee ?? ''} />
                   </label>
                   <label>
                     Where the documents are
-                    <input name="documents" defaultValue={p.documents ?? ''} />
+                    <input name="documents" maxLength={500} defaultValue={p.documents ?? ''} />
                   </label>
+                  <label>
+                    Notes
+                    <textarea name="notes" rows={2} maxLength={500} defaultValue={p.notes ?? ''} />
+                  </label>
+                  <fieldset className="insuredset">
+                    <legend className="small muted">Insured</legend>
+                    {people.map((x) => (
+                      <label key={x.id} className="check">
+                        <input
+                          type="checkbox"
+                          name="insured"
+                          value={x.id}
+                          defaultChecked={(p.insuredIds ?? []).includes(x.id)}
+                        />{' '}
+                        {x.name}
+                      </label>
+                    ))}
+                  </fieldset>
                 </ActionForm>
-                <p className="small">
-                  <Link href={`/policy/${p.id}`}>Open the policy to change everything else</Link>
-                </p>
+                <details className="disclose danger">
+                  <summary>Delete</summary>
+                  <ActionForm action={actions.deletePolicy} submit="Delete">
+                    <input type="hidden" name="id" value={p.id} />
+                    <label className="check">
+                      <input type="checkbox" name="sure" value="yes" required /> Yes, delete this
+                      policy
+                    </label>
+                  </ActionForm>
+                </details>
               </details>
             </article>
           ))}
@@ -536,7 +680,10 @@ export function HoldingsTab({
   people: Person[];
   styles: Record<string, PersonStyle>;
   today: string;
-  actions: Pick<OthersActions, 'addHolding' | 'recordHoldingValue'>;
+  actions: Pick<
+    OthersActions,
+    'addHolding' | 'recordHoldingValue' | 'editHolding' | 'deleteHolding'
+  >;
 }) {
   return (
     <>
@@ -563,6 +710,9 @@ export function HoldingsTab({
                 <th>Kind</th>
                 <th className="num">Value</th>
                 <th>Updated</th>
+                <th>
+                  <span className="sr-only">Edit</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -583,6 +733,65 @@ export function HoldingsTab({
                   </td>
                   <td className="upd" data-label="Updated">
                     <UpdatedCell asOf={h.asOf} source={h.source} />
+                  </td>
+                  <td data-label="Edit">
+                    <details className="disclose rowedit">
+                      <summary>Edit</summary>
+                      <ActionForm action={actions.editHolding} submit="Save changes" keepAfterSave>
+                        <input type="hidden" name="asset" value={h.assetId} />
+                        <label>
+                          Name
+                          <input name="name" required maxLength={120} defaultValue={h.name} />
+                        </label>
+                        <label>
+                          Whose
+                          <select name="owner" required defaultValue={h.ownerId}>
+                            {people.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          Kind
+                          <select name="type" required defaultValue={h.type}>
+                            <option value="property">Property</option>
+                            <option value="nps">NPS</option>
+                            <option value="ulip">ULIP</option>
+                            <option value="other">Other</option>
+                          </select>
+                        </label>
+                        <label>
+                          Note
+                          <textarea
+                            name="notes"
+                            rows={2}
+                            maxLength={1000}
+                            defaultValue={h.notes ?? ''}
+                          />
+                        </label>
+                        <label>
+                          Correct value (₹, leave empty to keep{' '}
+                          {h.value === null ? 'none' : rupee(h.value)})
+                          <input name="amount" inputMode="decimal" />
+                        </label>
+                        <label>
+                          Value as on
+                          <input name="as_of" type="date" max={today} defaultValue={today} />
+                        </label>
+                      </ActionForm>
+                      <details className="disclose danger">
+                        <summary>Delete</summary>
+                        <ActionForm action={actions.deleteHolding} submit="Delete">
+                          <input type="hidden" name="asset" value={h.assetId} />
+                          <label className="check">
+                            <input type="checkbox" name="sure" value="yes" required /> Yes, delete
+                            it: it leaves net worth and every list
+                          </label>
+                        </ActionForm>
+                      </details>
+                    </details>
                   </td>
                 </tr>
               ))}

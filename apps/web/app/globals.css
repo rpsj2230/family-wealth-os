@@ -2938,3 +2938,8 @@ details.bankdet {
   display: inline;
   margin-left: 8px;
 }
+
+/* a delete disclosure: quiet until opened, its summary in the warning colour */
+.disclose.danger > summary {
+  color: var(--bad, #b42318);
+}

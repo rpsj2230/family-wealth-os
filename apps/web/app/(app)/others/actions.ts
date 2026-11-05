@@ -317,3 +317,184 @@ export async function recordHoldingValue(_prev: Result | null, f: FormData): Pro
   refresh();
   return { ok: true, message: 'New value recorded. The earlier value stays in the history.' };
 }
+
+/** Built from the bank statements: the amount and day lent follow the statement lines (rewritten on every rebuild). */
+const FROM_STATEMENTS = /^From the bank statements/;
+
+/**
+ * Corrects a loan or gift: who it is to, whose money it was, the amount and day lent, and when it is expected back. For a loan built
+ * from the bank statements the amount and day follow the statement lines, so they are kept unless it is a gift (which the statements
+ * never rewrite).
+ */
+export async function editLoan(_prev: Result | null, f: FormData): Promise<Result> {
+  const asset = text(f, 'asset', 40);
+  const who = text(f, 'who', 120);
+  const owner = text(f, 'owner', 40);
+  const lent = parseAmount(text(f, 'lent', 30));
+  const lentOn = text(f, 'lent_on', 10);
+  const expected = text(f, 'expected', 10);
+  if (!uuid.test(asset)) return { ok: false, message: 'Choose the loan.' };
+  if (!who) return { ok: false, message: 'Enter the name of the person or firm.' };
+  if (!uuid.test(owner)) return { ok: false, message: 'Choose whose money it was.' };
+  if (lentOn && (!isoDate.test(lentOn) || lentOn > todayIso()))
+    return { ok: false, message: 'The day it was lent cannot be in the future.' };
+  if (expected && !isoDate.test(expected))
+    return { ok: false, message: 'The expected date is not a valid date.' };
+  const { supabase, householdId } = await loadContext();
+  if (!householdId) return { ok: false, message: 'Create your household first.' };
+  const { data: a } = await supabase
+    .from('assets')
+    .select('status, notes')
+    .eq('id', asset)
+    .eq('household_id', householdId)
+    .eq('type', 'receivable')
+    .maybeSingle();
+  if (!a) return { ok: false, message: 'That loan was not found.' };
+  const gift = a.status === 'gifted';
+  const locked = !gift && FROM_STATEMENTS.test((a.notes as string | null) ?? '');
+  if (!locked && lent === null)
+    return { ok: false, message: 'Enter the amount, for example 2,00,000.' };
+  const { error: e1 } = await supabase
+    .from('receivables')
+    .update({
+      counterparty: who,
+      expected_on: gift ? null : expected || null,
+      ...(locked ? {} : { lent, lent_on: lentOn || null }),
+    })
+    .eq('asset_id', asset)
+    .eq('household_id', householdId);
+  if (e1) return { ok: false, message: 'That could not be saved.' };
+  const { error: e2 } = await supabase
+    .from('assets')
+    .update({ owner_id: owner, nickname: `${gift ? 'Gift to' : 'Loan to'} ${who}` })
+    .eq('id', asset)
+    .eq('household_id', householdId);
+  if (e2)
+    return {
+      ok: false,
+      message: 'The amounts were saved, but the name could not be: another record may have it.',
+    };
+  refresh();
+  return {
+    ok: true,
+    message: locked
+      ? 'Saved. The amount and day lent follow the bank statements, so they were kept.'
+      : 'Saved.',
+  };
+}
+
+/** Removes a repayment typed by hand (a wrong amount or a double entry). Repayments read from the bank statements stay. */
+export async function deleteRepayment(_prev: Result | null, f: FormData): Promise<Result> {
+  const id = text(f, 'id', 40);
+  if (!uuid.test(id)) return { ok: false, message: 'Choose the repayment.' };
+  const { supabase, householdId } = await loadContext();
+  if (!householdId) return { ok: false, message: 'Create your household first.' };
+  const { data, error } = await supabase
+    .from('receivable_payments')
+    .delete()
+    .eq('id', id)
+    .eq('household_id', householdId)
+    .or('note.is.null,note.not.like.From the bank statement%')
+    .select('id');
+  if (error || !data?.length) return { ok: false, message: 'That repayment could not be removed.' };
+  refresh();
+  return { ok: true, message: 'Repayment removed. The amount owed is updated.' };
+}
+
+/**
+ * Corrects a property or other holding: its name, whose it is, its kind and note, and (when given) its value on a day, which
+ * becomes its latest value. Earlier values stay as history.
+ */
+export async function editHolding(_prev: Result | null, f: FormData): Promise<Result> {
+  const asset = text(f, 'asset', 40);
+  const name = text(f, 'name', 120);
+  const owner = text(f, 'owner', 40);
+  const type = text(f, 'type', 20);
+  const notes = text(f, 'notes', 1000);
+  const amountText = text(f, 'amount', 30);
+  const amount = amountText ? parseAmount(amountText) : null;
+  const asOf = text(f, 'as_of', 10);
+  if (!uuid.test(asset)) return { ok: false, message: 'Choose the holding.' };
+  if (!name) return { ok: false, message: 'Give it a name.' };
+  if (!uuid.test(owner)) return { ok: false, message: 'Choose whose it is.' };
+  if (!HOLDING_TYPES.has(type)) return { ok: false, message: 'Choose what kind of holding it is.' };
+  if (amountText && amount === null)
+    return { ok: false, message: 'Enter the value in rupees, for example 85,00,000.' };
+  if (amount !== null && (!isoDate.test(asOf) || asOf > todayIso()))
+    return { ok: false, message: 'Choose the date of the value (today or earlier).' };
+  const { supabase, householdId } = await loadContext();
+  if (!householdId) return { ok: false, message: 'Create your household first.' };
+  const { data, error } = await supabase
+    .from('assets')
+    .update({ nickname: name, owner_id: owner, type, notes: notes || null })
+    .eq('id', asset)
+    .eq('household_id', householdId)
+    .in('type', [...HOLDING_TYPES])
+    .select('id');
+  if (error || !data?.length)
+    return { ok: false, message: 'That could not be saved. The same name may already be listed.' };
+  if (amount !== null) {
+    const saved = await saveMonthly([{ assetId: asset, amount, asOf }]);
+    if (!saved.ok)
+      return { ok: false, message: `The details were saved; the value was not: ${saved.message}` };
+  }
+  refresh();
+  return { ok: true, message: amount !== null ? 'Saved, with the corrected value.' : 'Saved.' };
+}
+
+/**
+ * Deletes a loan, gift or holding from every list, total and reminder. The record itself is kept, marked as removed (status
+ * "merged", as a duplicate is), so its history and the statement lines that point at it stay whole; nothing counts it again.
+ */
+async function removeAsset(f: FormData, types: string[], what: string): Promise<Result> {
+  const asset = text(f, 'asset', 40);
+  if (!uuid.test(asset)) return { ok: false, message: `Choose the ${what}.` };
+  if (text(f, 'sure', 5) !== 'yes') return { ok: false, message: 'Tick the box to confirm.' };
+  const { supabase, householdId } = await loadContext();
+  if (!householdId) return { ok: false, message: 'Create your household first.' };
+  const { data: a } = await supabase
+    .from('assets')
+    .select('notes')
+    .eq('id', asset)
+    .eq('household_id', householdId)
+    .in('type', types)
+    .maybeSingle();
+  if (!a) return { ok: false, message: `That ${what} was not found.` };
+  const prior = (a.notes as string | null) ?? '';
+  const note = `Deleted by you on ${todayIso()}.`;
+  const { error } = await supabase
+    .from('assets')
+    .update({ status: 'merged', notes: prior ? `${prior}\n${note}` : note })
+    .eq('id', asset)
+    .eq('household_id', householdId);
+  if (error) return { ok: false, message: 'That could not be deleted.' };
+  refresh();
+  return { ok: true, message: `Deleted. It no longer counts anywhere.` };
+}
+
+export async function deleteLoan(_prev: Result | null, f: FormData): Promise<Result> {
+  return removeAsset(f, ['receivable'], 'loan');
+}
+
+export async function deleteHolding(_prev: Result | null, f: FormData): Promise<Result> {
+  return removeAsset(f, [...HOLDING_TYPES], 'holding');
+}
+
+/** Deletes a policy (and who it insures). A policy holds no money, so nothing else changes. */
+export async function deletePolicy(_prev: Result | null, f: FormData): Promise<Result> {
+  const id = text(f, 'id', 40);
+  if (!uuid.test(id)) return { ok: false, message: 'Choose the policy.' };
+  if (text(f, 'sure', 5) !== 'yes') return { ok: false, message: 'Tick the box to confirm.' };
+  const { supabase, householdId } = await loadContext();
+  if (!householdId) return { ok: false, message: 'Create your household first.' };
+  const { data, error } = await supabase
+    .from('policies')
+    .delete()
+    .eq('id', id)
+    .eq('household_id', householdId)
+    .select('id');
+  if (error || !data?.length) return { ok: false, message: 'That policy could not be deleted.' };
+  revalidatePath('/others');
+  revalidatePath('/emergency');
+  return { ok: true, message: 'Policy deleted.' };
+}

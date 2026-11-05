@@ -15,7 +15,10 @@ export interface LoanInput {
   lent: number;
   lentOn: string | null;
   expectedOn: string | null;
-  repayments: { amount: number; on: string }[];
+  /** id and fromStatement only where they are known (the page's own loans): a repayment typed by hand can be removed */
+  repayments: { amount: number; on: string; id?: string; fromStatement?: boolean }[];
+  /** built from the bank statements: its amount and day lent follow the statement lines */
+  fromStatements?: boolean;
   /** given away and not expected back: shown for the record, never counted or chased */
   gift?: boolean;
   /** your own note on it, as you wrote it */

@@ -27,6 +27,13 @@ import {
   recordRepayment,
   setExpectedDate,
   updatePolicy,
+  savePolicy,
+  editLoan,
+  deleteRepayment,
+  editHolding,
+  deleteLoan,
+  deletePolicy,
+  deleteHolding,
 } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -48,13 +55,8 @@ export default async function OthersPage({
     await Promise.all([
       loadPortfolio(supabase),
       supabase.from('receivables').select('*').order('counterparty'),
-      supabase.from('receivable_payments').select('asset_id, amount, paid_on').order('paid_on'),
-      supabase
-        .from('policies')
-        .select(
-          'id, kind, insurer, coverage_text, paid_by, renewal_on, expires_on, nominee_note, documents_note',
-        )
-        .order('kind'),
+      supabase.from('receivable_payments').select('*').order('paid_on'),
+      supabase.from('policies').select('*').order('kind'),
       supabase.from('policy_insured').select('policy_id, owner_id'),
       supabase.from('owners').select('id, display_name').order('created_at'),
       loadSettings(supabase as unknown as SupabaseClient),
@@ -70,21 +72,32 @@ export default async function OthersPage({
 
   const ownerOf = new Map(assetRows.map((a) => [a.id, a.owner_id]));
   const giftIds = new Set(assetRows.filter((a) => a.status === 'gifted').map((a) => a.id));
+  // a loan deleted (or joined into another record) is out of the list
+  const shown = new Set(assetRows.map((a) => a.id));
+  const notesOf = new Map(assetRows.map((a) => [a.id, a.notes ?? '']));
   const loans = loanLines(
-    (recv.data ?? []).map((r) => ({
-      assetId: r.asset_id as string,
-      counterparty: r.counterparty as string,
-      ownerId: ownerOf.get(r.asset_id as string) ?? null,
-      gift: giftIds.has(r.asset_id as string),
-      lent: Number(r.lent),
-      lentOn: (r.lent_on as string | null) ?? null,
-      expectedOn: (r.expected_on as string | null) ?? null,
-      // the note column is newer than some databases the app may reach first
-      note: ((r as Record<string, unknown>).note as string | null | undefined) ?? null,
-      repayments: (pays.data ?? [])
-        .filter((p) => p.asset_id === r.asset_id)
-        .map((p) => ({ amount: Number(p.amount), on: p.paid_on as string })),
-    })),
+    (recv.data ?? [])
+      .filter((r) => shown.has(r.asset_id as string))
+      .map((r) => ({
+        assetId: r.asset_id as string,
+        counterparty: r.counterparty as string,
+        ownerId: ownerOf.get(r.asset_id as string) ?? null,
+        gift: giftIds.has(r.asset_id as string),
+        lent: Number(r.lent),
+        lentOn: (r.lent_on as string | null) ?? null,
+        expectedOn: (r.expected_on as string | null) ?? null,
+        // the note column is newer than some databases the app may reach first
+        note: ((r as Record<string, unknown>).note as string | null | undefined) ?? null,
+        fromStatements: /^From the bank statements/.test(notesOf.get(r.asset_id as string) ?? ''),
+        repayments: (pays.data ?? [])
+          .filter((p) => p.asset_id === r.asset_id)
+          .map((p) => ({
+            amount: Number(p.amount),
+            on: p.paid_on as string,
+            id: p.id as string,
+            fromStatement: /^From the bank statement/.test((p.note as string | null) ?? ''),
+          })),
+      })),
     todayIso,
   );
   const insuredBy = new Map<string, string[]>();
@@ -104,6 +117,11 @@ export default async function OthersPage({
     nominee: (p.nominee_note as string | null) ?? null,
     documents: (p.documents_note as string | null) ?? null,
     insured: insuredBy.get(p.id as string) ?? [],
+    insuredIds: (ins.data ?? [])
+      .filter((x) => x.policy_id === p.id)
+      .map((x) => x.owner_id as string),
+    refLast4: (p.policy_ref_last4 as string | null) ?? null,
+    notes: (p.notes as string | null) ?? null,
   }));
   const holdings = holdingLines(
     assetRows,
@@ -167,7 +185,16 @@ export default async function OthersPage({
             people={people}
             styles={styles}
             today={todayIso}
-            actions={{ addLoan, recordRepayment, setExpectedDate, setLoanKind, setLoanNote }}
+            actions={{
+              addLoan,
+              recordRepayment,
+              setExpectedDate,
+              setLoanKind,
+              setLoanNote,
+              editLoan,
+              deleteRepayment,
+              deleteLoan,
+            }}
           />
         </ListingTools>
       )}
@@ -178,7 +205,7 @@ export default async function OthersPage({
             people={people}
             today={todayIso}
             policyDays={policyDays}
-            actions={{ addPolicy, updatePolicy }}
+            actions={{ addPolicy, updatePolicy, savePolicy, deletePolicy }}
           />
         </ListingTools>
       )}
@@ -189,7 +216,7 @@ export default async function OthersPage({
             people={people}
             styles={styles}
             today={todayIso}
-            actions={{ addHolding, recordHoldingValue }}
+            actions={{ addHolding, recordHoldingValue, editHolding, deleteHolding }}
           />
         </ListingTools>
       )}
