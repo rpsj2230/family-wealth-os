@@ -86,6 +86,47 @@ async function main() {
       1,
     ),
   );
+  if (process.env.MODE === 'edit') {
+    // one record: the amount lent (LENT), the day (LENT_ON, "none" to clear), a line added to its note (NOTE), its status (STATUS)
+    const id = (process.env.IDS ?? '').trim();
+    const one = rows.filter((x) => id.length >= 8 && x.fullId.startsWith(id));
+    if (one.length !== 1 || process.env.EXPECT !== '1')
+      throw new Error(`IDS must name one record (found ${one.length}); EXPECT 1.`);
+    const x = one[0]!;
+    const lent = process.env.LENT ? Number(process.env.LENT) : null;
+    if (lent !== null && !(lent > 0)) throw new Error('LENT must be a positive amount');
+    const status = process.env.STATUS || null;
+    if (status && !['active', 'closed', 'gifted'].includes(status))
+      throw new Error('STATUS must be active, closed or gifted');
+    const lentOn = process.env.LENT_ON === 'none' ? null : process.env.LENT_ON || undefined;
+    if (lent !== null || lentOn !== undefined) {
+      const { error } = await db
+        .from('receivables')
+        .update({
+          ...(lent !== null ? { lent } : {}),
+          ...(lentOn !== undefined ? { lent_on: lentOn } : {}),
+        })
+        .eq('asset_id', x.fullId)
+        .eq('household_id', hh);
+      if (error) throw new Error(error.message);
+    }
+    const note = process.env.NOTE?.trim();
+    if (note || status) {
+      const { error } = await db
+        .from('assets')
+        .update({
+          ...(note ? { notes: x.notes ? `${x.notes}\n${note}` : note } : {}),
+          ...(status ? { status } : {}),
+        })
+        .eq('id', x.fullId)
+        .eq('household_id', hh);
+      if (error) throw new Error(error.message);
+    }
+    console.log(
+      `Edited 1 loan record: ${[lent !== null && 'amount lent', lentOn !== undefined && 'day', note && 'note', status && `status ${status}`].filter(Boolean).join(', ')}.`,
+    );
+    return;
+  }
   if (!write) {
     console.log('Plan only: nothing was written.');
     return;

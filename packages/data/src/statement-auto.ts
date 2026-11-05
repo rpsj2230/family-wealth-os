@@ -244,8 +244,13 @@ export async function syncStatementLoans(
   const log = opts.log ?? (() => undefined);
   const loaded = opts.loaded ?? (await loadPortfolioData(db, { householdId: hh }));
   const t = opts.trail ?? (await loadMoneyTrail(db, hh, loaded));
+  // a loan the household marked as a gift is theirs to describe: its amount, note and status are never rewritten from the lines
   const loans = loaded.assetRows.filter(
-    (a) => a.type === 'receivable' && a.status !== 'merged' && STATEMENT_LOAN.test(a.notes ?? ''),
+    (a) =>
+      a.type === 'receivable' &&
+      a.status !== 'merged' &&
+      a.status !== 'gifted' &&
+      STATEMENT_LOAN.test(a.notes ?? ''),
   );
   const res: LoanSync = { loans: loans.length, updated: 0 };
   for (const loan of loans) {

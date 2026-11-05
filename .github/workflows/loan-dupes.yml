@@ -1,4 +1,4 @@
-name: Loan records that repeat (merge)
+name: Loan records (merge repeats, edit one)
 # Manual. plan: lists loan records grouped by person (detail in a one-day artifact; the log shows counts only). apply: marks the
 # records named in ids as merged (kept, out of every list and figure), only when expect equals their number.
 on:
@@ -9,14 +9,34 @@ on:
         required: true
         default: plan
         type: choice
-        options: [plan, apply]
+        options: [plan, apply, edit]
       ids:
         description: 'apply: record ids to mark merged (first 8 characters), comma separated'
         required: false
         default: ''
         type: string
       expect:
-        description: 'apply: how many records that is'
+        description: 'apply / edit: how many records that is'
+        required: false
+        default: ''
+        type: string
+      lent:
+        description: 'edit: the amount lent in rupees'
+        required: false
+        default: ''
+        type: string
+      lent_on:
+        description: 'edit: the day lent (YYYY-MM-DD), or none'
+        required: false
+        default: ''
+        type: string
+      note:
+        description: 'edit: a line added to the note'
+        required: false
+        default: ''
+        type: string
+      status:
+        description: 'edit: active, closed or gifted'
         required: false
         default: ''
         type: string
@@ -35,6 +55,10 @@ jobs:
       MODE: ${{ inputs.mode }}
       IDS: ${{ inputs.ids }}
       EXPECT: ${{ inputs.expect }}
+      LENT: ${{ inputs.lent }}
+      LENT_ON: ${{ inputs.lent_on }}
+      NOTE: ${{ inputs.note }}
+      STATUS: ${{ inputs.status }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
