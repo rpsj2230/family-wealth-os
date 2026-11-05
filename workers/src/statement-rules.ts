@@ -5,7 +5,8 @@
  *   { "name": "Krunal Dhansukhlal / Swati Krunalkumar", "action": "loan", "target": "new", "interest": true }
  *   { "name": "Shivani Kumari", "action": "loan", "target": "new", "waive": true }
  *   { "name": "autopay", "match": "words", "action": "out", "direction": "out" }
- * A target names the holding: "property:<words>", "account:<bank or words>", "loan:<person>" (a "Loan to …" on file), or "new" (a
+ * A target names the holding: "property:<words>", "account:<bank or words>", "held:<bank or words>" (money of yours held in someone
+ * else's name, e.g. "held:idfc" for the IDFC cash held by Atul), "loan:<person>" (a "Loan to …" on file), or "new" (a
  * new "Loan to <name>" record). MODE=plan lists what each rule finds; MODE=apply saves the rules, then brings every loan the
  * statements built up to date with the lines now linked to it (what was lent, each repayment, what was owed after each; interest
  * paid on a loan is earnings, not repayment), and rebuilds the movements. "waive": what is still owed after the last repayment was
@@ -73,15 +74,17 @@ async function main() {
         ? live.filter((a) => a.type === 'property' && has(a))
         : kind === 'account'
           ? live.filter((a) => a.type === 'bank_account' && has(a))
-          : kind === 'loan'
-            ? live.filter(
-                (a) =>
-                  a.type === 'receivable' &&
-                  personNamed(a.nickname.replace(/^(loan|gift|money lent)\s+to\s+/i, ''), [
-                    { name: words },
-                  ]) !== null,
-              )
-            : [];
+          : kind === 'held'
+            ? live.filter((a) => a.type === 'third_party_held' && has(a))
+            : kind === 'loan'
+              ? live.filter(
+                  (a) =>
+                    a.type === 'receivable' &&
+                    personNamed(a.nickname.replace(/^(loan|gift|money lent)\s+to\s+/i, ''), [
+                      { name: words },
+                    ]) !== null,
+                )
+              : [];
     if (kind === 'new') return { assetId: null, why: 'a new "Loan to …" record' };
     // several of one person's loans: the one whose name holds the words as written ("somesh pratap (2025-06-20)")
     const exact =
