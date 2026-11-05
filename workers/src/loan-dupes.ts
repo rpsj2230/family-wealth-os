@@ -87,7 +87,7 @@ async function main() {
     ),
   );
   if (process.env.MODE === 'edit') {
-    // one record: the amount lent (LENT), the day (LENT_ON, "none" to clear), a line added to its note (NOTE), its status (STATUS)
+    // one record: the amount lent (LENT), the day (LENT_ON, "none" to clear), your note on its card (NOTE), its status (STATUS)
     const id = (process.env.IDS ?? '').trim();
     const one = rows.filter((x) => id.length >= 8 && x.fullId.startsWith(id));
     if (one.length !== 1 || process.env.EXPECT !== '1')
@@ -110,12 +110,29 @@ async function main() {
         .eq('household_id', hh);
       if (error) throw new Error(error.message);
     }
+    // the note is the household's own (receivables.note, shown on the loan's card); the same line an earlier version of this tool
+    // left in the holding's notes is taken out of them
     const note = process.env.NOTE?.trim();
-    if (note || status) {
+    if (note) {
+      const { error } = await db
+        .from('receivables')
+        .update({ note })
+        .eq('asset_id', x.fullId)
+        .eq('household_id', hh);
+      if (error) throw new Error(error.message);
+    }
+    const cleaned =
+      note && x.notes?.includes(note)
+        ? x.notes
+            .split('\n')
+            .filter((line) => line.trim() !== note)
+            .join('\n')
+        : null;
+    if (status || cleaned !== null) {
       const { error } = await db
         .from('assets')
         .update({
-          ...(note ? { notes: x.notes ? `${x.notes}\n${note}` : note } : {}),
+          ...(cleaned !== null ? { notes: cleaned || null } : {}),
           ...(status ? { status } : {}),
         })
         .eq('id', x.fullId)
