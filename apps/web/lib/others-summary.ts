@@ -18,6 +18,8 @@ export interface LoanInput {
   repayments: { amount: number; on: string }[];
   /** given away and not expected back: shown for the record, never counted or chased */
   gift?: boolean;
+  /** your own note on it, as you wrote it */
+  note?: string | null;
 }
 
 export interface LoanLine extends LoanInput {

@@ -23,6 +23,7 @@ export interface OthersActions {
   recordRepayment: Act;
   setExpectedDate: Act;
   setLoanKind: Act;
+  setLoanNote: Act;
   addPolicy: Act;
   updatePolicy: Act;
   addHolding: Act;
@@ -121,7 +122,10 @@ export function LoansTab({
   people: Person[];
   styles: Record<string, PersonStyle>;
   today: string;
-  actions: Pick<OthersActions, 'addLoan' | 'recordRepayment' | 'setExpectedDate' | 'setLoanKind'>;
+  actions: Pick<
+    OthersActions,
+    'addLoan' | 'recordRepayment' | 'setExpectedDate' | 'setLoanKind' | 'setLoanNote'
+  >;
 }) {
   return (
     <>
@@ -240,6 +244,27 @@ export function LoansTab({
                   </>
                 )}
               </dl>
+              {l.note && (
+                <p className="loan-note small" data-testid="loan-note">
+                  {l.note}
+                </p>
+              )}
+              <details className="disclose">
+                <summary>{l.note ? 'Edit the note' : 'Add a note'}</summary>
+                <ActionForm action={actions.setLoanNote} submit="Save note" keepAfterSave>
+                  <input type="hidden" name="asset" value={l.assetId} />
+                  <label>
+                    Note (empty removes it)
+                    <textarea
+                      name="note"
+                      rows={3}
+                      maxLength={2000}
+                      defaultValue={l.note ?? ''}
+                      placeholder="e.g. 5 Lakh (till 2015) + 6 Lakh (plot) + 3 Lakh (flat) + 2 Lakh (car) = 16 Lakh"
+                    />
+                  </label>
+                </ActionForm>
+              </details>
               {l.repayments.length > 0 && (
                 <details className="disclose">
                   <summary>Repayments ({l.repayments.length})</summary>

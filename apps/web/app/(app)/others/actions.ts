@@ -114,6 +114,24 @@ export async function addLoan(_prev: Result | null, f: FormData): Promise<Result
   };
 }
 
+/** Your own note on a loan or gift: added, changed or (left empty) removed. */
+export async function setLoanNote(_prev: Result | null, f: FormData): Promise<Result> {
+  const asset = text(f, 'asset', 40);
+  const note = text(f, 'note', 2000);
+  if (!uuid.test(asset)) return { ok: false, message: 'Choose the loan.' };
+  const { supabase, householdId } = await loadContext();
+  if (!householdId) return { ok: false, message: 'Create your household first.' };
+  const { data, error } = await supabase
+    .from('receivables')
+    .update({ note: note || null })
+    .eq('asset_id', asset)
+    .eq('household_id', householdId)
+    .select('asset_id');
+  if (error || !data?.length) return { ok: false, message: 'That could not be saved.' };
+  refresh();
+  return { ok: true, message: note ? 'Note saved.' : 'Note removed.' };
+}
+
 /** Turns a recorded loan into a gift (not counted, never chased) or back into a loan that counts again. */
 export async function setLoanKind(_prev: Result | null, f: FormData): Promise<Result> {
   const asset = text(f, 'asset', 40);

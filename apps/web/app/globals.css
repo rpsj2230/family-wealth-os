@@ -2923,3 +2923,12 @@ details.bankdet {
   contain: inline-size;
   -webkit-overflow-scrolling: touch;
 }
+
+/* your own note on a loan or gift: its line breaks kept */
+.loan-note {
+  white-space: pre-line;
+  margin: 6px 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--line, #e5e7eb);
+  background: var(--surface-2, transparent);
+}

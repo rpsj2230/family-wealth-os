@@ -21,6 +21,7 @@ import {
   addHolding,
   addLoan,
   setLoanKind,
+  setLoanNote,
   addPolicy,
   recordHoldingValue,
   recordRepayment,
@@ -46,10 +47,7 @@ export default async function OthersPage({
   const [{ assetRows, obsRows, portfolio, today }, recv, pays, pol, ins, owners, settings] =
     await Promise.all([
       loadPortfolio(supabase),
-      supabase
-        .from('receivables')
-        .select('asset_id, counterparty, lent, lent_on, expected_on')
-        .order('counterparty'),
+      supabase.from('receivables').select('*').order('counterparty'),
       supabase.from('receivable_payments').select('asset_id, amount, paid_on').order('paid_on'),
       supabase
         .from('policies')
@@ -81,6 +79,8 @@ export default async function OthersPage({
       lent: Number(r.lent),
       lentOn: (r.lent_on as string | null) ?? null,
       expectedOn: (r.expected_on as string | null) ?? null,
+      // the note column is newer than some databases the app may reach first
+      note: ((r as Record<string, unknown>).note as string | null | undefined) ?? null,
       repayments: (pays.data ?? [])
         .filter((p) => p.asset_id === r.asset_id)
         .map((p) => ({ amount: Number(p.amount), on: p.paid_on as string })),
@@ -167,7 +167,7 @@ export default async function OthersPage({
             people={people}
             styles={styles}
             today={todayIso}
-            actions={{ addLoan, recordRepayment, setExpectedDate, setLoanKind }}
+            actions={{ addLoan, recordRepayment, setExpectedDate, setLoanKind, setLoanNote }}
           />
         </ListingTools>
       )}

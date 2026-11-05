@@ -36,6 +36,7 @@ const actions: OthersActions = {
   recordRepayment: sampleSave,
   setExpectedDate: sampleSave,
   setLoanKind: sampleSave,
+  setLoanNote: sampleSave,
   addPolicy: sampleSave,
   updatePolicy: sampleSave,
   addHolding: sampleSave,
