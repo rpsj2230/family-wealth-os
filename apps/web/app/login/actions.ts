@@ -34,12 +34,21 @@ export async function requestReset(formData: FormData) {
           email,
           `${confirm}?token_hash=${encodeURIComponent(hash)}&type=recovery`,
         );
+      // no login for that address, or the link could not be made: the page still says the same thing; the log says which (never the address)
+      else console.warn(`reset: no link made (${error?.message ?? 'no login for that address'})`);
     } else {
+      // without the household's Gmail on the site, Supabase sends its own e-mail: its built-in sender reaches only the Supabase
+      // project's team members and a few e-mails an hour, so a family login can get nothing
+      console.warn(
+        'reset: SMTP_USER / SMTP_APP_PASSWORD not set on the site; Supabase sends the e-mail',
+      );
       const supabase = await createClient();
-      await supabase.auth.resetPasswordForEmail(email, { redirectTo: confirm });
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: confirm });
+      if (error) console.error(`reset: Supabase refused (${error.message})`);
     }
-  } catch {
-    // the same answer whatever happened
+  } catch (e) {
+    // the same answer whatever happened; the reason goes to the log (Gmail refusing the app password, a network failure)
+    console.error(`reset: the e-mail was not sent (${(e as Error).message})`);
   }
   redirect('/login/forgot?sent=1');
 }
