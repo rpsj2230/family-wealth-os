@@ -41,6 +41,7 @@
     "fund-sale-check": "tsx src/fund-sale-check.ts",
     "sheet-check": "tsx src/sheet-check.ts",
     "mail-check": "tsx src/mail-check.ts",
+    "held-match": "tsx src/held-match.ts",
     "lines-check": "tsx src/lines-check.ts"
   },
   "dependencies": {
