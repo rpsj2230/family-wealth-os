@@ -112,8 +112,8 @@ export async function conflictingBalances(db: SupabaseClient, assetId: string, s
 }
 
 /**
- * The recorded balances of the account after a day that differ from the balance it had that day: with nothing moving after the last
- * line of a full download, a later different figure (typed, or from a sheet) is out of date.
+ * The recorded balances of the account on or after a day that differ from the balance at the end of that day: with nothing moving
+ * after the last line of a full download, a different figure from then on (typed, or from a sheet) is out of date.
  */
 export async function laterBalances(
   db: SupabaseClient,
@@ -127,7 +127,7 @@ export async function laterBalances(
     .eq('asset_id', assetId)
     .eq('kind', 'balance')
     .is('superseded_by', null)
-    .gt('as_of', after);
+    .gte('as_of', after);
   if (error) throw new Error(`later balances: ${error.message}`);
   return ((data ?? []) as { id: string; as_of: string; amount: number; source: string }[])
     .filter((o) => Math.abs(Number(o.amount) - balance) > 1)
