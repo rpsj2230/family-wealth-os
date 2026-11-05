@@ -295,7 +295,58 @@ export function accountChecks(
   return out;
 }
 
-/** Oldest first; within a day, each next line is the one whose balance follows from the balance so far. */
+/**
+ * One day's lines in the bank's own order: the order in which every balance follows from the one before (start + amount = balance),
+ * found by trying the possibilities in turn and stepping back from a dead end, so a day that opens with ₹1 test transfers, or a credit
+ * and the deposits it paid for, comes out as it happened. The start is the balance the day before when known, else each balance a
+ * line could have started from, the smallest first. Lines with no balance keep their place at the end. Null when no order fits every balance (a statement
+ * with a gap), so the caller can fall back.
+ */
+function dayChain<T extends { id: string; amount: number; balance: number | null }>(
+  rows: T[],
+  start: number | null,
+): T[] | null {
+  const withBal = rows.filter((r) => r.balance !== null);
+  const without = rows.filter((r) => r.balance === null);
+  if (withBal.length === 0) return [...rows];
+  const close = (x: number, y: number) => Math.abs(x - y) < 0.01;
+  const starts =
+    start !== null
+      ? [start]
+      : // with no balance the day before, the smallest start first: a first statement opens an account that was empty, or nearly
+        [...new Set(withBal.map((r) => Math.round((r.balance! - r.amount) * 100) / 100))].sort(
+          (x, y) => x - y,
+        );
+  let budget = 50_000;
+  for (const s0 of starts) {
+    const used = new Array<boolean>(withBal.length).fill(false);
+    const path: T[] = [];
+    const walk = (bal: number): boolean => {
+      if (path.length === withBal.length) return true;
+      if (--budget < 0) return false;
+      const tried = new Set<string>();
+      for (let i = 0; i < withBal.length; i++) {
+        const r = withBal[i]!;
+        if (used[i] || !close(bal + r.amount, r.balance!)) continue;
+        // two lines alike (same amount and balance) lead to the same place: one is enough to try
+        const key = `${r.amount}|${r.balance}`;
+        if (tried.has(key)) continue;
+        tried.add(key);
+        used[i] = true;
+        path.push(r);
+        if (walk(r.balance!)) return true;
+        path.pop();
+        used[i] = false;
+      }
+      return false;
+    };
+    if (walk(s0)) return [...path, ...without];
+    if (budget < 0) break;
+  }
+  return null;
+}
+
+/** Oldest first; within a day, the bank's own order from the running balance (dayChain), else line by line as far as it follows. */
 export function chainOrder<
   T extends { id: string; date: string; amount: number; balance: number | null },
 >(rows: T[]): (T & { seq: number })[] {
@@ -305,6 +356,13 @@ export function chainOrder<
   let bal: number | null = null;
   for (const day of [...byDay.keys()].sort()) {
     const left = [...byDay.get(day)!].sort((a, b) => a.id.localeCompare(b.id));
+    const whole: T[] | null = dayChain(left, bal) ?? (bal !== null ? dayChain(left, null) : null);
+    if (whole) {
+      out.push(...whole);
+      const last: T | undefined = [...whole].reverse().find((r) => r.balance !== null);
+      if (last) bal = last.balance;
+      continue;
+    }
     while (left.length) {
       // the line that follows from the balance so far; else the one no other line of the day follows from (the day's first)
       let i: number =
