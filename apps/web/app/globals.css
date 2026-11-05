@@ -1521,6 +1521,89 @@ fieldset.urgency legend {
   grid-column: 1 / -1;
   margin: 0;
 }
+/* filters with proper controls (ListingTools facets) */
+.lt-facets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px 16px;
+  margin: 0 0 10px;
+  padding: 12px;
+  border: 1px solid var(--line, #e5e7eb);
+  border-radius: 10px;
+}
+.lt-facet {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.lt-facet legend {
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-bottom: 6px;
+  padding: 0;
+}
+.lt-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.lt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 12px;
+  border: 1px solid var(--line, #e5e7eb);
+  border-radius: 999px;
+  background: var(--card, #fff);
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.lt-chip.on,
+.lt-chip[aria-pressed='true'] {
+  background: var(--accent, #4338ca);
+  border-color: var(--accent, #4338ca);
+  color: #fff;
+}
+.lt-chip .lt-n {
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+.lt-range {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.lt-range label {
+  display: grid;
+  gap: 2px;
+  font-size: 0.75rem;
+  min-width: 0;
+}
+.lt-range input {
+  width: 100%;
+  min-width: 0;
+}
+.lt-more {
+  grid-column: 1 / -1;
+}
+.lt-more > summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+.lt-more .listfilters {
+  margin-top: 8px;
+}
+.lt-active {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+}
 .listing thead th[data-sortable] {
   cursor: pointer;
   user-select: none;

@@ -93,13 +93,29 @@ const stateWord = (r: BankRow) =>
     ? 'matured'
     : r.status.replace('_', ' ');
 
+/** The values the Accounts filters read (ListingTools `facets`): type, NRE/NRO, bank, held how, start, maturity, rate. */
+export function rowFacets(r: BankRow, bank: string, cashRate?: CashRate): Record<string, string> {
+  const rate = r.fd ? r.fd.rate : cashRate ? cashRate.rate : null;
+  return {
+    'data-f-type':
+      r.kind === 'fd' ? 'Fixed deposit' : r.kind === 'cash' ? 'Savings' : 'Held by others',
+    'data-f-nr': r.accountKind ?? 'Resident / other',
+    'data-f-bank': bank,
+    'data-f-held': r.joint ? 'Joint' : 'Single',
+    ...(r.fd ? { 'data-f-start': r.fd.bookedOn, 'data-f-maturity': r.fd.maturityOn } : {}),
+    ...(rate !== null ? { 'data-f-rate': String(Math.round(rate * 10000) / 100) } : {}),
+  };
+}
+
 function Row({
   r,
+  bank,
   soonDays,
   cashRate,
   sample,
 }: {
   r: BankRow;
+  bank: string;
   soonDays: number;
   cashRate?: CashRate | undefined;
   sample: boolean;
@@ -122,6 +138,7 @@ function Row({
     <tr
       className={`xlrow ${fd?.listState === 'hidden' || (r.status !== 'active' && !toConfirm) ? 'dim' : ''} ${toConfirm ? 'matured' : ''}`}
       {...totals}
+      {...rowFacets(r, bank, cashRate)}
     >
       <td className="code">
         <div className="codeline">
@@ -470,6 +487,7 @@ export function BankTable({
                       <Row
                         key={r.assetId}
                         r={r}
+                        bank={b.name}
                         soonDays={soonDays}
                         cashRate={cashRates?.[r.assetId]}
                         sample={sample}

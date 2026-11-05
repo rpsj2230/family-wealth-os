@@ -130,3 +130,91 @@ const csvCell = (v: string) => {
 export function toCsv(rows: string[][]): string {
   return '﻿' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
+
+// ------------------------------------------------------------------------------------------------
+// Facets: filters with proper controls (choices to tick, a date or number range) for lists whose rows carry `data-f-<key>` values
+// ------------------------------------------------------------------------------------------------
+export type FacetKind = 'choice' | 'date' | 'number';
+
+export interface Facet {
+  /** the row's `data-f-<key>` attribute holds its value */
+  key: string;
+  label: string;
+  kind: FacetKind;
+  /** a word after a number box ("%") */
+  unit?: string;
+  /** quick ranges for a date facet, counted in days from today: "Next 30 days" = { from: 0, to: 30 } */
+  presets?: { label: string; from: number; to: number }[];
+}
+
+/** What is chosen for one facet: the values ticked (a choice), or a range (a date or a number; either end may be open). */
+export interface FacetPick {
+  values?: string[];
+  from?: string;
+  to?: string;
+}
+
+export const facetActive = (p: FacetPick | undefined): boolean =>
+  !!p && ((p.values?.length ?? 0) > 0 || !!p.from || !!p.to);
+
+/**
+ * Whether a row's value passes one facet. A row with no value (a savings account has no maturity date) is left out as soon as a range
+ * is set: it cannot be inside it.
+ */
+export function facetMatches(kind: FacetKind, value: string | undefined, p: FacetPick | undefined) {
+  if (!facetActive(p)) return true;
+  if (kind === 'choice') return value !== undefined && p!.values!.includes(value);
+  if (value === undefined || value === '') return false;
+  if (kind === 'number') {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return false;
+    if (p!.from && n < Number(p!.from)) return false;
+    if (p!.to && n > Number(p!.to)) return false;
+    return true;
+  }
+  // ISO dates compare as text
+  if (p!.from && value < p!.from) return false;
+  if (p!.to && value > p!.to) return false;
+  return true;
+}
+
+/** The ISO day `days` after `today` (an ISO day). */
+export function isoPlusDays(today: string, days: number): string {
+  const d = new Date(`${today}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** The choices of a facet as the rows carry them, with how many rows have each, in a steady order (most rows first, then by name). */
+export function facetOptions(values: (string | undefined)[]): { value: string; n: number }[] {
+  const m = new Map<string, number>();
+  for (const v of values) if (v) m.set(v, (m.get(v) ?? 0) + 1);
+  return [...m.entries()]
+    .map(([value, n]) => ({ value, n }))
+    .sort((a, b) => b.n - a.n || a.value.localeCompare(b.value));
+}
+
+/** The chosen filters in words, one chip each, for the line under the toolbar. */
+export function facetChips(
+  facets: Facet[],
+  picks: Record<string, FacetPick>,
+  fmtDate: (iso: string) => string = (x) => x,
+): { key: string; text: string }[] {
+  const out: { key: string; text: string }[] = [];
+  for (const f of facets) {
+    const p = picks[f.key];
+    if (!facetActive(p)) continue;
+    if (f.kind === 'choice') out.push({ key: f.key, text: `${f.label}: ${p!.values!.join(', ')}` });
+    else {
+      const show = (v: string) => (f.kind === 'date' ? fmtDate(v) : `${v}${f.unit ?? ''}`);
+      const text =
+        p!.from && p!.to
+          ? `${show(p!.from)} – ${show(p!.to)}`
+          : p!.from
+            ? `from ${show(p!.from)}`
+            : `up to ${show(p!.to!)}`;
+      out.push({ key: f.key, text: `${f.label}: ${text}` });
+    }
+  }
+  return out;
+}

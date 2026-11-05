@@ -16,6 +16,7 @@ import { HiddenDepositsNote } from '@/components/HiddenDepositsNote';
 import { AddButton, QuickEditProvider } from '@/components/QuickEdit';
 import { DemoShell } from '@/components/DemoShell';
 import { ListingTools } from '@/components/ListingTools';
+import { ACCOUNT_FACETS } from '@/lib/account-facets';
 import { PageHead } from '@/components/PageHead';
 import { PersonFilter } from '@/components/Person';
 import { Tabs } from '@/components/Tabs';
@@ -176,7 +177,7 @@ export default async function DemoAccounts({
         )}
         {tab === 'banks' && (
           <>
-            <ListingTools name="accounts">
+            <ListingTools name="accounts" facets={ACCOUNT_FACETS}>
               <BankTable blocks={shown} styles={styles} updateBase="/demo/bank" sample />
               <GrandTotal
                 invested={overview.invested}

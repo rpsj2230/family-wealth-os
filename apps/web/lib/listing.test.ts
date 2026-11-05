@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { compareCells, matchesFilter, matchesSearch, parseCell, sortKeyed, toCsv } from './listing';
+import {
+  compareCells,
+  facetChips,
+  facetMatches,
+  facetOptions,
+  isoPlusDays,
+  matchesFilter,
+  matchesSearch,
+  parseCell,
+  sortKeyed,
+  toCsv,
+  type Facet,
+} from './listing';
 
 describe('parseCell', () => {
   it('reads rupee amounts, signs, percents and units as numbers', () => {
@@ -71,5 +83,51 @@ describe('toCsv', () => {
     expect(csv).toContain('"A, B",\'=SUM(1)');
     expect(csv).toContain('"-₹5,000",\'-x');
     expect(csv).toContain('"say ""hi"""');
+  });
+});
+
+describe('facets: filters with proper controls', () => {
+  it('a choice keeps the rows with one of the values ticked', () => {
+    expect(facetMatches('choice', 'NRE', { values: ['NRE', 'NRO'] })).toBe(true);
+    expect(facetMatches('choice', 'Resident / other', { values: ['NRE'] })).toBe(false);
+    expect(facetMatches('choice', undefined, { values: ['NRE'] })).toBe(false);
+    expect(facetMatches('choice', 'NRE', { values: [] })).toBe(true);
+  });
+  it('a date range keeps the days inside it, either end open; a row with no date is left out once a range is set', () => {
+    expect(facetMatches('date', '2026-12-01', { from: '2026-11-05', to: '2027-02-03' })).toBe(true);
+    expect(facetMatches('date', '2027-03-01', { from: '2026-11-05', to: '2027-02-03' })).toBe(
+      false,
+    );
+    expect(facetMatches('date', '2025-01-01', { to: '2025-12-31' })).toBe(true);
+    expect(facetMatches('date', undefined, { from: '2026-11-05' })).toBe(false);
+    expect(facetMatches('date', undefined, {})).toBe(true);
+  });
+  it('a number range works on the rate in per cent', () => {
+    expect(facetMatches('number', '7.25', { from: '7', to: '7.5' })).toBe(true);
+    expect(facetMatches('number', '6.9', { from: '7' })).toBe(false);
+    expect(facetMatches('number', '8', { to: '7.5' })).toBe(false);
+  });
+  it('lists the choices with their counts and says what is chosen in words', () => {
+    expect(facetOptions(['NRE', 'NRO', 'NRE', undefined])).toEqual([
+      { value: 'NRE', n: 2 },
+      { value: 'NRO', n: 1 },
+    ]);
+    expect(isoPlusDays('2026-11-05', 30)).toBe('2026-12-05');
+    const facets: Facet[] = [
+      { key: 'nr', label: 'NRE / NRO', kind: 'choice' },
+      { key: 'maturity', label: 'Maturity', kind: 'date' },
+      { key: 'rate', label: 'Rate', kind: 'number', unit: '%' },
+    ];
+    expect(
+      facetChips(facets, {
+        nr: { values: ['NRE'] },
+        maturity: { from: '2026-11-05', to: '2026-12-05' },
+        rate: { from: '7' },
+      }),
+    ).toEqual([
+      { key: 'nr', text: 'NRE / NRO: NRE' },
+      { key: 'maturity', text: 'Maturity: 2026-11-05 – 2026-12-05' },
+      { key: 'rate', text: 'Rate: from 7%' },
+    ]);
   });
 });

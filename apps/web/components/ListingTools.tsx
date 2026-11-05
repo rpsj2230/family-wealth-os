@@ -2,7 +2,20 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatInr } from '@fwos/core';
-import { matchesFilter, matchesSearch, parseCell, sortKeyed, toCsv } from '@/lib/listing';
+import {
+  facetActive,
+  facetChips,
+  facetMatches,
+  facetOptions,
+  isoPlusDays,
+  matchesFilter,
+  matchesSearch,
+  parseCell,
+  sortKeyed,
+  toCsv,
+  type Facet,
+  type FacetPick,
+} from '@/lib/listing';
 
 interface Col {
   key: string;
@@ -126,6 +139,18 @@ function grandTotals(el: HTMLElement) {
   if (f) f.hidden = !isFiltering(el);
 }
 
+/** A row's value for a facet: its `data-f-<key>` attribute. */
+const facetValue = (r: HTMLElement, key: string) =>
+  r.dataset[`f${key[0]!.toUpperCase()}${key.slice(1)}`];
+const DAY = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+const niceDay = (iso: string) => DAY.format(new Date(`${iso}T00:00:00Z`));
+const todayIso = () => new Date().toISOString().slice(0, 10);
+
 /** True when a search or column filter is narrowing the lists (the toolbar marks it). */
 const isFiltering = (el: HTMLElement) => el.dataset.filtering === '1';
 
@@ -139,22 +164,27 @@ const titleOf = (el: Element) => {
  * Search, column filters, sort by any column and CSV export for every table inside it, with no change to how the tables are
  * produced. Hidden and reordered rows are only presentation: nothing is saved, and clearing the tools restores the page.
  * Tables marked `data-notools` (editable grids) are left alone. List items marked `data-item` with `data-f-<key>` values
- * are handled too, with the columns given in `listCols`.
+ * are handled too, with the columns given in `listCols`. With `facets`, the filters are proper controls (choices to tick, date
+ * and number ranges with quick picks) read from the rows' `data-f-<key>` values; the free-text column filters stay, folded away.
  */
 export function ListingTools({
   children,
   name,
   listCols,
+  facets,
 }: {
   children: ReactNode;
   name: string;
   listCols?: Col[];
+  facets?: Facet[];
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<{ col: string; dir: 1 | -1 } | null>(null);
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [showFilters, setShowFilters] = useState(false);
+  const [picks, setPicks] = useState<Record<string, FacetPick>>({});
+  const [options, setOptions] = useState<Record<string, { value: string; n: number }[]>>({});
   const [cols, setCols] = useState<Col[]>(listCols ?? []);
   const [count, setCount] = useState<{ shown: number; total: number }>({ shown: 0, total: 0 });
   const applying = useRef(false);
@@ -168,6 +198,11 @@ export function ListingTools({
     let total = 0;
     const labels = new Map<string, Col>();
     const active = Object.entries(filters).filter(([, v]) => v.trim() !== '');
+    const facetOn = (facets ?? []).filter((f) => facetActive(picks[f.key]));
+    const narrowing = q !== '' || active.length > 0 || facetOn.length > 0;
+    const passesFacets = (r: HTMLElement) =>
+      facetOn.every((f) => facetMatches(f.kind, facetValue(r, f.key), picks[f.key]));
+    const seen: Record<string, (string | undefined)[]> = {};
 
     for (const t of readTables(el)) {
       t.headers.forEach((h) => h && labels.set(h, { key: h, label: h }));
@@ -191,7 +226,11 @@ export function ListingTools({
           active.every(([label, expr]) => {
             const i = idx(label);
             return i < 0 || !r.cells[i] || matchesFilter(cellText(r.cells[i]!), expr);
-          });
+          }) &&
+          passesFacets(r);
+        for (const f of facets ?? [])
+          if (f.kind === 'choice')
+            for (const r of rows) (seen[f.key] ??= []).push(facetValue(r, f.key));
         const base = [...rows].sort(
           (a, b) => (original.current.get(a) ?? 0) - (original.current.get(b) ?? 0),
         );
@@ -213,14 +252,13 @@ export function ListingTools({
       // group headings and totals disappear with the rows they describe
       t.separators.forEach((sep) => {
         const next = t.blocks[t.separators.indexOf(sep) + 1] ?? [];
-        sep.hidden =
-          (q !== '' || active.length > 0) && next.length > 0 && next.every((r) => r.hidden);
+        sep.hidden = narrowing && next.length > 0 && next.every((r) => r.hidden);
       });
       liveTotals(t);
       const card = t.el.closest('section.card, .xlbank');
       if (card) {
         const visible = t.blocks.flat().some((r) => !r.hidden);
-        (card as HTMLElement).hidden = (q !== '' || active.length > 0) && !visible;
+        (card as HTMLElement).hidden = narrowing && !visible;
       }
       // header cues
       t.el.querySelectorAll('thead th').forEach((th, i) => {
@@ -232,7 +270,7 @@ export function ListingTools({
       });
     }
 
-    el.dataset.filtering = q !== '' || active.length > 0 ? '1' : '0';
+    el.dataset.filtering = narrowing ? '1' : '0';
     grandTotals(el);
 
     // list items
@@ -263,14 +301,14 @@ export function ListingTools({
           matchesSearch(clean(r.textContent), q) &&
           active.every(([key, expr]) =>
             matchesFilter(r.dataset[`f${key[0]!.toUpperCase()}${key.slice(1)}`] ?? '', expr),
-          );
+          ) &&
+          passesFacets(r);
         r.hidden = !ok;
       }
       total += sorted.length;
       shown += sorted.filter((r) => !r.hidden).length;
       const card = parent.closest('section.card');
-      if (card && (q !== '' || active.length > 0))
-        (card as HTMLElement).hidden = sorted.every((r) => r.hidden);
+      if (card && narrowing) (card as HTMLElement).hidden = sorted.every((r) => r.hidden);
       else if (card) (card as HTMLElement).hidden = false;
     }
     if (!listCols) {
@@ -280,10 +318,18 @@ export function ListingTools({
       );
     }
     setCount((c) => (c.shown === shown && c.total === total ? c : { shown, total }));
+    if (facets?.length) {
+      const next = Object.fromEntries(
+        facets
+          .filter((f) => f.kind === 'choice')
+          .map((f) => [f.key, facetOptions(seen[f.key] ?? [])]),
+      );
+      setOptions((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    }
     requestAnimationFrame(() => {
       applying.current = false;
     });
-  }, [q, sort, filters, listCols]);
+  }, [q, sort, filters, listCols, facets, picks]);
 
   useEffect(() => {
     apply();
@@ -393,7 +439,36 @@ export function ListingTools({
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };
 
-  const activeFilters = Object.values(filters).filter((v) => v.trim() !== '').length;
+  const activeFacets = (facets ?? []).filter((f) => facetActive(picks[f.key])).length;
+  const activeFilters = Object.values(filters).filter((v) => v.trim() !== '').length + activeFacets;
+  const chips = facets ? facetChips(facets, picks, niceDay) : [];
+  const pick = (key: string, p: FacetPick) => setPicks((all) => ({ ...all, [key]: p }));
+  const toggle = (key: string, value: string) => {
+    const now = picks[key]?.values ?? [];
+    pick(key, {
+      ...picks[key],
+      values: now.includes(value) ? now.filter((v) => v !== value) : [...now, value],
+    });
+  };
+  const columnFilters = (
+    <>
+      {cols.map((c) => (
+        <label key={c.key}>
+          {c.label}
+          <input
+            value={filters[c.key] ?? ''}
+            onChange={(e) => setFilters((f) => ({ ...f, [c.key]: e.target.value }))}
+            placeholder="text, >100000, 10..20"
+            aria-label={`Filter ${c.label}`}
+          />
+        </label>
+      ))}
+      <p className="small muted">
+        Text matches part of the cell; use &gt;, &lt;, = or a range such as 10..20 for numbers and
+        dates; start with ! to exclude.
+      </p>
+    </>
+  );
   return (
     <div ref={root} className="listing">
       <div
@@ -468,31 +543,122 @@ export function ListingTools({
               setQ('');
               setSort(null);
               setFilters({});
+              setPicks({});
             }}
           >
             Clear
           </button>
         )}
       </div>
-      {showFilters && (
-        <div className="listfilters noprint" role="group" aria-label="Column filters">
-          {cols.map((c) => (
-            <label key={c.key}>
-              {c.label}
-              <input
-                value={filters[c.key] ?? ''}
-                onChange={(e) => setFilters((f) => ({ ...f, [c.key]: e.target.value }))}
-                placeholder="text, >100000, 10..20"
-                aria-label={`Filter ${c.label}`}
-              />
-            </label>
+      {chips.length > 0 && (
+        <div className="lt-active noprint" aria-label="Filters in use">
+          {chips.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              className="lt-chip on"
+              onClick={() => pick(c.key, {})}
+              aria-label={`Remove the filter ${c.text}`}
+            >
+              {c.text} <span aria-hidden="true">×</span>
+            </button>
           ))}
-          <p className="small muted">
-            Text matches part of the cell; use &gt;, &lt;, = or a range such as 10..20 for numbers
-            and dates; start with ! to exclude.
-          </p>
         </div>
       )}
+      {showFilters &&
+        (facets?.length ? (
+          <div className="lt-facets noprint" role="group" aria-label="Filters">
+            {facets.map((f) => {
+              const p = picks[f.key] ?? {};
+              if (f.kind === 'choice') {
+                const opts = options[f.key] ?? [];
+                if (opts.length === 0) return null;
+                return (
+                  <fieldset key={f.key} className="lt-facet">
+                    <legend>{f.label}</legend>
+                    <div className="lt-choices">
+                      {opts.map((o) => {
+                        const on = (p.values ?? []).includes(o.value);
+                        return (
+                          <button
+                            key={o.value}
+                            type="button"
+                            className={`lt-chip ${on ? 'on' : ''}`}
+                            aria-pressed={on}
+                            onClick={() => toggle(f.key, o.value)}
+                          >
+                            {o.value} <span className="lt-n">{o.n}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+                );
+              }
+              const type = f.kind === 'date' ? 'date' : 'number';
+              return (
+                <fieldset key={f.key} className="lt-facet">
+                  <legend>
+                    {f.label}
+                    {f.unit ? ` (${f.unit})` : ''}
+                  </legend>
+                  <div className="lt-range">
+                    <label>
+                      <span>From</span>
+                      <input
+                        type={type}
+                        step={type === 'number' ? 'any' : undefined}
+                        value={p.from ?? ''}
+                        onChange={(e) => pick(f.key, { ...p, from: e.target.value })}
+                        aria-label={`${f.label} from`}
+                      />
+                    </label>
+                    <label>
+                      <span>To</span>
+                      <input
+                        type={type}
+                        step={type === 'number' ? 'any' : undefined}
+                        value={p.to ?? ''}
+                        onChange={(e) => pick(f.key, { ...p, to: e.target.value })}
+                        aria-label={`${f.label} to`}
+                      />
+                    </label>
+                  </div>
+                  {f.presets && (
+                    <div className="lt-choices">
+                      {f.presets.map((pr) => {
+                        const from = isoPlusDays(todayIso(), pr.from);
+                        const to = isoPlusDays(todayIso(), pr.to);
+                        const on = p.from === from && p.to === to;
+                        return (
+                          <button
+                            key={pr.label}
+                            type="button"
+                            className={`lt-chip ${on ? 'on' : ''}`}
+                            aria-pressed={on}
+                            onClick={() => pick(f.key, on ? {} : { from, to })}
+                          >
+                            {pr.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </fieldset>
+              );
+            })}
+            <details className="lt-more">
+              <summary>Filter any column by text</summary>
+              <div className="listfilters" role="group" aria-label="Column filters">
+                {columnFilters}
+              </div>
+            </details>
+          </div>
+        ) : (
+          <div className="listfilters noprint" role="group" aria-label="Column filters">
+            {columnFilters}
+          </div>
+        ))}
       {children}
     </div>
   );
