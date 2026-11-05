@@ -39,6 +39,7 @@ const actions: OthersActions = {
   setLoanNote: sampleSave,
   editLoan: sampleSave,
   deleteRepayment: sampleSave,
+  updateRepayment: sampleSave,
   savePolicy: sampleSave,
   editHolding: sampleSave,
   deleteLoan: sampleSave,

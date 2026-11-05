@@ -26,6 +26,7 @@ export interface OthersActions {
   setLoanNote: Act;
   editLoan: Act;
   deleteRepayment: Act;
+  updateRepayment: Act;
   addPolicy: Act;
   savePolicy: Act;
   editHolding: Act;
@@ -142,6 +143,7 @@ export function LoansTab({
     | 'setLoanNote'
     | 'editLoan'
     | 'deleteRepayment'
+    | 'updateRepayment'
     | 'deleteLoan'
   >;
 }) {
@@ -285,33 +287,32 @@ export function LoansTab({
                       ))}
                     </select>
                   </label>
-                  {l.fromStatements && l.status !== 'gift' ? (
-                    <p className="small muted">
-                      Built from the bank statements: the amount ({rupee(l.lent)}) and the day lent
-                      follow the statement lines and change with them.
-                    </p>
-                  ) : (
+                  {l.fromStatements && l.status !== 'gift' && (
                     <>
-                      <label>
-                        Amount (₹)
-                        <input
-                          name="lent"
-                          inputMode="decimal"
-                          required
-                          defaultValue={String(Math.round(l.lent * 100) / 100)}
-                        />
-                      </label>
-                      <label>
-                        Day {l.status === 'gift' ? 'given' : 'lent'} (leave empty if not known)
-                        <input
-                          name="lent_on"
-                          type="date"
-                          max={today}
-                          defaultValue={l.lentOn ?? ''}
-                        />
+                      <p className="small muted">
+                        Built from the bank statements: the amount, the day lent and the repayments
+                        follow the statement lines. To correct them yourself, tick the box: from
+                        then on the loan is kept by hand and the statements no longer change it.
+                      </p>
+                      <label className="check">
+                        <input type="checkbox" name="by_hand" value="yes" /> Correct it by hand from
+                        now on
                       </label>
                     </>
                   )}
+                  <label>
+                    Amount (₹)
+                    <input
+                      name="lent"
+                      inputMode="decimal"
+                      required
+                      defaultValue={String(Math.round(l.lent * 100) / 100)}
+                    />
+                  </label>
+                  <label>
+                    Day {l.status === 'gift' ? 'given' : 'lent'} (leave empty if not known)
+                    <input name="lent_on" type="date" max={today} defaultValue={l.lentOn ?? ''} />
+                  </label>
                   {l.status !== 'gift' && (
                     <label>
                       Expected back by
@@ -350,23 +351,57 @@ export function LoansTab({
                 <details className="disclose">
                   <summary>Repayments ({l.repayments.length})</summary>
                   <ul className="list small">
-                    {l.repayments.map((r, i) => (
-                      <li key={r.id ?? i}>
-                        {rupee(r.amount)} on {niceDate(r.on)}
-                        {r.fromStatement && (
-                          <span className="muted"> · from the bank statement</span>
-                        )}
-                        {r.id && !r.fromStatement && (
-                          <ActionForm
-                            action={actions.deleteRepayment}
-                            submit="Remove"
-                            keepAfterSave
-                          >
-                            <input type="hidden" name="id" value={r.id} />
-                          </ActionForm>
-                        )}
-                      </li>
-                    ))}
+                    {l.repayments.map((r, i) => {
+                      // a repayment read from the statements changes with them while the loan follows them
+                      const editable =
+                        !!r.id && !(l.fromStatements && l.status !== 'gift' && r.fromStatement);
+                      return (
+                        <li key={r.id ?? i}>
+                          {rupee(r.amount)} on {niceDate(r.on)}
+                          {r.fromStatement && (
+                            <span className="muted"> · from the bank statement</span>
+                          )}
+                          {editable && (
+                            <details className="disclose">
+                              <summary>Edit</summary>
+                              <ActionForm
+                                action={actions.updateRepayment}
+                                submit="Save"
+                                keepAfterSave
+                              >
+                                <input type="hidden" name="id" value={r.id} />
+                                <label>
+                                  Amount (₹)
+                                  <input
+                                    name="amount"
+                                    inputMode="decimal"
+                                    required
+                                    defaultValue={String(r.amount)}
+                                  />
+                                </label>
+                                <label>
+                                  Date received
+                                  <input
+                                    name="on"
+                                    type="date"
+                                    max={today}
+                                    required
+                                    defaultValue={r.on}
+                                  />
+                                </label>
+                              </ActionForm>
+                              <ActionForm
+                                action={actions.deleteRepayment}
+                                submit="Remove this repayment"
+                                keepAfterSave
+                              >
+                                <input type="hidden" name="id" value={r.id} />
+                              </ActionForm>
+                            </details>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </details>
               )}

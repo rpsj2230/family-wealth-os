@@ -39,6 +39,7 @@ export async function recordRepayment(_prev: Result | null, f: FormData): Promis
     .from('receivable_payments')
     .insert({ household_id: householdId, asset_id: asset, amount, paid_on: on });
   if (error) return { ok: false, message: 'That could not be saved. Nothing was recorded.' };
+  await syncOwed(supabase, householdId, asset);
   refresh();
   return { ok: true, message: 'Repayment recorded. The amount owed is updated.' };
 }
@@ -351,7 +352,10 @@ export async function editLoan(_prev: Result | null, f: FormData): Promise<Resul
     .maybeSingle();
   if (!a) return { ok: false, message: 'That loan was not found.' };
   const gift = a.status === 'gifted';
-  const locked = !gift && FROM_STATEMENTS.test((a.notes as string | null) ?? '');
+  const follows = !gift && FROM_STATEMENTS.test((a.notes as string | null) ?? '');
+  // "Correct it by hand": the loan stops following the bank statements (their sync leaves it alone from now on)
+  const byHand = follows && text(f, 'by_hand', 5) === 'yes';
+  const locked = follows && !byHand;
   if (!locked && lent === null)
     return { ok: false, message: 'Enter the amount, for example 2,00,000.' };
   const { error: e1 } = await supabase
@@ -364,9 +368,19 @@ export async function editLoan(_prev: Result | null, f: FormData): Promise<Resul
     .eq('asset_id', asset)
     .eq('household_id', householdId);
   if (e1) return { ok: false, message: 'That could not be saved.' };
+  const notes = byHand
+    ? String(a.notes).replace(
+        FROM_STATEMENTS,
+        `Was built from the bank statements; corrected by hand on ${todayIso()}`,
+      )
+    : undefined;
   const { error: e2 } = await supabase
     .from('assets')
-    .update({ owner_id: owner, nickname: `${gift ? 'Gift to' : 'Loan to'} ${who}` })
+    .update({
+      owner_id: owner,
+      nickname: `${gift ? 'Gift to' : 'Loan to'} ${who}`,
+      ...(notes !== undefined ? { notes } : {}),
+    })
     .eq('id', asset)
     .eq('household_id', householdId);
   if (e2)
@@ -374,29 +388,153 @@ export async function editLoan(_prev: Result | null, f: FormData): Promise<Resul
       ok: false,
       message: 'The amounts were saved, but the name could not be: another record may have it.',
     };
+  await syncOwed(supabase, householdId, asset);
   refresh();
   return {
     ok: true,
     message: locked
       ? 'Saved. The amount and day lent follow the bank statements, so they were kept.'
-      : 'Saved.',
+      : byHand
+        ? 'Saved. This loan is now kept by hand: its amounts and repayments are yours to correct.'
+        : 'Saved.',
   };
 }
 
-/** Removes a repayment typed by hand (a wrong amount or a double entry). Repayments read from the bank statements stay. */
+/**
+ * The amount still owed (what was lent less every repayment, never below nothing) recorded as the loan's latest value, so net worth,
+ * Home and the daily e-mail follow the loan card. Earlier readings stay as history. Nothing is written when the latest reading
+ * already says the same, or for a loan the bank statements keep up to date (their sync records it), or for a gift.
+ */
+async function syncOwed(
+  supabase: Awaited<ReturnType<typeof loadContext>>['supabase'],
+  householdId: string,
+  asset: string,
+): Promise<void> {
+  const [{ data: a }, { data: r }, { data: pays }, { data: last }] = await Promise.all([
+    supabase
+      .from('assets')
+      .select('status, notes')
+      .eq('id', asset)
+      .eq('household_id', householdId)
+      .maybeSingle(),
+    supabase
+      .from('receivables')
+      .select('lent')
+      .eq('asset_id', asset)
+      .eq('household_id', householdId)
+      .maybeSingle(),
+    supabase
+      .from('receivable_payments')
+      .select('amount')
+      .eq('asset_id', asset)
+      .eq('household_id', householdId),
+    supabase
+      .from('observations')
+      .select('amount')
+      .eq('asset_id', asset)
+      .is('superseded_by', null)
+      .order('as_of', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(1),
+  ]);
+  if (!a || !r || a.status === 'gifted' || FROM_STATEMENTS.test((a.notes as string | null) ?? ''))
+    return;
+  const repaid = (pays ?? []).reduce((t, p) => t + Number(p.amount), 0);
+  const owed = Math.max(0, Math.round((Number(r.lent) - repaid) * 100) / 100);
+  if (last?.[0] && Math.abs(Number(last[0].amount) - owed) < 0.5) return;
+  await supabase.from('observations').insert({
+    household_id: householdId,
+    asset_id: asset,
+    kind: 'valuation',
+    amount: owed,
+    currency: 'INR',
+    as_of: todayIso(),
+    source: 'manual',
+    source_ref: `loan-card:${asset}:${Date.now()}`,
+    confidence: 'verified',
+    note: 'Still owed: lent less the repayments on the loan card',
+  });
+}
+
+/** The loan a repayment belongs to, and whether it can be changed: a repayment read from the bank statements is kept in step
+ * with the statements while the loan follows them. */
+async function repaymentOf(
+  supabase: Awaited<ReturnType<typeof loadContext>>['supabase'],
+  householdId: string,
+  id: string,
+): Promise<{ asset: string; editable: boolean } | null> {
+  const { data: p } = await supabase
+    .from('receivable_payments')
+    .select('asset_id, note')
+    .eq('id', id)
+    .eq('household_id', householdId)
+    .maybeSingle();
+  if (!p) return null;
+  const { data: a } = await supabase
+    .from('assets')
+    .select('status, notes')
+    .eq('id', p.asset_id as string)
+    .eq('household_id', householdId)
+    .maybeSingle();
+  const follows =
+    !!a && a.status !== 'gifted' && FROM_STATEMENTS.test((a.notes as string | null) ?? '');
+  const fromStatement = /^From the bank statement/.test((p.note as string | null) ?? '');
+  return { asset: p.asset_id as string, editable: !(follows && fromStatement) };
+}
+
+/** Corrects one repayment: its amount and the day it came back. */
+export async function updateRepayment(_prev: Result | null, f: FormData): Promise<Result> {
+  const id = text(f, 'id', 40);
+  const amount = parseAmount(text(f, 'amount', 30));
+  const on = text(f, 'on', 10);
+  if (!uuid.test(id)) return { ok: false, message: 'Choose the repayment.' };
+  if (amount === null)
+    return { ok: false, message: 'Enter the amount received, for example 50,000.' };
+  if (!isoDate.test(on) || on > todayIso())
+    return { ok: false, message: 'Choose the date it was received (today or earlier).' };
+  const { supabase, householdId } = await loadContext();
+  if (!householdId) return { ok: false, message: 'Create your household first.' };
+  const p = await repaymentOf(supabase, householdId, id);
+  if (!p) return { ok: false, message: 'That repayment was not found.' };
+  if (!p.editable)
+    return {
+      ok: false,
+      message:
+        'This repayment comes from the bank statements. Choose "Correct it by hand" in Edit first.',
+    };
+  const { error } = await supabase
+    .from('receivable_payments')
+    .update({ amount, paid_on: on })
+    .eq('id', id)
+    .eq('household_id', householdId);
+  if (error) return { ok: false, message: 'That could not be saved.' };
+  await syncOwed(supabase, householdId, p.asset);
+  refresh();
+  return { ok: true, message: 'Repayment corrected. The amount owed is updated.' };
+}
+
+/** Removes a repayment (a wrong amount or one entered twice). */
 export async function deleteRepayment(_prev: Result | null, f: FormData): Promise<Result> {
   const id = text(f, 'id', 40);
   if (!uuid.test(id)) return { ok: false, message: 'Choose the repayment.' };
   const { supabase, householdId } = await loadContext();
   if (!householdId) return { ok: false, message: 'Create your household first.' };
+  const p = await repaymentOf(supabase, householdId, id);
+  if (!p) return { ok: false, message: 'That repayment was not found.' };
+  if (!p.editable)
+    return {
+      ok: false,
+      message:
+        'This repayment comes from the bank statements. Choose "Correct it by hand" in Edit first.',
+    };
   const { data, error } = await supabase
     .from('receivable_payments')
     .delete()
     .eq('id', id)
     .eq('household_id', householdId)
-    .or('note.is.null,note.not.like.From the bank statement%')
     .select('id');
   if (error || !data?.length) return { ok: false, message: 'That repayment could not be removed.' };
+  await syncOwed(supabase, householdId, p.asset);
   refresh();
   return { ok: true, message: 'Repayment removed. The amount owed is updated.' };
 }

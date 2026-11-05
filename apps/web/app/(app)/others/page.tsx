@@ -30,6 +30,7 @@ import {
   savePolicy,
   editLoan,
   deleteRepayment,
+  updateRepayment,
   editHolding,
   deleteLoan,
   deletePolicy,
@@ -193,6 +194,7 @@ export default async function OthersPage({
               setLoanNote,
               editLoan,
               deleteRepayment,
+              updateRepayment,
               deleteLoan,
             }}
           />
