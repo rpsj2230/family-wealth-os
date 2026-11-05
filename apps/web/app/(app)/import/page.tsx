@@ -35,7 +35,8 @@ export default async function ImportPage({
     supabase
       .from('cas_imports')
       .select(
-        'id, owner_id, source_ref, schemes, transactions, outcome, detail, changes, created_at',
+        // every column: set_aside_at is newer than some databases the app may reach first
+        '*',
       )
       .order('created_at', { ascending: false })
       .limit(10),
@@ -80,6 +81,7 @@ export default async function ImportPage({
       detail: (c.detail as string | null) ?? null,
       changes: changeRecord(c.changes),
       fromEmail: !/^(upload|csv):/.test(String(c.source_ref ?? '')),
+      setAside: !!(c as Record<string, unknown>).set_aside_at,
     })),
     tax: (tax.data ?? []).map((t) => ({
       owner: name.get(t.owner_id as string) ?? '?',

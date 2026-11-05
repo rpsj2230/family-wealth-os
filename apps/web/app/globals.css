@@ -2932,3 +2932,9 @@ details.bankdet {
   border-left: 3px solid var(--line, #e5e7eb);
   background: var(--surface-2, transparent);
 }
+
+/* "Set aside for now" beside a statement's result */
+.aside-form {
+  display: inline;
+  margin-left: 8px;
+}

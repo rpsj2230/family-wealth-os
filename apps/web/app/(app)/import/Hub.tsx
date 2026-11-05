@@ -7,6 +7,7 @@ import { CasForm, FundCsvForm, ImportForm, SyncLayoutForm } from './ImportForm';
 import { FundChanges, SkippedFolios } from '@/components/FundChanges';
 import type { PersonPreview, SkippedFoliosView } from '@/lib/fund-import';
 import { GmailStatements } from './GmailStatements';
+import { setStatementAside } from './aside-actions';
 import type { GmailModel } from '@/lib/gmail-statements';
 import { HistoryPanel } from './HistoryPanel';
 import { ImportDoor } from './ImportDoor';
@@ -44,6 +45,8 @@ export interface ImportData {
     /** what the import changed, kept with it (statements imported before this was kept have none) */
     changes: { summary: string; notes: string[]; items: StoredChange[] } | null;
     fromEmail: boolean;
+    /** you chose not to deal with it now: listed, but not waiting for you */
+    setAside?: boolean;
   }[];
   tax: {
     owner: string;
@@ -97,7 +100,7 @@ export function ImportHub({
   demoChanges?: PersonPreview[];
   demoSkipped?: SkippedFoliosView[];
 }) {
-  const casReview = data.cas.filter((c) => c.outcome !== 'imported');
+  const casReview = data.cas.filter((c) => c.outcome !== 'imported' && !c.setAside);
   const taxReview = data.tax.filter((t) => t.readBy === 'ai');
   if (tab === 'start')
     return (
@@ -419,9 +422,19 @@ export function ImportHub({
                         {c.transactions}
                       </td>
                       <td data-label="Result">
-                        <span className={`statuspill ${OUTCOME[c.outcome].tone}`}>
-                          {OUTCOME[c.outcome].text}
+                        <span className={`statuspill ${c.setAside ? '' : OUTCOME[c.outcome].tone}`}>
+                          {c.setAside ? 'Set aside' : OUTCOME[c.outcome].text}
                         </span>
+                        {c.outcome !== 'imported' && !demo && (
+                          // leave it for now (out of the waiting counts, still listed), or bring it back
+                          <form action={setStatementAside} className="aside-form">
+                            <input type="hidden" name="id" value={c.id} />
+                            <input type="hidden" name="aside" value={c.setAside ? '0' : '1'} />
+                            <button type="submit" className="linkbtn small">
+                              {c.setAside ? 'Bring it back' : 'Set aside for now'}
+                            </button>
+                          </form>
+                        )}
                         {c.changes ? (
                           <div className="small">
                             <strong>{c.changes.summary}</strong>
