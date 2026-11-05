@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CONFIRMED_NOTICE,
   hiddenSentence,
+  hiddenToggle,
   maturedHref,
   AWAITING_NOTE,
   maturedNote,
@@ -18,14 +19,33 @@ describe('matured deposits: words and addresses', () => {
   });
 
   it('says how many are hidden, or shown dimmed', () => {
-    expect(hiddenSentence({ hidden: 1, confirmed: 1 }, false)).toBe(
+    expect(hiddenSentence({ hidden: 1, confirmed: 1, closedAccounts: 0 }, false)).toBe(
       '1 older or confirmed matured deposit is hidden.',
     );
-    expect(hiddenSentence({ hidden: 4, confirmed: 2 }, false)).toBe(
+    expect(hiddenSentence({ hidden: 4, confirmed: 2, closedAccounts: 0 }, false)).toBe(
       '4 older or confirmed matured deposits are hidden.',
     );
-    expect(hiddenSentence({ hidden: 4, confirmed: 2 }, true)).toBe(
+    expect(hiddenSentence({ hidden: 4, confirmed: 2, closedAccounts: 0 }, true)).toBe(
       'Showing 4 older or confirmed matured deposits, dimmed.',
+    );
+  });
+
+  it('counts closed accounts with them, and names the toggle after what it brings back', () => {
+    expect(hiddenSentence({ hidden: 0, confirmed: 0, closedAccounts: 1 }, false)).toBe(
+      '1 closed account is hidden.',
+    );
+    expect(hiddenSentence({ hidden: 2, confirmed: 2, closedAccounts: 3 }, false)).toBe(
+      '2 older or confirmed matured deposits and 3 closed accounts are hidden.',
+    );
+    expect(hiddenSentence({ hidden: 2, confirmed: 2, closedAccounts: 3 }, true)).toBe(
+      'Showing 2 older or confirmed matured deposits and 3 closed accounts, dimmed.',
+    );
+    expect(hiddenToggle({ hidden: 2, confirmed: 2, closedAccounts: 0 }, false)).toBe(
+      'Show matured',
+    );
+    expect(hiddenToggle({ hidden: 0, confirmed: 0, closedAccounts: 1 }, false)).toBe('Show closed');
+    expect(hiddenToggle({ hidden: 2, confirmed: 2, closedAccounts: 1 }, true)).toBe(
+      'Hide matured and closed',
     );
   });
 

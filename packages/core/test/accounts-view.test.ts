@@ -434,6 +434,8 @@ describe('bankStyle', () => {
 describe('matured deposits in the rows', () => {
   const rowsOf = [
     asset({ id: 'cash', label: 'Cash-NRE', identifier_last4: '1000', sort_order: 1 }),
+    // a savings account closed long ago: it holds nothing and leaves the list with the settled deposits
+    asset({ id: 'shut', label: 'Cash-NRE', status: 'closed', sort_order: 10 }),
     asset({ id: 'run', type: 'fixed_deposit', account_kind: null, sort_order: 2 }),
     asset({ id: 'today', type: 'fixed_deposit', account_kind: null, sort_order: 3 }),
     asset({ id: 'recent', type: 'fixed_deposit', account_kind: null, sort_order: 4 }),
@@ -516,7 +518,7 @@ describe('matured deposits in the rows', () => {
     const { blocks, counts } = withoutHiddenDeposits(all);
     const ids = blocks.flatMap((b) => b.sections.flatMap((x) => x.rows.map((r) => r.assetId)));
     expect(ids).toEqual(['cash', 'run', 'today', 'recent', 'edge', 'unconf']);
-    expect(counts).toEqual({ hidden: 3, confirmed: 2 });
+    expect(counts).toEqual({ hidden: 3, confirmed: 2, closedAccounts: 1 });
     expect(blocks[0]!.totals).toEqual(all[0]!.totals);
     expect(blocks[0]!.needsYou).toBe(all[0]!.needsYou);
   });
@@ -525,6 +527,7 @@ describe('matured deposits in the rows', () => {
     const { blocks, counts } = withoutHiddenDeposits(all, true);
     expect(blocks).toBe(all);
     expect(counts.hidden).toBe(3);
+    expect(counts.closedAccounts).toBe(1);
   });
 
   it('drops a person section or a bank that has nothing left to show', () => {

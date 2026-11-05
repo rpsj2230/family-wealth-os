@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { HiddenDeposits } from '@fwos/core';
-import { hiddenSentence } from '@/lib/matured-list';
+import { hiddenSentence, hiddenToggle } from '@/lib/matured-list';
 
 /**
  * The quiet line under a list that leaves out matured deposits: how many are hidden and a link that brings them back, dimmed
@@ -18,17 +18,17 @@ export function HiddenDepositsNote({
   showHref: string;
   hideHref: string;
 }) {
-  if (counts.hidden === 0) return null;
+  if (counts.hidden === 0 && !counts.closedAccounts) return null;
   return (
     <p className="hiddennote small muted" data-testid="hidden-matured">
       {hiddenSentence(counts, showAll)}{' '}
       {showAll ? (
         <Link href={hideHref} scroll={false}>
-          Hide matured
+          {hiddenToggle(counts, true)}
         </Link>
       ) : (
         <Link href={showHref} scroll={false}>
-          Show matured
+          {hiddenToggle(counts, false)}
         </Link>
       )}
     </p>

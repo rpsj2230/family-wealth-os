@@ -636,24 +636,30 @@ export interface HiddenDeposits {
   hidden: number;
   /** how many of them are confirmed (the rest are old) */
   confirmed: number;
+  /** savings accounts (and money held by others) marked closed or stopped: in no total, left out of the lists too */
+  closedAccounts: number;
 }
 
+/** A savings account or money held by others that is closed: it holds nothing and is in no total. */
+const closedAccount = (r: BankRow) =>
+  r.kind !== 'fd' && (r.status === 'closed' || r.status === 'stopped');
+
 /**
- * The lists without the deposits that have matured and are settled or old (see depositListState), with the count that was left
- * out so the page can say so and offer them back. Hidden deposits are in no total already, so every total stays as it was; a
+ * The lists without the deposits that have matured and are settled or old (see depositListState) and without the closed
+ * accounts, with the counts that were left out so the page can say so and offer them back. Hidden deposits are in no total already, so every total stays as it was; a
  * person section or a bank left with no row at all goes too. With `showAll` nothing is removed.
  */
 export function withoutHiddenDeposits(
   blocks: BankBlock[],
   showAll = false,
 ): { blocks: BankBlock[]; counts: HiddenDeposits } {
-  const counts: HiddenDeposits = { hidden: 0, confirmed: 0 };
+  const counts: HiddenDeposits = { hidden: 0, confirmed: 0, closedAccounts: 0 };
   if (showAll) {
     for (const r of blocks.flatMap((b) => b.sections.flatMap((sct) => sct.rows)))
       if (r.fd?.listState === 'hidden') {
         counts.hidden++;
         if (['matured', 'renewed', 'closed'].includes(r.status)) counts.confirmed++;
-      }
+      } else if (closedAccount(r)) counts.closedAccounts++;
     return { blocks, counts };
   }
   const out: BankBlock[] = [];
@@ -661,6 +667,10 @@ export function withoutHiddenDeposits(
     const sections: OwnerSection[] = [];
     for (const sct of b.sections) {
       const rows = sct.rows.filter((r) => {
+        if (closedAccount(r)) {
+          counts.closedAccounts++;
+          return false;
+        }
         if (r.fd?.listState !== 'hidden') return true;
         counts.hidden++;
         if (['matured', 'renewed', 'closed'].includes(r.status)) counts.confirmed++;

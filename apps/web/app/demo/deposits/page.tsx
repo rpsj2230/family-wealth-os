@@ -90,6 +90,8 @@ export default async function DemoDeposits({
   const hiddenCounts = {
     hidden: hiddenFds.length,
     confirmed: hiddenFds.filter((f) => ['matured', 'renewed', 'closed'].includes(f.status)).length,
+    // the Deposits page lists deposits only
+    closedAccounts: 0,
   };
   const keepQuery = { tab, p: who };
   const overBanks = Object.values(v.cover.byBank).filter((b) => b.uninsured > 0).length;

@@ -98,6 +98,8 @@ export default async function DepositsPage({
   const hiddenCounts = {
     hidden: hiddenFds.length,
     confirmed: hiddenFds.filter((f) => ['matured', 'renewed', 'closed'].includes(f.status)).length,
+    // the Deposits page lists deposits only
+    closedAccounts: 0,
   };
   const keepQuery = {
     tab,

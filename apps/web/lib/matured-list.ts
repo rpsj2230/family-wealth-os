@@ -28,9 +28,21 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 /** "3 older or confirmed matured deposits are hidden." / "Showing 3 older or confirmed matured deposits, dimmed." */
 export function hiddenSentence(c: HiddenDeposits, showAll: boolean): string {
   const n = c.hidden;
-  if (showAll)
-    return `Showing ${n} older or confirmed matured ${plural(n, 'deposit', 'deposits')}, dimmed.`;
-  return `${n} older or confirmed matured ${plural(n, 'deposit is', 'deposits are')} hidden.`;
+  const k = c.closedAccounts ?? 0;
+  const parts = [
+    n ? `${n} older or confirmed matured ${plural(n, 'deposit', 'deposits')}` : '',
+    k ? `${k} closed ${plural(k, 'account', 'accounts')}` : '',
+  ].filter(Boolean);
+  const what = parts.join(' and ');
+  if (showAll) return `Showing ${what}, dimmed.`;
+  return `${what} ${n + k === 1 ? 'is' : 'are'} hidden.`;
+}
+
+/** The words of the link that brings the hidden rows back, or hides them again. */
+export function hiddenToggle(c: HiddenDeposits, showAll: boolean): string {
+  const what =
+    c.hidden && c.closedAccounts ? 'matured and closed' : c.closedAccounts ? 'closed' : 'matured';
+  return `${showAll ? 'Hide' : 'Show'} ${what}`;
 }
 
 /** The address of this page with the matured deposits shown (`all`) or hidden again, keeping every other choice. */
