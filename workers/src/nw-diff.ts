@@ -30,7 +30,7 @@ async function main() {
     db
       .from('assets')
       .select(
-        'id, type, nickname, label, status, identifier_last4, owners(display_name), institutions(name)',
+        'id, type, nickname, label, status, identifier_last4, owners!owner_id(display_name), institutions!institution_id(name)',
       )
       .eq('household_id', hh),
   ]);
