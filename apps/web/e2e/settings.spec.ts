@@ -230,24 +230,18 @@ test.describe('Settings (public sample)', () => {
 // the family handbook's public sample has its own spec: handbook.spec.ts
 
 test.describe('More menu (public sample)', () => {
-  test('groups everything that is not in the bottom bar and shows what is left to set up', async ({
-    page,
-  }) => {
+  test('groups the pages used now and then and shows what is left to set up', async ({ page }) => {
     await page.goto('/demo/more');
     await expect(page.getByRole('heading', { name: 'More', level: 1 })).toBeVisible();
-    for (const g of [
-      'What we hold',
-      'Bring data in',
-      'Decide and plan',
-      'Tax',
-      'Settings and safety',
-    ])
+    for (const g of ['Look deeper', 'Tax papers', 'Share', 'Tidy up'])
       await expect(page.getByRole('heading', { name: g, level: 2 })).toBeVisible();
     const main = page.locator('main');
-    await expect(main.getByRole('link', { name: /Family emergency guide/ })).toHaveAttribute(
+    await expect(main.getByRole('link', { name: /Money at work/ })).toHaveAttribute(
       'href',
-      '/emergency',
+      '/growth',
     );
+    await expect(main.getByRole('link', { name: /Bank rates/ })).toHaveAttribute('href', '/rates');
+    await expect(main.getByRole('link', { name: /AI cost/ })).toHaveAttribute('href', '/ai-cost');
     await expect(main.getByRole('link', { name: /Share today’s summary/ })).toHaveAttribute(
       'href',
       '/share',

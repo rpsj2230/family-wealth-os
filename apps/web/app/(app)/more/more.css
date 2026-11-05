@@ -63,3 +63,10 @@
 .menusign {
   margin-top: 12px;
 }
+
+/* the doors the left menu already shows on a large screen: on the phone only */
+@media (min-width: 960px) {
+  .menugroup.phoneonly {
+    display: none;
+  }
+}

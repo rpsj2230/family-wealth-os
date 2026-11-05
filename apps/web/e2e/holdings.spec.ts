@@ -150,9 +150,15 @@ test.describe('Lent, policies, property (public sample)', () => {
     // a gift is kept for the record and says it is not counted
     await expect(page.getByText('gift · not counted')).toBeVisible();
     await page.getByText('Add a loan or a gift').click();
-    await page.getByLabel('Lent to').fill('Someone');
-    await page.getByLabel('Amount (₹)').fill('1,00,000');
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    // the add form (each loan card has its own Edit form with the same fields)
+    const add = page.locator('details.addbox', { hasText: 'Add a loan or a gift' });
+    await add.getByLabel('Lent to').fill('Someone');
+    await add.getByLabel('Amount (₹)').fill('1,00,000');
+    await add.getByRole('button', { name: 'Save', exact: true }).click();
+    // every card can be edited and deleted
+    const cards = page.getByRole('list', { name: 'Loans' });
+    await expect(cards.locator('summary', { hasText: /^Edit$/ })).toHaveCount(4);
+    await expect(cards.locator('summary', { hasText: /^Delete$/ })).toHaveCount(4);
     await expect(page.getByRole('status').filter({ hasText: 'nothing is saved' })).toBeVisible();
     await noSideways(page);
   });
@@ -164,7 +170,10 @@ test.describe('Lent, policies, property (public sample)', () => {
     await expect(page.getByRole('list', { name: 'Policies' }).getByRole('listitem')).toHaveCount(4);
     await expect(page.getByText(/renew it, or enter the new date/)).toBeVisible();
     await expect(page.getByText('Add a policy')).toBeVisible();
-    await expect(page.getByText('Update dates, nominee and documents').first()).toBeVisible();
+    // each policy has Edit (every field) and Delete
+    const list = page.getByRole('list', { name: 'Policies' });
+    await expect(list.locator('summary', { hasText: /^Edit$/ })).toHaveCount(4);
+    await expect(list.locator('summary', { hasText: /^Delete$/ })).toHaveCount(4);
     await noSideways(page);
   });
 

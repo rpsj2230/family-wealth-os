@@ -4,6 +4,7 @@ import { Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GROUPS } from './AppNav';
+import { MENU } from '@/lib/menu';
 
 interface Hit {
   label: string;
@@ -56,6 +57,12 @@ export function CommandPalette() {
     () => [
       ...GROUPS.flatMap((g) =>
         g.items.map((i) => ({ label: i.label, hint: g.title, href: i.href })),
+      ),
+      // the pages behind More tools, so a page out of the menu is still one search away
+      ...MENU.flatMap((g) =>
+        g.items
+          .filter((i) => !GROUPS.some((x) => x.items.some((y) => y.href === i.href)))
+          .map((i) => ({ label: i.label, hint: `More · ${g.title}`, href: i.href })),
       ),
       ...EXTRA,
     ],

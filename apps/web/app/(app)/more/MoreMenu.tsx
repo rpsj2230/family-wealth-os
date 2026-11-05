@@ -5,7 +5,10 @@ import { SetupChecklist, type SetupChecklistItem } from '@/components/SetupCheck
 import { MENU } from '@/lib/menu';
 import './more.css';
 
-/** Everything that is not in the phone's bottom bar, grouped by what you are doing. Plain props, so a sample page can show it. */
+/**
+ * More tools: the pages used now and then, grouped by what you are doing; on the phone it starts with the menu's doors that are not
+ * in the bottom bar (Plan, Reports) and ends with the family guide. Plain props, so a sample page can show it.
+ */
 export function MoreMenu({
   signOut,
   setup,
@@ -18,13 +21,13 @@ export function MoreMenu({
     <>
       <PageHead
         title="More"
-        subtitle="Everything that is not in the bottom bar, grouped by what you are doing."
+        subtitle="Pages you use now and then, grouped by what you are doing."
       />
       {setup && open > 0 && <SetupChecklist items={setup} compact max={3} />}
       {MENU.map((g) => (
         <section
           key={g.title}
-          className="menugroup"
+          className={`menugroup${g.phoneOnly ? ' phoneonly' : ''}`}
           aria-labelledby={`menu-${g.title.replace(/\W+/g, '-')}`}
         >
           <h2 id={`menu-${g.title.replace(/\W+/g, '-')}`}>{g.title}</h2>
