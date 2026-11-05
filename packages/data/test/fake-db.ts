@@ -81,6 +81,15 @@ export function fakeDb(
       this.filters.push((r) => String(r[col]) >= String(val));
       return this;
     }
+    gt(col: string, val: unknown) {
+      this.filters.push((r) => String(r[col]) > String(val));
+      return this;
+    }
+    /** `is(col, null)`: the column is empty */
+    is(col: string, val: null) {
+      this.filters.push((r) => (r[col] ?? null) === val);
+      return this;
+    }
     order() {
       return this;
     }

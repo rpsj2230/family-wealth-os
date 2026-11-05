@@ -161,7 +161,8 @@ export async function loadStatements(
   const scoped = (q: any) => (householdId ? q.eq('household_id', householdId) : q);
   // the tag a person gave a line or a rule (an older database has no such column yet)
   const tagged = await columnExists(supabase, 'statement_lines', 'category');
-  const [lines, statements, remits, rules] = await Promise.all([
+  const [held, lines, statements, remits, rules] = await Promise.all([
+    heldByOthersIds(supabase, householdId),
     pageAll<StoredLine>((from, to) =>
       scoped(
         supabase
@@ -223,12 +224,16 @@ export async function loadStatements(
       toAssetId: r.to_basis === 'statement' || r.to_basis === 'person' ? r.to_asset_id : null,
       fromAssetId: r.from_asset_id,
     })),
-    lines: lines.map((l) => ({
-      ...l,
-      amount: Number(l.amount),
-      balance: l.balance === null ? null : Number(l.balance),
-    })),
-    statements,
+    // an account in someone else's name (money held by others) keeps its own download for its page only: its lines are mostly the
+    // holder's own money, so they never enter the sorting, the trail, Explain movements or Earned and Saved
+    lines: lines
+      .filter((l) => !held.has(l.asset_id))
+      .map((l) => ({
+        ...l,
+        amount: Number(l.amount),
+        balance: l.balance === null ? null : Number(l.balance),
+      })),
+    statements: statements.filter((x) => !held.has(x.asset_id)),
     rules: rules.map((r) => ({
       id: String(r.id),
       name: String(r.name),
@@ -240,6 +245,22 @@ export async function loadStatements(
       category: (r.category as string | null | undefined) ?? null,
     })),
   };
+}
+
+/**
+ * The holdings in someone else's name (type "money held by others"). A transaction download of such an account is kept on the holding
+ * so its page can list it, but the lines are the holder's account, mostly the holder's own money: nothing that counts the family's
+ * money reads them.
+ */
+export async function heldByOthersIds(
+  supabase: SupabaseClient,
+  householdId?: string,
+): Promise<Set<string>> {
+  let q = supabase.from('assets').select('id').eq('type', 'third_party_held');
+  if (householdId) q = q.eq('household_id', householdId);
+  const { data, error } = await q;
+  if (error) throw new Error(`holdings held by others: ${error.message}`);
+  return new Set(((data ?? []) as { id: string }[]).map((a) => a.id));
 }
 
 /** The name an account is held in, when it is not one of the household's people (whose own names banks also print). */
@@ -482,7 +503,10 @@ export async function loadLineAmounts(
         .order('id')
         .range(from, to),
   );
-  return rows.map((r) => ({ assetId: r.asset_id, date: r.txn_on, amount: Number(r.amount) }));
+  const held = await heldByOthersIds(supabase);
+  return rows
+    .filter((r) => !held.has(r.asset_id))
+    .map((r) => ({ assetId: r.asset_id, date: r.txn_on, amount: Number(r.amount) }));
 }
 
 /** The first day of bank lines a balance check needs: a year before its window, as the balance before the window may be that old. */

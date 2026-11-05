@@ -112,6 +112,29 @@ export async function conflictingBalances(db: SupabaseClient, assetId: string, s
 }
 
 /**
+ * The recorded balances of the account after a day that differ from the balance it had that day: with nothing moving after the last
+ * line of a full download, a later different figure (typed, or from a sheet) is out of date.
+ */
+export async function laterBalances(
+  db: SupabaseClient,
+  assetId: string,
+  after: string,
+  balance: number,
+) {
+  const { data, error } = await db
+    .from('observations')
+    .select('id, as_of, amount, source')
+    .eq('asset_id', assetId)
+    .eq('kind', 'balance')
+    .is('superseded_by', null)
+    .gt('as_of', after);
+  if (error) throw new Error(`later balances: ${error.message}`);
+  return ((data ?? []) as { id: string; as_of: string; amount: number; source: string }[])
+    .filter((o) => Math.abs(Number(o.amount) - balance) > 1)
+    .map((o) => ({ ...o, proved: balance as number | null }));
+}
+
+/**
  * Saves a statement read for one account: the statement, its new lines (an overlapping statement adds nothing twice), the balances it
  * proves at each month's end (a different recorded balance on a day it covers is replaced, never deleted) and, when the statement
  * prints it, the day the account was opened. The movements are rebuilt separately (rebuildStatementMoves), once for many statements.
@@ -122,6 +145,15 @@ export async function saveBankStatement(
   assetId: string,
   s: BankStatement,
   fileName: string,
+  opts: {
+    /**
+     * "month-ends" (the default): the balance the statement proves at each month's end, and the recorded ones it shows to be
+     * different are replaced. "closing": only the balance after its last line, and only a recorded balance after that day is
+     * replaced. For an account in someone else's name, whose balance in the past was mostly the holder's own money: the history on
+     * record (the family's share) stays as it was, and the holding is worth what the account holds now.
+     */
+    balances?: 'month-ends' | 'closing';
+  } = {},
 ): Promise<{
   statementId: string;
   lines: number;
@@ -263,7 +295,16 @@ export async function saveBankStatement(
   if (s.from && s.to) await replaceAlertLines(db, householdId, assetId, s.from, s.to, statementId);
 
   // the balances the statement proves, and the recorded ones it shows to be different
-  const wrong = await conflictingBalances(db, assetId, s);
+  const closingOnly = opts.balances === 'closing';
+  const lastOn = s.lines.reduce<string | null>(
+    (a, l) => (a === null || l.date > a ? l.date : a),
+    null,
+  );
+  const wrong = closingOnly
+    ? lastOn && s.closing !== null && s.closing !== undefined
+      ? await laterBalances(db, assetId, lastOn, s.closing)
+      : []
+    : await conflictingBalances(db, assetId, s);
   const { data: existing } = await db
     .from('observations')
     .select('as_of, amount')
@@ -278,8 +319,12 @@ export async function saveBankStatement(
       .map((o) => `${o.as_of}|${Math.round(Number(o.amount))}`),
   );
   const proven = new Map<string, number>();
-  for (const b of monthBalances(s)) proven.set(b.date, b.amount);
-  for (const w of wrong) proven.set(w.as_of, w.proved!);
+  if (closingOnly) {
+    if (lastOn && s.closing !== null && s.closing !== undefined) proven.set(lastOn, s.closing);
+  } else {
+    for (const b of monthBalances(s)) proven.set(b.date, b.amount);
+    for (const w of wrong) proven.set(w.as_of, w.proved!);
+  }
   let balances = 0;
   const now = new Date().toISOString();
   for (const [date, amount] of proven) {
@@ -304,7 +349,7 @@ export async function saveBankStatement(
       .single();
     if (error || !obs) continue;
     balances++;
-    for (const w of wrong.filter((x) => x.as_of === date))
+    for (const w of wrong.filter((x) => closingOnly || x.as_of === date))
       await db
         .from('observations')
         .update({ superseded_by: obs.id as string })

@@ -15,7 +15,7 @@ import { loadAssetDetail } from '@/lib/detail-data';
 import { loadContext } from '@/lib/data';
 import { HoldingChain } from '@/components/MoneyChainView';
 import { chainContextOf, loadTrailContext } from '@/lib/trail-data';
-import { accountLines, loadNominees } from '@fwos/data';
+import { accountLines, chainOrder, loadNominees, pageAll } from '@fwos/data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { holdingSources } from '@fwos/core';
 import { VALUE_TABLE } from '@/lib/detail-view';
@@ -322,6 +322,20 @@ export default async function AssetPage({
           />
         </Suspense>
       )}
+      {d.type === 'third_party_held' && (
+        <Suspense fallback={null}>
+          <HeldTransactions
+            id={id}
+            // the name on record, else the one in the holding's name ("Cash (IDFC) held by Atul")
+            heldBy={
+              d.holderName ??
+              /\bheld by\s+([A-Za-z][\w.'-]*(?:\s+[A-Z][\w.'-]*)?)/i.exec(d.view.title)?.[1] ??
+              null
+            }
+            fileName={`transactions-${d.view.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
+          />
+        </Suspense>
+      )}
       {(d.type === 'bank_account' || isDeposit) && (
         // the money trail follows every statement line: it arrives after the rest of the page
         <Suspense fallback={null}>
@@ -374,6 +388,62 @@ async function AccountTransactions({ id, fileName }: { id: string; fileName: str
   if (!count) return null;
   const lines = accountLines((await loadTrailContext()).data, id);
   return <StatementLines assetId={id} lines={lines} fileName={fileName} />;
+}
+
+/**
+ * An account in someone else's name: its own transaction download, read straight from the lines on file (the loader that feeds every
+ * figure leaves them out), oldest to newest in the bank's order with the running balance, newest first.
+ */
+async function HeldTransactions({
+  id,
+  heldBy,
+  fileName,
+}: {
+  id: string;
+  heldBy: string | null;
+  fileName: string;
+}) {
+  const { supabase } = await loadContext();
+  const rows = await pageAll<{
+    id: string;
+    txn_on: string;
+    amount: number | string;
+    balance: number | string | null;
+    narration: string;
+  }>((from, to) =>
+    supabase
+      .from('statement_lines')
+      .select('id, txn_on, amount, balance, narration')
+      .eq('asset_id', id)
+      .order('txn_on')
+      .order('id')
+      .range(from, to),
+  );
+  if (!rows.length) return null;
+  const lines = chainOrder(
+    rows.map((r) => ({
+      id: r.id,
+      date: r.txn_on,
+      amount: Number(r.amount),
+      balance: r.balance === null ? null : Number(r.balance),
+      narration: r.narration,
+      kind: Number(r.amount) >= 0 ? 'Money in' : 'Money out',
+      tag: null,
+      category: null,
+      bestGuess: false,
+      toAnswer: false,
+      seq: 0,
+    })),
+  ).reverse();
+  return (
+    <StatementLines
+      assetId={id}
+      lines={lines}
+      hrefTemplate={null}
+      fileName={fileName}
+      heldBy={heldBy?.trim() || 'the holder'}
+    />
+  );
 }
 
 /**

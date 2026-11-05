@@ -11,6 +11,7 @@ import {
   capitalStart,
   ledgerMovesFor,
   loadPositionInput,
+  heldByOthersIds,
 } from '@fwos/data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { loadPortfolio } from './portfolio-data';
@@ -46,17 +47,22 @@ export async function loadHistoryReview(
     reinvestDays: config.harvest.reinvestDays,
   });
   // the days each account's bank statements cover: a month they cover for every account that moved is decided by its lines
-  const { data: stmts } = await supabase
-    .from('bank_statements')
-    .select('asset_id, from_on, to_on')
-    // the bank's alerts are one running file from the first alert to the last: they cover no month in full
-    .neq('file_label', ALERTS_FILE);
+  const [{ data: stmts }, held] = await Promise.all([
+    supabase
+      .from('bank_statements')
+      .select('asset_id, from_on, to_on')
+      // the bank's alerts are one running file from the first alert to the last: they cover no month in full
+      .neq('file_label', ALERTS_FILE),
+    // an account in someone else's name has its download for its page only: its lines decide nothing
+    heldByOthersIds(supabase),
+  ]);
   const review = historyReview({
     ledger,
     position,
     coverage: (stmts ?? [])
       // an account whose statements do not agree with its typed balances is not decided by them
       .filter((x) => !(loaded.bank?.untrusted ?? []).includes(x.asset_id as string))
+      .filter((x) => !held.has(x.asset_id as string))
       .map((x) => ({
         assetId: x.asset_id as string,
         from: x.from_on as string,

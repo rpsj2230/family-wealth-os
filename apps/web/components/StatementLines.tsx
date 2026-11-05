@@ -14,13 +14,19 @@ export function StatementLines({
   hrefTemplate = `/asset/${assetId}/line/{id}`,
   answerHref = '/transactions?tab=statements',
   fileName = 'transactions',
+  heldBy = null,
 }: {
   assetId: string;
   lines: AccountLine[];
-  /** a line's page, with {id} for the line */
-  hrefTemplate?: string;
+  /** a line's page, with {id} for the line; null: the lines open no page */
+  hrefTemplate?: string | null;
   answerHref?: string;
   fileName?: string;
+  /**
+   * the account is in this person's name, not the family's: its lines are the account's own record, shown here only. They are not
+   * sorted or answered and count in no figure (the transfers with the family's accounts are on those accounts' lines).
+   */
+  heldBy?: string | null;
 }) {
   if (lines.length === 0) return null;
   const open = lines.filter((l) => l.toAnswer).length;
@@ -30,16 +36,26 @@ export function StatementLines({
     <section className="detailsection" aria-labelledby="sl-h" data-testid="statement-lines">
       <h2 id="sl-h">Transactions</h2>
       <p className="muted small">
-        From the bank statements, {niceDate(first)} to {niceDate(last)}:{' '}
+        {heldBy ? `From ${heldBy}'s account download` : 'From the bank statements'},{' '}
+        {niceDate(first)} to {niceDate(last)}:{' '}
         {formatInr(lines.filter((l) => l.amount > 0).reduce((s, l) => s + l.amount, 0))} in,{' '}
         {formatInr(lines.filter((l) => l.amount < 0).reduce((s, l) => s - l.amount, 0))} out.
-        {open > 0 && (
+        {heldBy ? (
+          <>
+            {' '}
+            The account is in {heldBy}&apos;s name, so most of this is {heldBy}&apos;s own money:
+            these lines are shown here only and count in no figure. The transfers with your own
+            accounts are on those accounts&apos; lines, where Explain movements and the Money trail
+            count them.
+          </>
+        ) : null}
+        {!heldBy && open > 0 && (
           <>
             {' '}
             {open} still to answer in <Link href={answerHref}>Explain movements</Link>.
           </>
-        )}{' '}
-        Open a line to see what it was and where its money came from.
+        )}
+        {hrefTemplate && <> Open a line to see what it was and where its money came from.</>}
       </p>
       <TransactionsTable rows={lines} hrefTemplate={hrefTemplate} fileName={fileName} />
     </section>

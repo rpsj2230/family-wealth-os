@@ -122,7 +122,7 @@ const csvCell = (v: string | number | null) => {
 /**
  * A statement's lines as a working table: search, a date period (or custom dates), money in or out, kind, amount range and lines
  * still to answer; sort by any column (newest first to start); pages of 25, 50 or 100; totals of what is shown; and a CSV of it.
- * Every line opens its own page (`hrefTemplate` with {id}).
+ * Every line opens its own page (`hrefTemplate` with {id}), unless there is no page for it (`hrefTemplate` null).
  */
 export function TransactionsTable({
   rows,
@@ -131,8 +131,8 @@ export function TransactionsTable({
   initialTag = '',
 }: {
   rows: TxnRow[];
-  /** a line's page, with {id} for the line and {asset} for its account */
-  hrefTemplate: string;
+  /** a line's page, with {id} for the line and {asset} for its account; none: the lines open no page */
+  hrefTemplate: string | null;
   fileName?: string;
   /** open with only the lines of this tag (its label) */
   initialTag?: string;
@@ -441,16 +441,22 @@ export function TransactionsTable({
           </thead>
           <tbody>
             {slice.map((r) => {
-              const href = hrefTemplate.replace('{id}', r.id).replace('{asset}', r.assetId ?? '');
+              const href = hrefTemplate
+                ? hrefTemplate.replace('{id}', r.id).replace('{asset}', r.assetId ?? '')
+                : null;
               return (
                 <tr key={r.id} className={r.toAnswer ? 'tx-ask' : undefined}>
                   <td className="tx-date" data-label="Date">
-                    <Link href={href}>{niceDate(r.date)}</Link>
+                    {href ? <Link href={href}>{niceDate(r.date)}</Link> : niceDate(r.date)}
                   </td>
                   <td className="tx-narr" data-label="What the bank wrote">
-                    <Link href={href} title={r.narration}>
-                      {r.narration || '—'}
-                    </Link>
+                    {href ? (
+                      <Link href={href} title={r.narration}>
+                        {r.narration || '—'}
+                      </Link>
+                    ) : (
+                      <span title={r.narration}>{r.narration || '—'}</span>
+                    )}
                     {withAccount && r.account && <div className="muted small">{r.account}</div>}
                   </td>
                   <td className="tx-kind" data-label="What it is">

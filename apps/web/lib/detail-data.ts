@@ -72,6 +72,8 @@ export interface DetailBase {
   activity: ActivityItem[];
   bank: { id: string; name: string } | null;
   type: string;
+  /** the name the account is held in, when it is someone else's (money held by others) */
+  holderName: string | null;
   /** what the edit panel needs for this account (bank-type accounts only) */
   quick: {
     model: ReturnType<typeof quickModel>;
@@ -445,6 +447,7 @@ export async function loadAssetDetail(id: string): Promise<DetailBase> {
     }),
     bank,
     type: asset.type,
+    holderName: (asset.holder_name as string | null | undefined) ?? null,
     quick: await (async () => {
       if (!['bank_account', 'fixed_deposit', 'third_party_held'].includes(asset.type)) return null;
       const [jointHolders, fxHint, nominees] = await Promise.all([

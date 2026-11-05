@@ -18,6 +18,7 @@ import {
   mergeBalanceLessCopies,
   rebuildStatementMoves,
   conflictingBalances,
+  laterBalances,
   saveBankStatement,
   stmtLinesOf,
 } from '@fwos/data';
@@ -37,6 +38,12 @@ interface Input {
      * line (a steady gap from one month on), so the summed balances are wrong by that line from then on.
      */
     linesOnly?: boolean;
+    /**
+     * the account is in someone else's name: the holding "money held by others" (type third_party_held) of this person at this bank
+     * (its bank, or the bank in its name). Its lines are kept for its page only and count nowhere (loadStatements leaves them out);
+     * only the balance after the last line is recorded, so the holding's history on record stays as it was.
+     */
+    held?: boolean;
   };
   /** a text file (CSV, XML, a web page) as text, any other as base64 */
   files: { name: string; data?: string; text?: string }[];
@@ -55,9 +62,12 @@ async function main() {
     db.from('institutions').select('id, name').eq('household_id', hh),
     db
       .from('assets')
-      .select('id, owner_id, institution_id, account_kind, identifier_last4, currency')
+      .select(
+        'id, type, nickname, owner_id, institution_id, account_kind, identifier_last4, currency',
+      )
       .eq('household_id', hh)
-      .eq('type', 'bank_account'),
+      .in('type', ['bank_account', 'third_party_held'])
+      .neq('status', 'merged'),
   ]);
   const ownerRows = must(owners, 'owners');
   const instRows = must(insts, 'institutions') as { id: string; name: string }[];
@@ -72,8 +82,18 @@ async function main() {
       instRows.map((i) => i.name),
     );
     const inst = instRows.find((i) => i.name === bank);
+    const held = !!input.account.held;
+    const bankWord = (bank ?? input.account.bank).toLowerCase();
     const cands = assetRows.filter(
-      (a) => a.owner_id === owner && a.institution_id === inst?.id && a.currency === 'INR',
+      (a) =>
+        a.type === (held ? 'third_party_held' : 'bank_account') &&
+        a.owner_id === owner &&
+        a.currency === 'INR' &&
+        (a.institution_id === inst?.id ||
+          (held &&
+            String(a.nickname ?? '')
+              .toLowerCase()
+              .includes(bankWord))),
     );
     const byDigits = cands.filter((a) => a.identifier_last4 === input.account.last4);
     // when the digits given are on no account there, an account with no digits on record can still be it, if it is the only one
@@ -148,6 +168,7 @@ async function importOne(
     const bytes =
       f.text !== undefined ? Buffer.from(f.text, 'utf8') : Buffer.from(f.data ?? '', 'base64');
     const read = await readBankStatement(new Uint8Array(bytes));
+    const held = !!input.account.held;
     const opened = input.account.fromOpening ? fromAccountOpening(read) : null;
     const s = opened && !input.account.linesOnly ? opened : read;
     const tag = `${s.from} to ${s.to}`;
@@ -157,6 +178,15 @@ async function importOne(
     }
     lines += s.lines.length;
     if (!write) {
+      if (held) {
+        // dates and counts only: the account is someone else's
+        const lastOn = s.lines.reduce((a, l) => (l.date > a ? l.date : a), '');
+        const later = s.closing === null ? [] : await laterBalances(db, assetId, lastOn, s.closing);
+        console.log(
+          `- ${tag}: ${s.lines.length} lines, held by someone else: kept for its page only; the balance after ${lastOn} is recorded${later.length ? `, ${later.length} later recorded balances replaced (${later.map((w) => w.as_of).join(', ')})` : ''}${s.closing !== null && s.closing < 0 ? '; the summed balance is below zero' : ''}`,
+        );
+        continue;
+      }
       const wrong = await conflictingBalances(db, assetId, s);
       if (opened && s === opened && wrong.length)
         // the gap (recorded less summed) at each recorded balance, in thousands, with where the recorded figure came from (diary or
@@ -191,7 +221,9 @@ async function importOne(
       );
       continue;
     }
-    const saved = await saveBankStatement(db, hh, assetId, s, f.name.replace(/^[0-9a-f]{8}-/, ''));
+    const saved = await saveBankStatement(db, hh, assetId, s, f.name.replace(/^[0-9a-f]{8}-/, ''), {
+      balances: held ? 'closing' : 'month-ends',
+    });
     if (opened?.firstLineOn) {
       // the first line of a download from the opening is the opening deposit: the account was opened that day or just before
       const { error } = await db
@@ -206,7 +238,7 @@ async function importOne(
       if (error) throw new Error(`opening date: ${error.message}`);
     }
     console.log(
-      `- ${tag}: ${s.lines.length} lines (${saved.lines} new${saved.adopted ? `, ${saved.adopted} already on file took their balance` : ''}), ${saved.balances} month-end balances${saved.opened ? `, opening day set to ${s.openedOn ?? s.from}` : ''}${s.breaks ? `, ${s.breaks} breaks` : ''}`,
+      `- ${tag}: ${s.lines.length} lines (${saved.lines} new${saved.adopted ? `, ${saved.adopted} already on file took their balance` : ''}), ${saved.balances} ${held ? 'closing balance' : 'month-end balances'}${saved.opened ? `, opening day set to ${s.openedOn ?? s.from}` : ''}${s.breaks ? `, ${s.breaks} breaks` : ''}`,
     );
   }
   console.log(`Lines read: ${lines}`);
