@@ -44,7 +44,8 @@
     "held-match": "tsx src/held-match.ts",
     "deposit-merge": "tsx src/deposit-merge.ts",
     "lines-check": "tsx src/lines-check.ts",
-    "nw-diff": "tsx src/nw-diff.ts"
+    "nw-diff": "tsx src/nw-diff.ts",
+    "loan-dupes": "tsx src/loan-dupes.ts"
   },
   "dependencies": {
     "@fwos/core": "workspace:*",

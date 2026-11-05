@@ -1,0 +1,118 @@
+/* eslint-disable no-console */
+/**
+ * Loan records that repeat one another (Actions > Loan records that repeat). MODE=plan lists every loan record grouped by the person
+ * (names compared by their consonants, as the statements are), with what was lent, when, what came back, its status and where it came
+ * from; the detail goes to the file OUT (kept one day as the run's artifact), the log shows counts only. MODE=apply marks the records
+ * named in IDS (the first 8 characters of their id are enough) as merged: they leave every list and figure, their history is kept, and
+ * it can be undone. EXPECT must equal the number of records it would change, or nothing is written.
+ */
+import { writeFileSync } from 'node:fs';
+import { nameKey } from '@fwos/core';
+import { connectDb, householdId, must } from './shared';
+
+async function main() {
+  const db = connectDb();
+  const hh = await householdId(db);
+  const write = process.env.MODE === 'apply';
+  const [assets, recv, pays, owners] = await Promise.all([
+    db
+      .from('assets')
+      .select('id, owner_id, nickname, label, status, notes, created_at')
+      .eq('household_id', hh)
+      .eq('type', 'receivable'),
+    db
+      .from('receivables')
+      .select('asset_id, counterparty, lent, lent_on, expected_on')
+      .eq('household_id', hh),
+    db.from('receivable_payments').select('asset_id, amount, paid_on').eq('household_id', hh),
+    db.from('owners').select('id, display_name').eq('household_id', hh),
+  ]);
+  const ownerName = new Map(
+    (must(owners, 'owners') as { id: string; display_name: string }[]).map((o) => [
+      o.id,
+      o.display_name,
+    ]),
+  );
+  const r = new Map(
+    (must(recv, 'receivables') as Record<string, unknown>[]).map((x) => [x.asset_id as string, x]),
+  );
+  const paid = new Map<string, { total: number; n: number; last: string | null }>();
+  for (const p of must(pays, 'payments') as {
+    asset_id: string;
+    amount: number;
+    paid_on: string;
+  }[]) {
+    const g = paid.get(p.asset_id) ?? { total: 0, n: 0, last: null };
+    g.total += Number(p.amount);
+    g.n++;
+    if (!g.last || p.paid_on > g.last) g.last = p.paid_on;
+    paid.set(p.asset_id, g);
+  }
+  const rows = (must(assets, 'assets') as Record<string, unknown>[]).map((a) => {
+    const x = r.get(a.id as string);
+    const who = String(x?.counterparty ?? a.label ?? a.nickname);
+    const key = who
+      .split(/[\s/,&]+/)
+      .map(nameKey)
+      .filter((k) => k.length > 1)
+      .slice(0, 2)
+      .join(' ');
+    return {
+      id: String(a.id).slice(0, 8),
+      fullId: a.id as string,
+      key,
+      name: (a.label as string | null) || (a.nickname as string),
+      counterparty: x?.counterparty ?? null,
+      lender: ownerName.get(a.owner_id as string) ?? null,
+      status: a.status,
+      lent: x ? Number(x.lent) : null,
+      lentOn: x?.lent_on ?? null,
+      repaid: paid.get(a.id as string) ?? { total: 0, n: 0, last: null },
+      created: String(a.created_at).slice(0, 10),
+      notes: (a.notes as string | null) ?? null,
+    };
+  });
+  const byKey = new Map<string, typeof rows>();
+  for (const x of rows) byKey.set(x.key, [...(byKey.get(x.key) ?? []), x]);
+  const groups = [...byKey.values()].filter((g) => g.length > 1);
+  console.log(
+    `Loan records: ${rows.length}; people with more than one: ${groups.length} (${groups.reduce((s, g) => s + g.length, 0)} records)`,
+  );
+  writeFileSync(
+    process.env.OUT || 'loan-dupes.json',
+    JSON.stringify(
+      { repeated: groups, all: rows.sort((a, b) => a.key.localeCompare(b.key)) },
+      null,
+      1,
+    ),
+  );
+  if (!write) {
+    console.log('Plan only: nothing was written.');
+    return;
+  }
+  const ids = (process.env.IDS ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const pick = rows.filter((x) => ids.some((i) => i.length >= 8 && x.fullId.startsWith(i)));
+  const expect = Number(process.env.EXPECT ?? NaN);
+  if (!ids.length || pick.length !== ids.length || pick.length !== expect)
+    throw new Error(
+      `IDS name ${ids.length}, found ${pick.length}, EXPECT ${process.env.EXPECT ?? '(none)'}: nothing written.`,
+    );
+  for (const x of pick) {
+    const note = `${x.notes ? `${x.notes}\n` : ''}The same loan as another record of this person (household confirmed, ${new Date().toISOString().slice(0, 10)}).`;
+    const { error } = await db
+      .from('assets')
+      .update({ status: 'merged', notes: note })
+      .eq('id', x.fullId)
+      .eq('household_id', hh);
+    if (error) throw new Error(error.message);
+  }
+  console.log(`Marked ${pick.length} loan records merged.`);
+}
+
+main().catch((e: unknown) => {
+  console.error((e as Error).message);
+  process.exit(1);
+});
