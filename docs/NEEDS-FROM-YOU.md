@@ -36,7 +36,7 @@ I keep working on everything that does not depend on these items. Anything below
 - [ ] 🔴 **A2. Reset the Supabase database password** (it was shared in chat) [security]
   Supabase → *Project Settings* → *Database* → *Reset database password*. **Then update the GitHub secret `SUPABASE_DB_PASSWORD` to the new value**, otherwise the migration job will fail to connect. Never paste it in chat.
 - [ ] **A3. Create your two logins** [P2.3]
-  Supabase → *Authentication* → *Users* → *Add user* → *Create new user* (tick *Auto Confirm User*) for yourself and for Ragini, with strong unique passwords. Then *Authentication* → *Sign In / Providers* → turn **off** "Allow new users to sign up". Also *Authentication* → *URL Configuration*: Site URL `https://family-wealth-os-nine.vercel.app`, add redirect `https://family-wealth-os-nine.vercel.app/**` and `http://localhost:3000/**`.
+  Supabase → *Authentication* → *Users* → *Add user* → *Create new user* (tick *Auto Confirm User*) for yourself and for Ragini, with strong unique passwords. Then *Authentication* → *Sign In / Providers* → turn **off** "Allow new users to sign up". Also *Authentication* → *URL Configuration*: Site URL `https://family-wealth-os-nine.vercel.app` (the Vercel address outlives any custom domain), add redirects `https://family-wealth-os-nine.vercel.app/**`, `https://wealth.rupash.indevs.in/**` and `http://localhost:3000/**`.
 - [ ] **A4. Vercel: add the two public variables to Preview and Development** [P0.6 follow-up]
   Project → *Settings* → *Environment Variables*: for `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` tick Preview and Development as well. (Optional until you use preview deployments.)
 

@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { supabaseEnv } from './lib/supabase/env';
 
 // /confirm and /postpone: the links in the inactivity alert, for people who cannot sign in (they show nothing from the household)
-const PUBLIC_PATHS = ['/login', '/api/health', '/demo', '/confirm', '/postpone'];
+// /robots.txt is public so search engines can read that they may not look at anything
+const PUBLIC_PATHS = ['/login', '/api/health', '/demo', '/confirm', '/postpone', '/robots.txt'];
 
 /**
  * Runs before every page: refreshes the Supabase session cookie and sends signed-out visitors to /login.

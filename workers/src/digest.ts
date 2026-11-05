@@ -5,7 +5,7 @@
  */
 import { createClient } from '@supabase/supabase-js';
 import nodemailer from 'nodemailer';
-import { DEFAULT_APP_URL, buildDigest, withHome } from '@fwos/core';
+import { buildDigest, liveAppUrl, withHome } from '@fwos/core';
 import {
   buildDigestInput,
   buildHandbookDoc,
@@ -54,7 +54,11 @@ if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !SMTP_USER || !SMTP_APP_PASSW
 const db = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
   auth: { persistSession: false },
 });
-const appUrl = APP_URL || DEFAULT_APP_URL;
+// links go to the custom domain while it is still this site, else to the project's own Vercel address (it outlives any domain)
+const live = await liveAppUrl(APP_URL);
+if (live.skipped.length)
+  console.log(`Links: ${live.skipped.join(', ')} did not answer as this site; using ${live.url}`);
+const appUrl = live.url;
 
 // The report date is the date in Singapore, where you live.
 const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore' }).format(new Date());

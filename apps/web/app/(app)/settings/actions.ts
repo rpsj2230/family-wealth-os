@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { siteUrl } from '@/lib/site-url';
 import {
   configFromJson,
   fyBoundsOf,
@@ -9,7 +10,6 @@ import {
   parseContactLines,
   profileFromJson,
   alertSettingsProblem,
-  DEFAULT_APP_URL,
   familyAlert,
   isEmail,
   isWhatsAppKey,
@@ -983,7 +983,7 @@ export async function sendInactivityTest(): Promise<AlertTestResult> {
   const m = familyAlert(
     {
       ...facts,
-      appUrl: process.env.APP_URL || DEFAULT_APP_URL,
+      appUrl: await siteUrl(),
       mode: row?.mode ?? 'always',
       released: row?.released ?? false,
       daysAbsent: row?.inactiveDays ?? 30,

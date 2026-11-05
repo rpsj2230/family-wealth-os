@@ -16,6 +16,7 @@ export * from './snapshot';
 export * from './retirement';
 export * from './tax';
 export * from './digest';
+export * from './app-url';
 export * from './planning';
 export * from './tax-filing';
 export * from './accounts-view';

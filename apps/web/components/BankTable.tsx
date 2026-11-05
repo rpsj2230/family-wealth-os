@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { OneLineNote } from './OneLineNote';
 import {
   DEFAULT_CONFIG,
   bankRowFigures,
@@ -388,7 +389,7 @@ export function BankTable({
             {(notes?.[b.key] || helplines?.[b.key] || saveNote) && (
               <div className="banknote small">
                 {notes?.[b.key] ? (
-                  <span>{notes[b.key]}</span>
+                  <OneLineNote text={notes[b.key]!} />
                 ) : (
                   <span className="muted">No bank note.</span>
                 )}

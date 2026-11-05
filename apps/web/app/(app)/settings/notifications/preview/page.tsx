@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { DEFAULT_APP_URL, buildDigestEmail, withHome } from '@fwos/core';
+import { buildDigestEmail, withHome } from '@fwos/core';
+import { siteUrl } from '@/lib/site-url';
 import { buildDigestInput } from '@fwos/data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { DigestFrames } from '@/components/DigestFrames';
@@ -31,7 +32,7 @@ export default async function DigestPreviewPage() {
     buildDigestInput(supabase as unknown as SupabaseClient, {
       date,
       householdName: (h.data as { name: string } | null)?.name ?? 'Household',
-      appUrl: DEFAULT_APP_URL,
+      appUrl: await siteUrl(),
       includeRetirement: set?.include_retirement ?? true,
       includeGoals: set?.include_goals ?? true,
     }),

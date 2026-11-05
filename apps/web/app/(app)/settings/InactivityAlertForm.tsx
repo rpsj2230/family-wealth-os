@@ -93,7 +93,7 @@ async function sampleTest(names: string[]): Promise<AlertTestResult> {
   const m = familyAlert(
     {
       ownerName: 'Asha',
-      appUrl: DEFAULT_APP_URL,
+      appUrl: typeof window === 'undefined' ? DEFAULT_APP_URL : window.location.origin,
       familyLogins: ['family@example.com'],
       passwordWhere: 'In the 1Password family vault; Vikram knows the master password.',
       callFirst: { name: 'Ravi Menon', relation: 'my brother', phone: '+65 9000 0000' },

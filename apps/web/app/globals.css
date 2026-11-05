@@ -1409,15 +1409,52 @@ fieldset.urgency legend {
 }
 
 .banknote {
-  padding: 6px 14px;
+  padding: 3px 14px;
   border-bottom: 1px solid var(--line, #e5e7eb);
   display: flex;
   gap: 12px;
   align-items: baseline;
   flex-wrap: wrap;
+  line-height: 1.35;
 }
 .banknote details {
   margin-left: auto;
+}
+.banknote details {
+  margin: 0;
+}
+/* one slim line: the global 44px touch height is kept as a 28px row here (the whole row is still easy to tap) */
+.banknote details > summary {
+  white-space: nowrap;
+  min-height: 28px;
+  line-height: 28px;
+  padding: 0;
+}
+/* the note on one line, cut with an ellipsis; "Read more" opens the whole of it */
+.oneline-note {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.oneline-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.oneline-note.is-open {
+  flex-wrap: wrap;
+}
+.oneline-note.is-open .oneline-text {
+  white-space: pre-line;
+  overflow: visible;
+}
+.oneline-more {
+  flex: none;
+  white-space: nowrap;
+  font-size: inherit;
 }
 
 /* ---- change the order ---- */
@@ -2740,7 +2777,7 @@ details.bankdet {
 }
 
 /* the bank note: line breaks are kept, and the box for editing it has two rows */
-.banknote > span {
+.banknote > span:not(.oneline-note) {
   white-space: pre-line;
 }
 .notebox {

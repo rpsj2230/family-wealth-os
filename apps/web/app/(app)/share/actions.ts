@@ -1,6 +1,7 @@
 'use server';
 
-import { DEFAULT_APP_URL, buildDigest, withHome } from '@fwos/core';
+import { buildDigest, withHome } from '@fwos/core';
+import { siteUrl } from '@/lib/site-url';
 import { buildDigestInput } from '@fwos/data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadContext } from '@/lib/data';
@@ -19,7 +20,7 @@ export async function whatsappSummary(): Promise<{ ok: boolean; text: string }> 
     buildDigestInput(supabase as unknown as SupabaseClient, {
       date,
       householdName: (h.data as { name: string } | null)?.name ?? 'Household',
-      appUrl: DEFAULT_APP_URL,
+      appUrl: await siteUrl(),
     }),
     loadHomeForDigest(supabase).catch(() => null),
   ]);

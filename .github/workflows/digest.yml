@@ -29,7 +29,8 @@ jobs:
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       SMTP_USER: ${{ secrets.SMTP_USER }}
       SMTP_APP_PASSWORD: ${{ secrets.SMTP_APP_PASSWORD }}
-      APP_URL: https://family-wealth-os-nine.vercel.app
+      # links in the e-mails: the custom domain while it is still this site, else the Vercel address (added automatically)
+      APP_URL: https://wealth.rupash.indevs.in
       DIGEST_TEST: ${{ inputs.test }}
       INACTIVITY_DRY_RUN: ${{ inputs.inactivity_dry_run }}
     steps:
