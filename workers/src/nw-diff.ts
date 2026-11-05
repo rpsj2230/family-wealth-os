@@ -29,11 +29,25 @@ async function main() {
       .order('at'),
     db
       .from('assets')
-      .select(
-        'id, type, nickname, label, status, identifier_last4, owners!owner_id(display_name), institutions!institution_id(name)',
-      )
+      .select('id, type, nickname, label, status, identifier_last4, owner_id, institution_id')
       .eq('household_id', hh),
   ]);
+  const ownersR = must(
+    await db.from('owners').select('id, display_name').eq('household_id', hh),
+    'owners',
+  ) as {
+    id: string;
+    display_name: string;
+  }[];
+  const instR = must(
+    await db.from('institutions').select('id, name').eq('household_id', hh),
+    'institutions',
+  ) as {
+    id: string;
+    name: string;
+  }[];
+  const ownerName = new Map(ownersR.map((o) => [o.id, o.display_name]));
+  const instName = new Map(instR.map((i) => [i.id, i.name]));
   // the large bank lines since then: where money that left an account went (detail file only)
   const lines = must(
     await db
@@ -74,12 +88,12 @@ async function main() {
         nickname: string;
         label: string | null;
         identifier_last4: string | null;
-        owners: { display_name: string } | null;
-        institutions: { name: string } | null;
+        owner_id: string;
+        institution_id: string | null;
       }[]
     ).map((a) => [
       a.id,
-      `${a.type}: ${a.institutions?.name ?? ''} ${a.label || a.nickname}${a.identifier_last4 ? ` …${a.identifier_last4}` : ''} (${a.owners?.display_name ?? ''})`,
+      `${a.type}: ${instName.get(a.institution_id ?? '') ?? ''} ${a.label || a.nickname}${a.identifier_last4 ? ` …${a.identifier_last4}` : ''} (${ownerName.get(a.owner_id) ?? ''})`,
     ]),
   );
   const now = loaded.portfolio.netWorth;
