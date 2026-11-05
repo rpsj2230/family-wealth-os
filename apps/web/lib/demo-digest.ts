@@ -4,6 +4,7 @@
  * not enough data) can be seen. Nothing here is real and everything is deterministic.
  */
 import {
+  DEFAULT_CONFIG,
   DEFAULT_SETTINGS,
   assembleDigest,
   bankOverview,
@@ -120,5 +121,9 @@ export function demoDigestSources(over: Partial<DigestSources> = {}): DigestSour
  * as the real summary's are.
  */
 export function demoDigestInput(over: Partial<DigestSources> = {}): DigestInput {
-  return withHome(assembleDigest(demoDigestSources(over)), buildHome(demoHomeInput('1Y')));
+  const dig = DEFAULT_CONFIG.digest;
+  return withHome(
+    assembleDigest(demoDigestSources(over)),
+    buildHome({ ...demoHomeInput('1Y'), earnedDays: [dig.weekDays, dig.monthDays] }),
+  );
 }

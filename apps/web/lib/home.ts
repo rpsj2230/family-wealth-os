@@ -157,6 +157,8 @@ export interface HomeInput {
   abroad?: { date: string; amount: number }[];
   /** the period of the wealth movement panel, from the address */
   movement?: { key: MovementKey; custom?: { from?: string; to?: string } };
+  /** more "last N days" figures to work out (the daily e-mail's week and month); left out on the page */
+  earnedDays?: number[];
 }
 
 /** The family's own money and its profit (capital.ts), the movement over the chosen period, and the fund views. */
@@ -282,6 +284,8 @@ export interface HomeModel {
    * worth itself moved.
    */
   tiles: Record<GainPeriodKey, HeadlineTile>;
+  /** what was earned in the last N days for each N asked for in `earnedDays`, the same figure as the "Last N days" tile */
+  earnedLast?: HeadlineTile[];
   /** the first day anything can be worked out for */
   dataStarts: string | null;
   trust: ValueTrust;
@@ -952,6 +956,17 @@ export function buildHome(i: HomeInput): HomeModel {
       fyStart: periods.windows.find((w) => w.key === 'fy')!.asked,
     },
     tiles,
+    ...(i.earnedDays?.length
+      ? {
+          earnedLast: i.earnedDays.map((d) =>
+            d === cfg.home.changeDays
+              ? tiles.recent
+              : positionGains({ position: i.position, recentDays: d }).tiles.find(
+                  (t) => t.key === 'recent',
+                )!,
+          ),
+        }
+      : {}),
     dataStarts: gains.dataStarts,
     trust: valueTrust(i.portfolio.valued, i.portfolio.lines),
     trustDetail: {

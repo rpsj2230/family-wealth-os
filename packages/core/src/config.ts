@@ -294,6 +294,9 @@ export interface AppConfig {
     newLinesDays: number;
     /** the most such lines listed */
     newLinesMax: number;
+    /** the two "Earned, last N days" figures under Today's change (a week and a month) */
+    weekDays: number;
+    monthDays: number;
   };
   /** how the mutual-fund statistics and graphs are cut */
   funds: {
@@ -556,6 +559,8 @@ export const DEFAULT_CONFIG: AppConfig = {
     monteCarloRuns: 2000,
     newLinesDays: 7,
     newLinesMax: 5,
+    weekDays: 7,
+    monthDays: 30,
   },
   funds: {
     historyFrom: '2021-01-01',
@@ -1064,6 +1069,8 @@ export function configFromJson(raw: unknown): AppConfig {
       monteCarloRuns: Math.round(num(dig.monteCarloRuns, d.digest.monteCarloRuns, 0, 5000)),
       newLinesDays: Math.round(num(dig.newLinesDays, d.digest.newLinesDays, 1, 60)),
       newLinesMax: Math.round(num(dig.newLinesMax, d.digest.newLinesMax, 0, 20)),
+      weekDays: Math.round(num(dig.weekDays, d.digest.weekDays, 1, 31)),
+      monthDays: Math.round(num(dig.monthDays, d.digest.monthDays, 1, 92)),
     },
     funds: {
       historyFrom: isoDate(fun.historyFrom, d.funds.historyFrom),

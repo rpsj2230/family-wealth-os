@@ -222,3 +222,21 @@ describe('the same period gives the same figure on every page', () => {
       );
   });
 });
+
+describe('the daily e-mail’s week and month (earnedDays)', () => {
+  it('are the same figures as Home’s "Last N days", for any N, and only worked out when asked', () => {
+    expect(h.earnedLast).toBeUndefined();
+    const n = input.config.home.changeDays;
+    const asked = buildHome({ ...input, earnedDays: [7, n] });
+    expect(asked.earnedLast!.map((t) => t.label)).toEqual(['Last 7 days', `Last ${n} days`]);
+    // the month is Home's own tile
+    expect(asked.earnedLast![1]).toEqual(asked.tiles.recent);
+    // the week is Home's tile when Home is set to 7 days
+    const weekly = buildHome({
+      ...input,
+      config: { ...input.config, home: { ...input.config.home, changeDays: 7 } },
+    });
+    sameRupee(asked.earnedLast![0]!.amount, weekly.tiles.recent.amount);
+    expect(asked.earnedLast![0]!.from).toBe(weekly.tiles.recent.from);
+  });
+});

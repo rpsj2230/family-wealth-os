@@ -381,7 +381,7 @@ function tile(c: ClassCard, label: string, f: DigestFamily | null): string {
     );
   if (hasProfit)
     lines.push(
-      `<div class="mu" style="color:${L.mute};font-size:12px;line-height:17px">${esc(TERMS.profit.label)} <span class="${toneClass(pt)}" style="color:${toneColor(pt)};font-weight:700" title="${esc(inrExact(c.profit))}">${esc(signedInr(c.profit))}${c.profitPct !== null ? ` (${esc(signedPct(c.profitPct))} ${PERCENT_KIND.overall})` : ''}${c.estimated ? ' est.' : ''}</span></div>`,
+      `<div class="mu" style="color:${L.mute};font-size:12px;line-height:17px">${esc(TERMS.profit.label)} <span class="${toneClass(pt)}" style="color:${toneColor(pt)};font-weight:700" title="${esc(inrExact(c.profit))}">${esc(signedInr(c.profit))}${c.profitPct !== null ? ` (${esc(signedPct(c.profitPct))})` : ''}${c.estimated ? ' est.' : ''}</span></div>`,
     );
   // the yearly rate Home shows on the same card: XIRR for deposits and funds, the rate savings earned this financial year
   const yearly =
@@ -523,15 +523,23 @@ function buildHtml(m: Model): string {
     : '';
   // with Home's family figures: Today's change and Earned this FY; Own money and Lifetime profit; XIRR on own money and the earning
   // rate now (money words v6). Without them (an older input), the profit of the holdings, named as such.
+  const earnedFyCell = f?.earnedFy
+    ? delta(f.earnedFy.amount, f.earnedFy.pct, 15, true, { exact: true, decimals: 2 })
+    : notYet;
+  const lastCell = (e: NonNullable<DigestFamily['earnedLast']>[number]): [string, string] => [
+    e.label,
+    delta(e.amount, e.pct, 15, true, { exact: true, decimals: 2 }) + (e.estimated ? ' est.' : ''),
+  ];
+  const last = f?.earnedLast ?? [];
   const heroRows = f
     ? [
-        pair(
-          [m.todayLabel, heroToday],
-          [
-            TERMS.earnedFy.label,
-            f.earnedFy ? delta(f.earnedFy.amount, null, 15, true, { exact: true }) : notYet,
-          ],
-        ),
+        // Today's change, then what the week and the month earned, then the financial year: Home's words and figures
+        ...(last.length >= 2
+          ? [
+              pair([m.todayLabel, heroToday], lastCell(last[0]!)),
+              pair(lastCell(last[1]!), [TERMS.earnedFy.label, earnedFyCell], 12),
+            ]
+          : [pair([m.todayLabel, heroToday], [TERMS.earnedFy.label, earnedFyCell])]),
         ...(f.savedFy
           ? [
               pair(
@@ -575,13 +583,10 @@ function buildHtml(m: Model): string {
           ],
           12,
         ),
-        `<div class="mu" style="font:12px/17px ${FONT};color:${L.mute};padding-top:8px">${esc(TERMS.lifetimeProfit.label)} is ${esc(TERMS.netWorth.label.toLowerCase())} − ${esc(TERMS.ownMoney.label.toLowerCase())}, since records began. ${esc(TERMS.profit.label)} on each kind below is its current value − invested${o?.estimated ? '; partly an estimate' : ''}.${monthLine}</div>`,
+        `<div class="mu" style="font:12px/17px ${FONT};color:${L.mute};padding-top:8px">${esc(TERMS.lifetimeProfit.label)} is ${esc(TERMS.netWorth.label.toLowerCase())} − ${esc(TERMS.ownMoney.label.toLowerCase())}, since records began. ${esc(TERMS.profit.label)} on each kind below is its current value − invested${o?.estimated ? '; partly an estimate' : ''}. ${esc(TERMS.earned.label)} leaves out money added or withdrawn.${last.length >= 2 ? '' : monthLine}</div>`,
       ].join('\n')
     : [
-        pair(
-          [m.todayLabel, heroToday],
-          [`${TERMS.profit.label} (${PERCENT_KIND.overall})`, heroOverall],
-        ),
+        pair([m.todayLabel, heroToday], [TERMS.profit.label, heroOverall]),
         o
           ? `<div class="mu" style="font:12px/17px ${FONT};color:${L.mute};padding-top:8px">${esc(TERMS.profit.label)} of the deposits and funds held: current value − the ${esc(inr(o.invested))} invested${o.estimated ? '; partly an estimate' : ''}. ${esc(TERMS.lifetimeProfit.label)} on your own money is on Home.${monthLine}</div>`
           : '',

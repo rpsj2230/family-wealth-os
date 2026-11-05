@@ -117,7 +117,7 @@ describe('the hero and the tiles', () => {
     expect(text).toContain('₹62.00 L');
     expect(text).toContain('₹62,00,000');
     expect(text).toMatch(/▲ \+₹9,500 \(\+0\.2%\)/);
-    expect(text).toMatch(/Profit \(overall\) ▲ \+₹[\d.]+ L \(\+\d+\.\d%\)/);
+    expect(text).toMatch(/Profit ▲ \+₹[\d.]+ L \(\+\d+\.\d%\)/);
     expect(text).toContain('of the deposits and funds held');
     // without Home's family figures it names the holdings' profit, and claims nothing about Home's figures
     expect(text).not.toMatch(/same as (on )?Home/i);
@@ -151,7 +151,7 @@ describe('the hero and the tiles', () => {
   it('shows the funds tile with today and the overall profit and per cent', () => {
     expect(text).toMatch(/In mutual funds ₹19\.00 L 31% of total/);
     expect(text).toMatch(/Today’s change ▲ \+₹8,000/);
-    expect(text).toMatch(/Profit \+₹4\.00 L \(\+26\.7% overall\)/);
+    expect(text).toMatch(/Profit \+₹4\.00 L \(\+26\.7%\)/);
   });
 
   it('draws a fall in red with a down arrow and a true minus sign', () => {
@@ -647,7 +647,7 @@ describe('the family figures of money words v6 (from Home’s model)', () => {
     },
   };
   const LINES = [
-    'Net worth ₹3,44,25,616 · Today’s change +₹37,397 (+0.11%) · Earned this FY +₹19,63,340 · Saved this FY +₹12,50,000',
+    'Net worth ₹3,44,25,616 · Today’s change +₹37,397 (+0.11%) · Earned this FY +₹19,63,340 (+5.30%) · Saved this FY +₹12,50,000',
     'Own money ₹2,47,24,505 · Lifetime profit +₹97,01,111 (+39.2% overall) · XIRR on own money 6.65% · Earning rate now 7.66%',
     'Fixed deposits ₹1,95,99,590 (Profit +₹14,19,728, XIRR 7.59%) · Mutual funds ₹47,42,739 (Profit +₹8,39,530, XIRR 12.56%) · Savings ₹96,37,907 (5.74%)',
     'Maturing in the next 30 days: ₹36,00,000',
@@ -687,11 +687,9 @@ describe('the family figures of money words v6 (from Home’s model)', () => {
     expect(text).toMatch(/Lifetime profit ▲ \+₹97,01,111 \(\+39\.2% overall\)/);
     expect(text).toMatch(/XIRR on own money 6\.65%/);
     expect(text).toMatch(/Earning rate now 7\.66%/);
+    expect(text).toMatch(/In FDs ₹1\.96 Cr .*Profit \+₹14\.20 L \(\+7\.8%\) XIRR 7\.59% a year/);
     expect(text).toMatch(
-      /In FDs ₹1\.96 Cr .*Profit \+₹14\.20 L \(\+7\.8% overall\) XIRR 7\.59% a year/,
-    );
-    expect(text).toMatch(
-      /In mutual funds ₹47\.43 L .*Profit \+₹8\.40 L \(\+21\.5% overall\) XIRR 12\.56% a year/,
+      /In mutual funds ₹47\.43 L .*Profit \+₹8\.40 L \(\+21\.5%\) XIRR 12\.56% a year/,
     );
     expect(text).toMatch(/In savings ₹96\.38 L .*Rate earned 5\.74% a year/);
     expect(text).toContain('Maturing in the next 30 days: ₹36,00,000');
@@ -727,5 +725,40 @@ describe('the family figures of money words v6 (from Home’s model)', () => {
     const l = familyLines(down.wealth!.total, down.wealth!.today, down.family!);
     expect(l[1]).toContain('Lifetime profit −₹1,20,500 (−0.5% overall)');
     expect(strip(buildDigestEmail(down).html)).toMatch(/Lifetime profit ▼ −₹1,20,500/);
+  });
+
+  it('adds what the last 7 and 30 days earned, Home’s figures, under Today’s change', () => {
+    const tile = (label: string, amount: number, pct: number) => ({
+      label,
+      amount,
+      pct,
+      estimated: false,
+      empty: false,
+    });
+    const withWeek = withHome(base(), {
+      ...home,
+      earnedLast: [tile('Last 7 days', 152_340, 0.0045), tile('Last 30 days', 640_120, 0.0188)],
+    });
+    expect(withWeek.family!.earnedLast).toEqual([
+      { label: 'Earned, last 7 days', amount: 152_340, pct: 0.0045, estimated: false },
+      { label: 'Earned, last 30 days', amount: 640_120, pct: 0.0188, estimated: false },
+    ]);
+    const mail = buildDigestEmail(withWeek);
+    const text = strip(mail.html);
+    expect(text).toMatch(/Earned, last 7 days ▲ \+₹1,52,340 \(\+0\.45%\)/);
+    expect(text).toMatch(/Earned, last 30 days ▲ \+₹6,40,120 \(\+1\.88%\)/);
+    expect(text).toMatch(/Earned this FY ▲ \+₹19,63,340 \(\+5\.30%\)/);
+    expect(text).toMatch(/Saved this FY ▲ \+₹12,50,000/);
+    // the footnote does not repeat the month
+    expect(text).not.toMatch(/Earned, last 30 days: /);
+    expect(mail.text.split('\n').find((l) => l.startsWith('Net worth'))).toBe(
+      'Net worth ₹3,44,25,616 · Today’s change +₹37,397 (+0.11%) · Earned, last 7 days +₹1,52,340 (+0.45%) · Earned, last 30 days +₹6,40,120 (+1.88%) · Earned this FY +₹19,63,340 (+5.30%) · Saved this FY +₹12,50,000',
+    );
+    // a period with nothing worked out is left out
+    const none = withHome(base(), {
+      ...home,
+      earnedLast: [{ ...tile('Last 7 days', 0, 0), empty: true }],
+    });
+    expect(none.family!.earnedLast).toEqual([]);
   });
 });

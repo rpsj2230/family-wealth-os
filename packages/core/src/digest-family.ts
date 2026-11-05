@@ -9,6 +9,7 @@ import type { DigestInput } from './digest';
 import { inrExact, MINUS, plainPct, signedPct } from './digest-format';
 import type { DigestWealth } from './digest-wealth';
 import type { ClassCard, HomeExtras, HomeGrowth } from './home';
+import type { HeadlineTile } from './position';
 import { PERCENT_KIND, TERMS } from './terms';
 
 /** The part of Home's model the summary reads. `HomeModel` (web) satisfies it. */
@@ -23,7 +24,13 @@ export interface HomeFigures {
   };
   growth: Pick<HomeGrowth, 'all' | 'fd' | 'funds' | 'savings' | 'own'>;
   extras: Pick<HomeExtras, 'earnedFy' | 'maturing30'> & Partial<Pick<HomeExtras, 'savedFy'>>;
+  /** what was earned in the last N days (the e-mail's week and month), when Home was asked for them */
+  earnedLast?: Pick<HeadlineTile, 'label' | 'amount' | 'pct' | 'estimated' | 'empty'>[];
 }
+
+/** "Earned, last 7 days": Home's word for a period's profit, and the period. */
+export const earnedLabel = (period: string) =>
+  `${TERMS.earned.label}, ${period.charAt(0).toLowerCase()}${period.slice(1)}`;
 
 /** A kind of holding as the summary's third line shows it. */
 export interface DigestHolding {
@@ -36,6 +43,8 @@ export interface DigestHolding {
 export interface DigestFamily {
   /** Earned this FY; null before the ledger reaches this financial year */
   earnedFy: { amount: number; pct: number | null } | null;
+  /** earned in the last 7 and 30 days (Settings: digest), the same figure as Home's "Last N days"; empty when not worked out */
+  earnedLast?: { label: string; amount: number; pct: number | null; estimated: boolean }[];
   /** Saved this FY (money in less money out since 1 April); null before the ledger reaches this financial year */
   /** Saved this FY, and of it the salary saved (salary − expenses) */
   savedFy?: { amount: number; salary?: number } | null;
@@ -63,6 +72,14 @@ export function familyFromHome(h: HomeFigures): DigestFamily {
   const t = h.capital.totals;
   return {
     earnedFy: ef ? { amount: ef.total, pct: ef.pct } : null,
+    earnedLast: (h.earnedLast ?? [])
+      .filter((t) => !t.empty)
+      .map((t) => ({
+        label: earnedLabel(t.label),
+        amount: t.amount,
+        pct: t.pct,
+        estimated: t.estimated,
+      })),
     savedFy: h.extras.savedFy
       ? { amount: h.extras.savedFy.total, salary: h.extras.savedFy.salary }
       : null,
@@ -132,7 +149,14 @@ export function familyParts(
     worth.push(
       `${TERMS.todayChange.label} ${signedExact(today.amount)}${today.pct !== null ? ` (${signedPct(today.pct, 2)})` : ''}`,
     );
-  if (f.earnedFy) worth.push(`${TERMS.earnedFy.label} ${signedExact(f.earnedFy.amount)}`);
+  for (const e of f.earnedLast ?? [])
+    worth.push(
+      `${e.label} ${signedExact(e.amount)}${e.pct !== null ? ` (${signedPct(e.pct, 2)})` : ''}`,
+    );
+  if (f.earnedFy)
+    worth.push(
+      `${TERMS.earnedFy.label} ${signedExact(f.earnedFy.amount)}${f.earnedFy.pct !== null ? ` (${signedPct(f.earnedFy.pct, 2)})` : ''}`,
+    );
   if (f.savedFy) worth.push(`${TERMS.savedFy.label} ${signedExact(f.savedFy.amount)}`);
   const own: string[] = [];
   if (f.own) {
@@ -163,7 +187,7 @@ export function familyParts(
 
 /**
  * The four lines at the top of the plain text and the WhatsApp message (money words v6):
- *   Net worth · Today's change · Earned this FY
+ *   Net worth · Today's change · Earned, last 7 days · Earned, last 30 days · Earned this FY · Saved this FY
  *   Own money · Lifetime profit (overall) · XIRR on own money · Earning rate now
  *   Fixed deposits (Profit, XIRR) · Mutual funds (Profit, XIRR) · Savings (rate earned)
  *   Maturing in the next 30 days

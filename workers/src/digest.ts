@@ -40,7 +40,7 @@ import {
 // Home's own loader and model, so the summary's money figures are Home's to the rupee (net worth, today's change, earned this FY,
 // own money, lifetime profit, the XIRRs, the earning rate now, what matures in 30 days). It reads through a client that sees only
 // the one household, as Row Level Security does for a signed-in member.
-import { loadHome } from '../../apps/web/lib/home-data';
+import { readHome } from '../../apps/web/lib/home-data';
 import { runInactivityAlert } from './inactivity';
 
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SMTP_USER, SMTP_APP_PASSWORD, APP_URL } =
@@ -255,11 +255,16 @@ const store: DigestStore = {
         (s.data as { include_retirement?: boolean | null } | null)?.include_retirement ?? true,
       includeGoals: (s.data as { include_goals?: boolean | null } | null)?.include_goals ?? true,
     });
-    let home: Awaited<ReturnType<typeof loadHome>> = null;
+    let home: Awaited<ReturnType<typeof readHome>> = null;
     try {
-      home = await loadHome(
-        householdClient(db, householdId) as unknown as Parameters<typeof loadHome>[0],
+      // Home's model straight from the database (the page's cache needs a signed-in browser, which a job has not), with the week's
+      // and the month's "earned in the last N days" (Settings: digest)
+      const dig = (await loadSettings(db, householdId)).config.digest;
+      home = await readHome(
+        householdClient(db, householdId) as unknown as Parameters<typeof readHome>[0],
         '1Y',
+        undefined,
+        { earnedDays: [dig.weekDays, dig.monthDays] },
       );
       // totals only: whether Home's net worth is the one the summary read itself
       console.log(

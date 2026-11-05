@@ -1,4 +1,5 @@
 import {
+  DEFAULT_CONFIG,
   buildBankBlocks,
   buildSources,
   personStyles,
@@ -49,10 +50,29 @@ export function loadHome(
   return versioned('home', [range, movement ?? null], () => readHome(supabase, range, movement));
 }
 
-async function readHome(
+/**
+ * Home's model for the daily summary as the app shows it (the e-mail preview, the WhatsApp text): with the week's and the month's
+ * "earned in the last N days" (Settings: digest), reused while nothing in the database changed, like Home.
+ */
+export async function loadHomeForDigest(supabase: Supabase): Promise<HomeModel | null> {
+  const dig =
+    (await loadSettings(supabase as unknown as SupabaseClient).catch(() => null))?.config.digest ??
+    DEFAULT_CONFIG.digest;
+  const days = [dig.weekDays, dig.monthDays];
+  return versioned('home-digest', days, () =>
+    readHome(supabase, '1Y', undefined, { earnedDays: days }),
+  );
+}
+
+/**
+ * Home's model read straight from the database, with no page cache: for a job outside a signed-in page (the daily e-mail), which has
+ * its own database client and no browser session. `earnedDays` adds "earned in the last N days" figures.
+ */
+export async function readHome(
   supabase: Supabase,
   range: HomeRange,
   movement?: { key: MovementKey; custom?: { from?: string; to?: string } },
+  opts: { earnedDays?: number[] } = {},
 ): Promise<HomeModel | null> {
   const loaded = await loadPortfolio(supabase);
   const { today, assetRows, obsRows, fdRows, ownerName, portfolio, marketDates } = loaded;
@@ -293,5 +313,5 @@ async function readHome(
       null,
     ),
   };
-  return buildHome(input);
+  return buildHome(opts.earnedDays ? { ...input, earnedDays: opts.earnedDays } : input);
 }

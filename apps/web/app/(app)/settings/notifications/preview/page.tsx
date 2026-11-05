@@ -6,7 +6,7 @@ import { DigestFrames } from '@/components/DigestFrames';
 import { PageHead } from '@/components/PageHead';
 import { niceDate } from '@/lib/dates';
 import { loadContext } from '@/lib/data';
-import { loadHome } from '@/lib/home-data';
+import { loadHomeForDigest } from '@/lib/home-data';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,7 +35,7 @@ export default async function DigestPreviewPage() {
       includeRetirement: set?.include_retirement ?? true,
       includeGoals: set?.include_goals ?? true,
     }),
-    loadHome(supabase, '1Y').catch(() => null),
+    loadHomeForDigest(supabase).catch(() => null),
   ]);
   const email = buildDigestEmail(withHome(input, home));
   return (
