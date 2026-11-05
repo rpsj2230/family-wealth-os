@@ -40,6 +40,15 @@ const seed = () =>
         amount: 27_748,
         superseded_by: null,
       },
+      // a figure typed on the day of the last line
+      {
+        id: 'o-day',
+        asset_id: 'held',
+        kind: 'balance',
+        as_of: '2026-10-31',
+        amount: 25_000,
+        superseded_by: null,
+      },
     ],
   });
 
@@ -62,6 +71,7 @@ describe("an account held in someone else's name", () => {
     // the past share stays; the later sheet figure gives way to the download
     expect(obs.find((o) => o.id === 'o-old')!.superseded_by).toBeNull();
     expect(obs.find((o) => o.id === 'o-sheet')!.superseded_by).toBe(added.id);
+    expect(obs.find((o) => o.id === 'o-day')!.superseded_by).toBe(added.id);
     // no month-end balance from the holder's own money
     expect(obs.filter((o) => o.source === 'statement')).toHaveLength(1);
   });
