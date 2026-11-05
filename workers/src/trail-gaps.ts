@@ -107,6 +107,81 @@ async function main() {
     );
   }
 
+  // with OUT set: the lines around each of the largest gaps (dates, amounts, balances, what each is), for the household to answer;
+  // written to a file the run keeps for one day, never to the log
+  if (process.env.OUT) {
+    const { writeFileSync } = await import('node:fs');
+    const day = (d: string, n: number) => {
+      const x = new Date(`${d}T00:00:00Z`);
+      x.setUTCDate(x.getUTCDate() + n);
+      return x.toISOString().slice(0, 10);
+    };
+    const around = (
+      assetId: string | null | undefined,
+      date: string,
+      before: number,
+      after: number,
+    ) =>
+      !assetId
+        ? []
+        : t.lines
+            .filter(
+              (l) =>
+                l.asset_id === assetId &&
+                l.txn_on >= day(date, -before) &&
+                l.txn_on <= day(date, after),
+            )
+            .map((l) => ({
+              date: l.txn_on,
+              amount: l.amount,
+              balance: (l as { balance?: number | null }).balance ?? null,
+              cls: t.classified.get(l.id)?.cls ?? null,
+              to: name(t.classified.get(l.id)?.counterpart ?? null),
+              narration: l.narration.slice(0, 90),
+            }));
+    const first = (assetId: string) =>
+      t.lines
+        .filter((l) => l.asset_id === assetId)
+        .reduce<string | null>((m, l) => (!m || l.txn_on < m ? l.txn_on : m), null);
+    const detail = gaps.slice(0, 30).map((p) => {
+      const n = c.nodes.get(p.node);
+      const assetId = n?.assetId ?? p.assetId ?? null;
+      const a = loaded.assetRows.find((x) => x.id === assetId);
+      const fd =
+        a?.type === 'fixed_deposit' ? loaded.fdRows.find((f) => f.asset_id === a.id) : null;
+      // a deposit's own account: the owner's accounts at the same bank
+      const accounts = fd
+        ? loaded.assetRows.filter(
+            (x) =>
+              x.type === 'bank_account' &&
+              x.owner_id === a!.owner_id &&
+              x.institution_id === a!.institution_id,
+          )
+        : [];
+      return {
+        kind: p.kind,
+        step: t.classified.get(p.node)?.cls ?? n?.kind ?? null,
+        date: n?.date ?? p.date,
+        holding: name(assetId),
+        amount: Math.round(p.amount),
+        firstStatement: assetId && !fd ? first(assetId) : null,
+        deposit: fd
+          ? {
+              principal: Number(fd.principal),
+              booked: fd.booked_on,
+              maturity: fd.maturity_on,
+            }
+          : null,
+        lines: fd
+          ? accounts.flatMap((x) =>
+              around(x.id, fd.booked_on, 10, 10).map((l) => ({ account: name(x.id), ...l })),
+            )
+          : around(assetId, n?.date ?? p.date ?? '', 40, 3),
+      };
+    });
+    writeFileSync(process.env.OUT, JSON.stringify(detail, null, 1));
+  }
+
   // 1. every bank account: statements on file, Wise transfers into it, lines in and out
   console.log('\n== Bank accounts: statements and Wise transfers (counts and dates only)');
   const remits = await db.from('remittances').select('id, received_on, to_asset_id, to_basis');

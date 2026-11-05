@@ -20,3 +20,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @fwos/workers trail-gaps
+        env:
+          OUT: ${{ runner.temp }}/trail-detail.json
+      # the lines around the largest gaps, for the household to answer: kept one day, never in the log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trail-detail
+          path: ${{ runner.temp }}/trail-detail.json
+          retention-days: 1
