@@ -1,0 +1,35 @@
+name: Net worth change (read-only)
+# Manual: why net worth moved since the last daily snapshot. Reads only; the log shows totals by kind, the detail is a one-day artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      since:
+        description: 'list record changes since (ISO time, UTC); empty = start of today'
+        required: false
+        type: string
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_URL: https://imrrsvpqdazjojeescwl.supabase.co
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SINCE: ${{ inputs.since }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @fwos/workers nw-diff
+        env:
+          OUT: ${{ runner.temp }}/nw-diff.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nw-diff
+          path: ${{ runner.temp }}/nw-diff.json
+          retention-days: 1

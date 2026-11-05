@@ -43,7 +43,8 @@
     "mail-check": "tsx src/mail-check.ts",
     "held-match": "tsx src/held-match.ts",
     "deposit-merge": "tsx src/deposit-merge.ts",
-    "lines-check": "tsx src/lines-check.ts"
+    "lines-check": "tsx src/lines-check.ts",
+    "nw-diff": "tsx src/nw-diff.ts"
   },
   "dependencies": {
     "@fwos/core": "workspace:*",
