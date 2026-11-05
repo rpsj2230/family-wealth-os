@@ -11,7 +11,7 @@
  *
  * The AI is a chain of keys (see `ai-chain`): when one fails the next is asked, and a key refused earlier in the run is not asked again.
  */
-import { alertMovement } from './alert-line';
+import { alertMovement, isPayeeConfirmation } from './alert-line';
 import { answeredBy, callAi, type AiChain } from './ai-chain';
 import type { AiPurpose } from './ai-usage';
 import {
@@ -573,6 +573,17 @@ export async function runInbox(
       }
 
       // a movement alert that gives no balance (many UPI and card alerts): the movement still becomes a line of the account, by rule
+      // the bank telling you the person you paid has the money: no movement on your account (the debit has its own alert)
+      if (parsed.kind === 'unknown' && bankForDomain(domain) && isPayeeConfirmation(m.text)) {
+        await log({
+          outcome: 'ignored',
+          reason:
+            'a note that your payment reached the person paid; the debit itself is read from its own alert',
+          reading: null,
+          assetId: null,
+        });
+        continue;
+      }
       if (parsed.kind === 'unknown' && io.addAlertLine) {
         const mv = alertMovement(m.text);
         const at = mv

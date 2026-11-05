@@ -24,7 +24,8 @@ export function fakeDb(
     private filters: Filter[] = [];
     private cap = Infinity;
     private skip = 0;
-    private op: 'select' | 'insert' | 'update' | 'delete' = 'select';
+    private op: 'select' | 'insert' | 'update' | 'delete' | 'upsert' = 'select';
+    private conflict: { cols: string[]; ignore: boolean } | null = null;
     private payload: unknown;
     constructor(private readonly table: string) {}
     select() {
@@ -33,6 +34,15 @@ export function fakeDb(
     insert(v: Row | Row[]) {
       this.op = 'insert';
       this.payload = v;
+      return this;
+    }
+    upsert(v: Row | Row[], o: { onConflict?: string; ignoreDuplicates?: boolean } = {}) {
+      this.op = 'upsert';
+      this.payload = v;
+      this.conflict = {
+        cols: (o.onConflict ?? 'id').split(',').map((c) => c.trim()),
+        ignore: !!o.ignoreDuplicates,
+      };
       return this;
     }
     update(v: Row) {
@@ -59,6 +69,14 @@ export function fakeDb(
       this.filters.push((r) => typeof r[col] === 'string' && re.test(r[col] as string));
       return this;
     }
+    neq(col: string, val: unknown) {
+      this.filters.push((r) => r[col] !== val);
+      return this;
+    }
+    lte(col: string, val: unknown) {
+      this.filters.push((r) => String(r[col]) <= String(val));
+      return this;
+    }
     gte(col: string, val: unknown) {
       this.filters.push((r) => String(r[col]) >= String(val));
       return this;
@@ -81,8 +99,24 @@ export function fakeDb(
       log.push({ table: this.table, op: this.op, value: this.payload });
       if (this.op === 'insert') {
         const add = (Array.isArray(this.payload) ? this.payload : [this.payload]) as Row[];
-        for (const r of add) t.push({ id: `${this.table}-${++seq}`, ...r });
-        return { data: null, error: null };
+        const made = add.map((r) => ({ id: `${this.table}-${++seq}`, ...r }));
+        t.push(...made);
+        return { data: made.map((r) => ({ ...r })), error: null };
+      }
+      if (this.op === 'upsert') {
+        const add = (Array.isArray(this.payload) ? this.payload : [this.payload]) as Row[];
+        const made: Row[] = [];
+        for (const r of add) {
+          const same = t.find((x) => this.conflict!.cols.every((c) => x[c] === r[c]));
+          if (same) {
+            if (!this.conflict!.ignore) Object.assign(same, r);
+            continue;
+          }
+          const n = { id: `${this.table}-${++seq}`, ...r };
+          t.push(n);
+          made.push({ ...n });
+        }
+        return { data: made, error: null };
       }
       if (this.op === 'update') {
         for (const r of hit()) Object.assign(r, this.payload as Row);
@@ -99,6 +133,13 @@ export function fakeDb(
           .map((r) => ({ ...r })),
         error: null,
       };
+    }
+    /** the first row, or null (maybeSingle); single is the same here */
+    maybeSingle(): PromiseLike<{ data: Row | null; error: null }> {
+      return Promise.resolve(this.run()).then((r) => ({ data: r.data?.[0] ?? null, error: null }));
+    }
+    single(): PromiseLike<{ data: Row | null; error: null }> {
+      return this.maybeSingle();
     }
     then<A, B>(
       ok?: ((v: { data: Row[] | null; error: null }) => A | PromiseLike<A>) | null,

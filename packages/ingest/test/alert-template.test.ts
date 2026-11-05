@@ -19,7 +19,9 @@ describe('every built-in format reads its own sample', () => {
       if (t.kind === 'balance') {
         expect(f!.account).toMatch(/^\d{4}$/);
         expect(f!.balance).toBeGreaterThan(0);
-        expect(f!.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        // a format without {date} takes the day the e-mail arrived (IndusInd prints none)
+        if (/\{date\}/.test(t.template)) expect(f!.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        else expect(f!.date).toBeNull();
       } else {
         expect(f!.amount).toBeGreaterThan(0);
         expect(f!.account ?? f!.deposit).toMatch(/^\d{4}$/);
@@ -83,7 +85,7 @@ describe('readWithTemplate', () => {
 describe('templateProblems', () => {
   it('names what is missing for each kind, and unknown parts', () => {
     expect(templateProblems({ kind: 'balance', template: 'balance is {balance}' })).toEqual(
-      expect.arrayContaining(['a balance format needs {account}', 'a balance format needs {date}']),
+      expect.arrayContaining(['a balance format needs {account}']),
     );
     expect(templateProblems({ kind: 'payout', template: 'credited to A/c {account}' })).toContain(
       'a payout format needs {amount}',

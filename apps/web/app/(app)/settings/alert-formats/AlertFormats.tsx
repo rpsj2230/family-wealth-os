@@ -501,7 +501,8 @@ export function AlertFormats({
             <dt>{'{date}'}</dt>
             <dd>
               The day, however the bank prints it (01-NOV-2026, 01/11/2026, NOV 01, 2026, 01Nov26),
-              a time after it allowed.
+              a time after it allowed. Leave it out when the bank prints no date: the day the e-mail
+              arrived is used.
             </dd>
           </div>
           <div>
@@ -512,7 +513,8 @@ export function AlertFormats({
         <p className="muted small">
           Everything else is matched as written, ignoring capitals, spacing and small punctuation,
           so “A/C. No.” also matches “A/C No:”. A payout format needs {'{amount}'} and {'{account}'}{' '}
-          or {'{deposit}'}; a balance format needs {'{account}'}, {'{date}'} and {'{balance}'}.
+          or {'{deposit}'}; a balance format needs {'{account}'} and {'{balance}'} (and {'{date}'}{' '}
+          when the e-mail prints one).
         </p>
         <div className="afactions">
           <button type="button" className="btn" onClick={() => setAdding('blank')}>

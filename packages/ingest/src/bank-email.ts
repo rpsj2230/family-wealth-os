@@ -227,7 +227,7 @@ export function movementAlertAccount(e: EmailInput): BalanceReading | null {
   if (!bank) return null;
   const text = e.text.replace(/\s+/g, ' ');
   const acct =
-    /\b(?:a\/c|acct|account)(?:\s*(?:no\.?|number|ending(?:\s+with)?))?\s*[:#]?\s*[Xx*]*(\d{3,6})\b/i.exec(
+    /\b(?:a\/c|acct|account)(?:\s*(?:no\.?|number|ending(?:\s+with)?))?\s*[:#]?\s*(?:\d{0,6}[Xx*]+)?(\d{3,6})\b/i.exec(
       text,
     );
   if (!acct) return null;
@@ -294,7 +294,9 @@ export function parseBankEmail(
     const own = templateForBank(t.bank, sender);
     if (!own && !t.anySender) continue;
     const f = readWithTemplate(t.template, text);
-    if (!f || f.account === null || f.balance === null || !f.date) continue;
+    // a format without {date} (IndusInd's balance e-mail prints none) takes the day the e-mail arrived
+    const date = f?.date ?? (/\{date\}/i.test(t.template) ? null : e.receivedOn || null);
+    if (!f || f.account === null || f.balance === null || !date) continue;
     return {
       kind: 'balance',
       reading: {
@@ -302,7 +304,7 @@ export function parseBankEmail(
         last4: f.account,
         amount: f.balance,
         currency: 'INR',
-        asOf: f.date,
+        asOf: date,
         source: 'rule',
         senderVerified: own,
         templateId: t.id,

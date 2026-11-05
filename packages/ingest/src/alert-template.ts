@@ -4,11 +4,12 @@
  *
  *   An amount of INR {amount} has been credited to your A/C. No. {account} on {date}{skip}Available Balance on {date} is INR {balance}
  *
- *   {account}  the account's number, masked or not ("XX1234", "****1234"): its last four digits are kept
+ *   {account}  the account's number, masked or not ("XX1234", "****1234", "16XXXXX5400"): its last four digits are kept
  *   {deposit}  a deposit's own number, the same way
  *   {amount}   the money moved (paid back, for a payout)
  *   {balance}  the balance after it
- *   {date}     the day, in any of the ways banks print it ("01-NOV-2026", "01/11/2026", "NOV 01, 2026", "01Nov26"), a time after it allowed
+ *   {date}     the day, in any of the ways banks print it ("01-NOV-2026", "01/11/2026", "NOV 01, 2026", "01Nov26"), a time after it allowed;
+ *              a balance format without it takes the day the e-mail arrived (IndusInd's balance e-mail prints no date)
  *   {skip}     any words in between (up to about 400 characters)
  *
  * Everything else is matched as written, ignoring capitals, spacing and small punctuation (". : , ; # -"), so "A/C. No." also matches
@@ -50,7 +51,8 @@ export interface TemplateFields {
 export const PLACEHOLDERS = ['account', 'deposit', 'amount', 'balance', 'date', 'skip'] as const;
 type Placeholder = (typeof PLACEHOLDERS)[number];
 
-const NUMBER = String.raw`[Xx*]*\s*(\d{3,})`;
+// masked as "XX1234" or "****1234", with the first digits shown as "16XXXXX5400", or not masked at all
+const NUMBER = String.raw`(?:\d{0,6}[Xx*]+\s*)?(\d{3,})`;
 const MONEY = String.raw`(?:(?:INR|Rs\.?|₹)\s*){0,2}([\d,]+(?:\.\d{1,2})?)`;
 const DATE = String.raw`(\d{1,2}[-/\s](?:[A-Za-z]{3,9}|\d{1,2})[-/\s]\d{2,4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4}|\d{1,2}[A-Za-z]{3}\d{2,4})(?:[\s-]+(?:at\s+)?\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?)?`;
 const PART: Record<Placeholder, string> = {
@@ -62,7 +64,10 @@ const PART: Record<Placeholder, string> = {
   skip: String.raw`[\s\S]{0,400}?`,
 };
 
-/** What each kind must read: a balance needs the account, the day and the balance; a payout needs the amount and a number. */
+/**
+ * What each kind must read: a balance needs the account and the balance (the day too, unless the e-mail itself is dated: without
+ * {date} the day it arrived is used); a payout needs the amount and a number.
+ */
 export function templateProblems(t: Pick<AlertTemplate, 'kind' | 'template'>): string[] {
   const out: string[] = [];
   const found = [...t.template.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!.toLowerCase());
@@ -75,7 +80,6 @@ export function templateProblems(t: Pick<AlertTemplate, 'kind' | 'template'>): s
   if (t.kind === 'balance') {
     if (!has('account')) out.push('a balance format needs {account}');
     if (!has('balance')) out.push('a balance format needs {balance}');
-    if (!has('date')) out.push('a balance format needs {date}');
   } else {
     if (!has('amount')) out.push('a payout format needs {amount}');
     if (!has('account') && !has('deposit'))
@@ -267,6 +271,42 @@ Your Jana Bank A/c no. XX7777 is credited with INR 112.00 on 30-SEP-2026.
 Info: CASA Credit Interest Capi
 
 Your account balance is INR 112.00.`,
+  }),
+
+  B({
+    id: 'indusind-balance',
+    bank: 'INDUSIND',
+    kind: 'balance',
+    name: 'IndusInd credit / debit with balance',
+    // the e-mail prints no date: the day it arrived is used
+    template:
+      'Account No. {account} has been {skip}The balance available in your Account is INR {balance}',
+    sample: `Dear Customer,
+
+Thank you for banking with us.
+
+Your IndusInd Bank Account No. 16XXXXXX5400 has been Credited for INR 800,000.00 towards R/IDFBR00000000000000000000/IDFB0010201/SOMEONE.
+
+The balance available in your Account is INR 810,558.44.
+
+For any further assistance or guidance, please contact your Relationship Manager.`,
+  }),
+
+  B({
+    id: 'au-balance',
+    bank: 'AU',
+    kind: 'balance',
+    name: 'AU Small Finance credit / debit alert',
+    template:
+      'Account ending with {account}{skip}Clear balance in account is Rs. {balance} as on {date}',
+    sample: `Debit Alert
+Dear SOMEONE,
+Account ending with XXXXXXXXXX7787 debited for Rs. 2,00,000.00, transaction info IBR IMPS Transfer . Clear balance in account is Rs. 96.76 as on 20-JUN-2025, 16:04.
+
+NOTE: Please contact the nearest branch or call 1800 313 313 for queries if not done by you.
+
+Yours truly,
+AU Small Finance Bank Ltd.`,
   }),
 
   // payouts: a deposit paid back. The ones marked unverified were written from the bank's credit-alert format, not a real payout

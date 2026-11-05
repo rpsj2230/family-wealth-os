@@ -437,6 +437,35 @@ export async function saveAlertLine(
     l.balance === null && l.messageId
       ? `${balanceKey!.replace(/\|\d+$/, '')}|m${messageKey(l.messageId)}`
       : balanceKey!;
+  // The same movement told twice: some banks (IndusInd) send a short alert without the balance and, minutes later, a longer e-mail
+  // with it. On the same account, day and amount, the two are one line: the short one takes the balance when the long one comes, and a
+  // short one after the long one adds nothing.
+  const amount = Math.round(l.amount * 100) / 100;
+  const { data: twinRows } = await db
+    .from('statement_lines')
+    .select('id, balance, narration')
+    .eq('household_id', householdId)
+    .eq('statement_id', st!.id)
+    .eq('txn_on', l.date)
+    .eq('amount', amount);
+  const twins = (twinRows ?? []) as { id: string; balance: number | null; narration: string }[];
+  if (l.balance === null && twins.some((t) => t.balance !== null)) return false;
+  const short = l.balance !== null ? twins.find((t) => t.balance === null) : undefined;
+  if (short && !twins.some((t) => t.balance === l.balance)) {
+    const words = cleanNarration(`ALERT ${l.amount < 0 ? 'DEBIT' : 'CREDIT'} ${l.words}`);
+    const { error: upErr } = await db
+      .from('statement_lines')
+      .update({
+        balance: l.balance,
+        line_key: key,
+        ...(words.length > short.narration.length ? { narration: words } : {}),
+      })
+      .eq('id', short.id);
+    if (upErr) throw new Error(`alert line: ${upErr.message}`);
+    if (l.date >= st!.to_on)
+      await db.from('bank_statements').update({ closing: l.balance }).eq('id', st!.id);
+    return true;
+  }
   const { data: added, error } = await db
     .from('statement_lines')
     .upsert(
@@ -445,7 +474,7 @@ export async function saveAlertLine(
         statement_id: st!.id,
         asset_id: l.assetId,
         txn_on: l.date,
-        amount: Math.round(l.amount * 100) / 100,
+        amount,
         balance: l.balance,
         narration: cleanNarration(`ALERT ${l.amount < 0 ? 'DEBIT' : 'CREDIT'} ${l.words}`),
         line_key: key,
