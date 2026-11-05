@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { dateToSerial } from '../src/sheet-grid';
 import { classifyRegisterRow, fdNumberIn, foreignNoteIn, parseGroup } from '../src/sheet-rows';
 import {
+  goalText,
   layoutOf,
   planSheetSync,
+  sameGoals,
   registerEnd,
   withFdNumber,
   withForeignNote,
@@ -249,6 +251,46 @@ describe('matching rows to assets', () => {
     expect(w.F4).toBe(20);
   });
 
+  it("writes a fund's goals from the app, several separated by commas, and leaves a matching cell alone", async () => {
+    const rows = build({
+      3: {
+        A: 'SIP - Kiran (Asha)',
+        B: 'Alpha Fund',
+        D: { d: '2024-01-10' },
+        E: 'SIP Kiran Education',
+        F: 1,
+      },
+      4: {
+        B: 'Beta Fund',
+        D: { d: '2024-02-20' },
+        E: 'SIP Kiran Marriage, SIP Kiran Education',
+        F: 2,
+      },
+      5: { B: 'Gamma Fund', D: { d: '2024-03-01' }, E: 'SIP Retirement', F: 3 },
+    });
+    const mk = (id: string, name: string, started: string, goals: string[]): SyncAsset => ({
+      ...appAssets().find((a) => a.kind === 'fund')!,
+      id,
+      owner: 'Asha',
+      names: [name],
+      value: 10,
+      fund: { invested: null, startedOn: started, stopped: false, goals },
+    });
+    const { w } = await writesOf(
+      [
+        mk('a', 'Alpha Fund', '2024-01-10', ['Kiran Education', 'Kiran Marriage']),
+        // the same two goals in another order: nothing to write
+        mk('b', 'Beta Fund', '2024-02-20', ['Kiran Education', 'Kiran Marriage']),
+        // no goal in the app: the sheet's stays
+        mk('c', 'Gamma Fund', '2024-03-01', []),
+      ],
+      rows,
+    );
+    expect(w.E3).toBe('SIP Kiran Education, SIP Kiran Marriage');
+    expect(w.E4).toBeUndefined();
+    expect(w.E5).toBeUndefined();
+  });
+
   it('leaves a sheet line with no matching asset alone and lists it', async () => {
     const assets = appAssets().filter((a) => a.last4 !== '5555');
     const { plan, w } = await writesOf(assets);
@@ -472,5 +514,24 @@ describe('text of the notes', () => {
       'Auto renew. FD Number : 999-1, 222-1',
     );
     expect(withFdNumber('Lounge card', '999-1')).toBe('Lounge card\nFD Number : 999-1');
+  });
+});
+
+describe('the goal column', () => {
+  it('writes each goal as "SIP <goal>", several separated by commas', () => {
+    expect(goalText(['Advika Education'])).toBe('SIP Advika Education');
+    expect(goalText(['Advika Education', ' Retirement ', 'SIP Advika Marriage'])).toBe(
+      'SIP Advika Education, SIP Retirement, SIP Advika Marriage',
+    );
+    expect(goalText(['Retirement', 'Retirement'])).toBe('SIP Retirement');
+    expect(goalText([])).toBeNull();
+    expect(goalText(undefined)).toBeNull();
+  });
+
+  it('two cells name the same goals whatever their order, case or spacing', () => {
+    expect(
+      sameGoals('SIP Retirement,  sip advika education', 'SIP Advika Education, SIP Retirement'),
+    ).toBe(true);
+    expect(sameGoals('SIP Retirement', 'SIP Retirement, SIP Advika Education')).toBe(false);
   });
 });

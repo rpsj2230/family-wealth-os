@@ -70,7 +70,16 @@ export interface SyncAsset {
     /** the full deposit number */
     ref: string | null;
   } | null;
-  fund: { invested: number | null; startedOn: string | null; stopped: boolean } | null;
+  fund: {
+    invested: number | null;
+    startedOn: string | null;
+    stopped: boolean;
+    /**
+     * the goals the fund is set aside for in the app (Goals), by name ("Advika Education"); the sheet writes each as "SIP <name>",
+     * several separated by commas. Absent or empty: the sheet's goal is left as it is.
+     */
+    goals?: string[];
+  } | null;
   loan: { counterparty: string; lentOn: string | null } | null;
 }
 
@@ -1050,6 +1059,9 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
         if (a.fund.startedOn) want('D', { kind: 'date', iso: a.fund.startedOn });
         if (a.fund.stopped && !/\(STOPPED\)/i.test(r.b) && !renamed.has(r))
           want('B', { kind: 'text', v: `(STOPPED) ${r.b}` });
+        // the goals, written only when the sheet names a different set (its own order and spacing are kept otherwise)
+        const goals = goalText(a.fund.goals);
+        if (goals && !sameGoals(str(r.e), goals)) want('E', { kind: 'text', v: goals });
       }
     } else if (a.kind === 'loan') {
       if (a.value !== null) want('F', { kind: 'money', v: round2(a.value) });
@@ -1301,9 +1313,10 @@ function newRowCells(
     return { cells: out };
   }
   if (a.kind === 'fund' && a.fund && a.value !== null) {
-    // the goal ("SIP Advika Education") is the group's: it can only be copied when the group's funds all share one
+    // the goal ("SIP Advika Education"): the fund's own from the app; else the group's, when the group's funds all share one
+    const own = goalText(a.fund.goals);
     const goals = new Set(span.rows.filter((r) => r.cls.kind === 'fund').map((r) => str(r.e)));
-    if (goals.size !== 1)
+    if (!own && goals.size !== 1)
       return {
         reason:
           'The sheet needs a goal on a fund line and the funds in its group do not share one; add the line by hand.',
@@ -1311,7 +1324,7 @@ function newRowCells(
     const name = a.names[0] ?? a.label;
     const out = [
       text('B', a.fund.stopped ? `(STOPPED) ${name}` : name),
-      text('E', [...goals][0]!),
+      text('E', own ?? [...goals][0]!),
       money('F', a.value),
     ];
     if (a.fund.startedOn) out.push(date('D', a.fund.startedOn));
@@ -1354,4 +1367,36 @@ export function describePlan(p: SyncPlan): string {
   if (p.counts.unmatched) bits.push(`${p.counts.unmatched} not matched`);
   if (p.placeByHand.length) bits.push(`${p.placeByHand.length} to place by hand`);
   return bits.join(', ');
+}
+
+/**
+ * A fund's goals as the sheet writes them: "SIP <goal>" each (a name that already starts with "SIP" is kept as it is), several
+ * separated by a comma, in the order given. Null when there is none.
+ */
+export function goalText(goals: readonly string[] | null | undefined): string | null {
+  const list = [
+    ...new Set(
+      (goals ?? [])
+        .map((g) => g.trim().replace(/\s+/g, ' '))
+        .filter(Boolean)
+        .map((g) => (/^sip\b/i.test(g) ? g : `SIP ${g}`)),
+    ),
+  ];
+  return list.length ? list.join(', ') : null;
+}
+
+/** Whether two goal cells name the same goals, whatever their order, case or spacing. */
+export function sameGoals(a: string, b: string): boolean {
+  const set = (t: string) =>
+    [
+      ...new Set(
+        t
+          .split(/[,;\n]+/)
+          .map((g) => g.trim().toLowerCase().replace(/\s+/g, ' '))
+          .filter(Boolean),
+      ),
+    ]
+      .sort()
+      .join('|');
+  return set(a) === set(b);
 }

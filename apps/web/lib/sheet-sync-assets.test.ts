@@ -99,13 +99,19 @@ describe('the accounts handed to the sheet sync', () => {
             sip_stopped: false,
           },
         ],
+        goalsOf: new Map([['f', ['Kiran Education', 'Retirement']]]),
       }),
     );
     expect(out[0]).toMatchObject({
       kind: 'fund',
       value: 123_456.78,
       names: ['Alpha Fund', 'Alpha Fund Direct', 'Alpha Fund #45'],
-      fund: { invested: 100_000, startedOn: '2024-01-02', stopped: true },
+      fund: {
+        invested: 100_000,
+        startedOn: '2024-01-02',
+        stopped: true,
+        goals: ['Kiran Education', 'Retirement'],
+      },
     });
   });
 

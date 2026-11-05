@@ -23,6 +23,8 @@ export interface SyncSource {
   /** funds and the ULIP: today's value, units times the live price where the app has it */
   fundValue: Map<string, number | null>;
   positions: PositionInput[];
+  /** each fund's goals by name (Goals), the largest share first; a fund with none is absent */
+  goalsOf?: Map<string, string[]>;
   loans: LoanLine[];
   foreign: ForeignLine[];
   ownerName: Map<string, string>;
@@ -131,6 +133,7 @@ export function buildSyncAssets(src: SyncSource): SyncAsset[] {
                   p?.invested === null || p?.invested === undefined ? null : Number(p.invested),
                 startedOn: p?.started_on ?? null,
                 stopped: !!p?.sip_stopped || a.status === 'stopped',
+                goals: src.goalsOf?.get(a.id) ?? [],
               }
             : null,
       });

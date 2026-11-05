@@ -16,21 +16,45 @@ export async function loadSyncApp(
   supabase: Supabase,
 ): Promise<{ app: SyncApp; config: SyncConfig }> {
   const db = supabase as unknown as SupabaseClient;
-  const [loaded, inst, pos, recv, pays, owners, settings, merged] = await Promise.all([
-    loadPortfolio(supabase),
-    supabase.from('institutions').select('id, name'),
-    supabase.from('mf_positions').select('asset_id, fund_name, invested, started_on, sip_stopped'),
-    supabase.from('receivables').select('asset_id, counterparty, lent, lent_on, expected_on'),
-    supabase.from('receivable_payments').select('asset_id, amount, paid_on'),
-    supabase.from('owners').select('id, display_name').order('created_at'),
-    loadSettings(db),
-    // fund records joined into another (the same holding entered twice): their sheet lines are duplicates
-    supabase
-      .from('assets')
-      .select('id, owner_id, label, nickname, sort_order')
-      .eq('type', 'mutual_fund')
-      .eq('status', 'merged'),
-  ]);
+  const [loaded, inst, pos, recv, pays, owners, settings, merged, goalRows, allocRows] =
+    await Promise.all([
+      loadPortfolio(supabase),
+      supabase.from('institutions').select('id, name'),
+      supabase
+        .from('mf_positions')
+        .select('asset_id, fund_name, invested, started_on, sip_stopped'),
+      supabase.from('receivables').select('asset_id, counterparty, lent, lent_on, expected_on'),
+      supabase.from('receivable_payments').select('asset_id, amount, paid_on'),
+      supabase.from('owners').select('id, display_name').order('created_at'),
+      loadSettings(db),
+      // fund records joined into another (the same holding entered twice): their sheet lines are duplicates
+      supabase
+        .from('assets')
+        .select('id, owner_id, label, nickname, sort_order')
+        .eq('type', 'mutual_fund')
+        .eq('status', 'merged'),
+      // what each fund is set aside for (Goals): the sheet's goal column
+      supabase.from('goals').select('id, name'),
+      supabase.from('goal_allocations').select('goal_id, asset_id, method, value'),
+    ]);
+  const goalName = new Map((goalRows.data ?? []).map((g) => [g.id as string, g.name as string]));
+  type Alloc = { goal_id: string; asset_id: string; value: number | string };
+  const byFund = new Map<string, Alloc[]>();
+  for (const x of (allocRows.data ?? []) as Alloc[])
+    if (goalName.has(x.goal_id)) byFund.set(x.asset_id, [...(byFund.get(x.asset_id) ?? []), x]);
+  const goalsOf = new Map<string, string[]>();
+  // the largest share first (a percentage or an amount, as set), then by name
+  for (const [assetId, list] of byFund)
+    goalsOf.set(
+      assetId,
+      [...list]
+        .sort(
+          (x, y) =>
+            Number(y.value) - Number(x.value) ||
+            goalName.get(x.goal_id)!.localeCompare(goalName.get(y.goal_id)!),
+        )
+        .map((x) => goalName.get(x.goal_id)!),
+    );
   const { today, assetRows, obsRows, fdRows, ownerName, portfolio, marketDates } = loaded;
   const institutionName = Object.fromEntries(
     (inst.data ?? []).map((i) => [i.id as string, i.name as string]),
@@ -79,6 +103,7 @@ export async function loadSyncApp(
             started_on: (p.started_on as string | null) ?? null,
             sip_stopped: !!p.sip_stopped,
           })),
+          goalsOf,
           loans,
           foreign: foreignLines(assetRows, obsRows, valueOf, marketDates.fx),
           ownerName,
