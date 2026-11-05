@@ -27,8 +27,30 @@ async function main() {
       .eq('household_id', hh)
       .gte('at', since)
       .order('at'),
-    db.from('assets').select('id, type, nickname, label, status').eq('household_id', hh),
+    db
+      .from('assets')
+      .select(
+        'id, type, nickname, label, status, identifier_last4, owners(display_name), institutions(name)',
+      )
+      .eq('household_id', hh),
   ]);
+  // the large bank lines since then: where money that left an account went (detail file only)
+  const lines = must(
+    await db
+      .from('statement_lines')
+      .select('asset_id, txn_on, amount, balance, narration')
+      .eq('household_id', hh)
+      .gte('txn_on', since.slice(0, 10))
+      .or('amount.gte.100000,amount.lte.-100000')
+      .order('txn_on'),
+    'lines',
+  ) as {
+    asset_id: string;
+    txn_on: string;
+    amount: number;
+    balance: number | null;
+    narration: string;
+  }[];
   const snapRows = must(snaps, 'snapshots') as {
     taken_on: string;
     total: number;
@@ -46,13 +68,19 @@ async function main() {
   }[];
   const nameOf = new Map(
     (
-      must(assets, 'assets') as {
+      must(assets, 'assets') as unknown as {
         id: string;
         type: string;
         nickname: string;
         label: string | null;
+        identifier_last4: string | null;
+        owners: { display_name: string } | null;
+        institutions: { name: string } | null;
       }[]
-    ).map((a) => [a.id, `${a.type}: ${a.label || a.nickname}`]),
+    ).map((a) => [
+      a.id,
+      `${a.type}: ${a.institutions?.name ?? ''} ${a.label || a.nickname}${a.identifier_last4 ? ` …${a.identifier_last4}` : ''} (${a.owners?.display_name ?? ''})`,
+    ]),
   );
   const now = loaded.portfolio.netWorth;
   const L = (n: number) => `${(n / 1e5).toFixed(2)} L`;
@@ -128,7 +156,14 @@ async function main() {
   writeFileSync(
     process.env.OUT || 'nw-diff.json',
     JSON.stringify(
-      { since, now: { total: now.total, byType: now.byType }, snapshots: snapRows, byType, detail },
+      {
+        since,
+        now: { total: now.total, byType: now.byType },
+        snapshots: snapRows,
+        byType,
+        detail,
+        lines: lines.map((l) => ({ ...l, holding: nameOf.get(l.asset_id) ?? l.asset_id })),
+      },
       null,
       1,
     ),
