@@ -33,6 +33,9 @@ jobs:
                  count(*) filter (where u.last_sign_in_at is not null) as ever_signed_in
             from auth.users u left join public.household_members m on m.user_id = u.id
            group by 1 order by 1;
+          \echo '== audience and role column of each login (counts only)'
+          select coalesce(aud, '(null)') as aud, coalesce(role, '(null)') as role, coalesce(instance_id::text, '(null)') = '00000000-0000-0000-0000-000000000000' as default_instance, count(*)
+            from auth.users group by 1, 2, 3 order by 1;
           \echo '== addresses that two logins share once lower-cased'
           select count(*) as shared from (select lower(btrim(email)) from auth.users where email is not null group by 1 having count(*) > 1) x;
           SQL
