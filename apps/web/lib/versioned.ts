@@ -58,7 +58,14 @@ export async function versioned<T>(
   load: () => Promise<T>,
 ): Promise<T> {
   const t0 = performance.now();
-  const [version, ctx] = await Promise.all([versionNow(), loadContext()]);
+  // outside a signed-in page view (the daily summary job, a script) there is no person to keep it for: read afresh
+  let version: string | null;
+  let ctx: Awaited<ReturnType<typeof loadContext>>;
+  try {
+    [version, ctx] = await Promise.all([versionNow(), loadContext()]);
+  } catch {
+    return load();
+  }
   if (!version) return load();
   const day = new Date().toISOString().slice(0, 10);
   const key = `${name}|${ctx.userId}|${day}|${JSON.stringify(parts)}`;

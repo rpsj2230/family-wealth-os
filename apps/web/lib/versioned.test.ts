@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 let version: string | null = '1';
 let rpcFails = false;
 let user = 'user-a';
+let noSession = false;
 const supabase = {
   rpc: vi.fn(async (name: string) => {
     if (name !== 'data_version') throw new Error('unexpected');
@@ -12,7 +13,11 @@ const supabase = {
   }),
 };
 vi.mock('./data', () => ({
-  loadContext: async () => ({ supabase, userId: user, email: '', householdId: 'h', role: 'admin' }),
+  loadContext: async () => {
+    // a background job (the daily summary) has no signed-in session: the real loader throws
+    if (noSession) throw new Error('Supabase is not configured');
+    return { supabase, userId: user, email: '', householdId: 'h', role: 'admin' };
+  },
 }));
 
 const { versioned, forgetPageData } = await import('./versioned');
@@ -23,6 +28,15 @@ describe('versioned page data', () => {
     version = '1';
     rpcFails = false;
     user = 'user-a';
+    noSession = false;
+  });
+
+  it('outside a signed-in page view (the daily summary job) reads afresh instead of failing', async () => {
+    noSession = true;
+    const load = vi.fn(async () => ({ total: 7 }));
+    expect(await versioned('home-digest', [7, 30], load)).toEqual({ total: 7 });
+    expect(await versioned('home-digest', [7, 30], load)).toEqual({ total: 7 });
+    expect(load).toHaveBeenCalledTimes(2);
   });
 
   it('reads once and reuses it while nothing in the database changed', async () => {
