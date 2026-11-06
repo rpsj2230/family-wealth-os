@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ActionResult } from '@/components/ActionForm';
 import { loadContext } from '@/lib/data';
+import { sameMailbox } from '@/lib/mailbox';
 import {
   addProblem,
   cleanEmail,
@@ -78,7 +79,7 @@ async function findLogin(admin: SupabaseClient, email: string): Promise<string |
   for (let page = 1; page <= 20; page++) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 200 });
     if (error) throw new Error(error.message);
-    const hit = data.users.find((u) => u.email?.toLowerCase() === email);
+    const hit = data.users.find((u) => u.email && sameMailbox(u.email, email));
     if (hit) return hit.id;
     if (data.users.length < 200) return null;
   }

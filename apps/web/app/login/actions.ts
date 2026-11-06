@@ -2,6 +2,7 @@
 
 import { createClient as createAdmin, type SupabaseClient } from '@supabase/supabase-js';
 import { redirect } from 'next/navigation';
+import { mailboxKey } from '@/lib/mailbox';
 import { siteUrl } from '@/lib/site-url';
 import { MIN_PASSWORD, resetMailer, sendResetMail } from '@/lib/reset-mail';
 import { createClient } from '@/lib/supabase/server';
@@ -72,7 +73,7 @@ export async function requestReset(formData: FormData) {
   redirect('/login/forgot?sent=1');
 }
 
-/** The login for an address, compared without case or spaces, and how many logins the key sees (for the log; never the address). */
+/** The login for an address, compared as the same inbox (case, spaces and Gmail's dots ignored), and how many logins the key sees (for the log; never the address). */
 async function findLogin(
   admin: SupabaseClient,
   email: string,
@@ -82,7 +83,8 @@ async function findLogin(
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 200 });
     if (error) return { total: -1, stored: null };
     total += data.users.length;
-    const hit = data.users.find((u) => (u.email ?? '').trim().toLowerCase() === email);
+    const key = mailboxKey(email);
+    const hit = data.users.find((u) => mailboxKey(u.email ?? '') === key);
     if (hit?.email) return { total, stored: hit.email };
     if (data.users.length < 200) break;
   }
@@ -112,7 +114,20 @@ export async function signIn(formData: FormData) {
   const password = String(formData.get('password') ?? '');
   if (!email || !password) redirect('/login?error=invalid');
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  let { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) {
+    // the same Gmail inbox spelled another way (rp.name@gmail.com for rpname@gmail.com): try once more with the login's own spelling
+    const env = supabaseEnv()!;
+    const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (service) {
+      const admin = createAdmin(env.url, service, { auth: { persistSession: false } });
+      const { stored } = await findLogin(admin, email.toLowerCase()).catch(() => ({
+        stored: null,
+      }));
+      if (stored && stored !== email.toLowerCase())
+        ({ error } = await supabase.auth.signInWithPassword({ email: stored, password }));
+    }
+  }
   // Never reveal whether the email exists.
   if (error) redirect('/login?error=invalid');
   redirect('/');

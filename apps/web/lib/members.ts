@@ -1,3 +1,5 @@
+import { sameMailbox } from './mailbox';
+
 /**
  * Who can sign in to the household, and the rules for changing that. Pure: the page and the server actions share it, and the
  * tests check the rules (there is always at least one admin; the daily summary's list is the same one the job uses).
@@ -83,7 +85,7 @@ export function removeProblem(rows: MemberRow[], userId: string, me: string): st
 
 /** Why adding an address is refused (it already has access), or null. */
 export function addProblem(rows: MemberRow[], email: string): string | null {
-  const t = rows.find((r) => r.email?.toLowerCase() === email);
+  const t = rows.find((r) => r.email && sameMailbox(r.email, email));
   return t
     ? `${email} already has access as ${roleLabel(t.role).toLowerCase()}. Change the role in the list instead.`
     : null;
