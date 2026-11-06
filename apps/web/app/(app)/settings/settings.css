@@ -597,3 +597,40 @@ ol.aikeys {
   content: '→';
   color: var(--muted);
 }
+
+/* Daily summary: who it goes to (users, then the extra addresses that can be removed here) */
+.recipients {
+  display: grid;
+  gap: 6px;
+}
+.reciplist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.reciplist li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.reciplist li:first-child {
+  border-top: 0;
+}
+.recipmail {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.recipadd {
+  display: flex;
+  gap: 8px;
+}
+.recipadd input {
+  flex: 1 1 auto;
+  min-width: 0;
+}

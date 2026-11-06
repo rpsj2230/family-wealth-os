@@ -1,4 +1,6 @@
 import { pauseActive, singaporeToday } from '@/lib/digest-pause';
+import { digestRecipients } from '@/lib/members';
+import { loadMembers } from '@/lib/members-data';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import {
@@ -92,7 +94,7 @@ export default async function SettingsPage({
           {tab === 'people' && <PeopleTab db={db} />}
           {tab === 'rules' && <RulesTab db={db} />}
           {tab === 'tax' && <TaxTab db={db} />}
-          {tab === 'notifications' && <NotificationsTab db={db} />}
+          {tab === 'notifications' && <NotificationsTab db={db} householdId={householdId} />}
           {tab === 'connections' && (
             <ConnectionsTab
               db={db}
@@ -185,8 +187,8 @@ async function TaxTab({ db }: { db: SupabaseClient }) {
   return <TaxSection years={years} currentFy={currentFy} />;
 }
 
-async function NotificationsTab({ db }: { db: SupabaseClient }) {
-  const [digest, integ, log] = await Promise.all([
+async function NotificationsTab({ db, householdId }: { db: SupabaseClient; householdId: string }) {
+  const [digest, integ, log, users] = await Promise.all([
     // every column, so the page still reads when the database lacks the newer goals switch
     db.from('digest_settings').select('*').maybeSingle(),
     db.from('integration_settings').select('telegram_set, telegram_chat_ids').maybeSingle(),
@@ -195,6 +197,8 @@ async function NotificationsTab({ db }: { db: SupabaseClient }) {
       .select('digest_date, channel, status, recipients, error')
       .order('digest_date', { ascending: false })
       .limit(14),
+    // who signs in: the summary always goes to the admins and members (the same list the daily job reads)
+    loadMembers(db, householdId).catch(() => null),
   ]);
   const d = digest.data as {
     enabled: boolean;
@@ -225,6 +229,7 @@ async function NotificationsTab({ db }: { db: SupabaseClient }) {
       digest={{
         enabled: d?.enabled ?? false,
         extra: d?.extra_recipients ?? [],
+        members: users?.emailsKnown ? digestRecipients(users.rows, []).members : null,
         includeRetirement: d?.include_retirement ?? true,
         includeGoals: d?.include_goals ?? true,
         paused: pauseActive(d?.paused_until, today)

@@ -23,12 +23,17 @@ export function DigestForm({
   includeGoals,
   extra,
   previewHref,
+  members = null,
+  usersHref = '/users',
 }: {
   enabled: boolean;
   includeRetirement: boolean;
   includeGoals: boolean;
   extra: string[];
   previewHref: string;
+  /** the users who sign in as admin or member (they always get it); null when their addresses cannot be read */
+  members?: { email: string; role: string }[] | null;
+  usersHref?: string;
 }) {
   const { res, act, pending } = useForm(saveDigestSettings);
   return (
@@ -51,18 +56,113 @@ export function DigestForm({
         hint="Added only when you have saved retirement assumptions."
         defaultChecked={includeRetirement}
       />
-      <Field
-        label="Extra recipients"
-        hint="Up to five addresses, separated by commas. They receive the same summary."
-      >
-        <input name="extra" defaultValue={extra.join(', ')} placeholder="parent@example.com" />
-      </Field>
+      <Recipients members={members} extra={extra} usersHref={usersHref} />
       <SaveRow label="Save e-mail settings" pending={pending} res={res} />
       <p className="muted small">
         <Link href={previewHref}>Preview today’s e-mail</Link> shows it as it would arrive, on a
         phone and on a laptop.
       </p>
     </form>
+  );
+}
+
+const MAX_EXTRA = 5;
+const looksLikeEmail = (e: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
+
+/**
+ * Who the summary goes to: the users (from the Users page, not changed here) and the extra addresses, which are added and removed
+ * here and kept when the form is saved.
+ */
+function Recipients({
+  members,
+  extra,
+  usersHref,
+}: {
+  members: { email: string; role: string }[] | null;
+  extra: string[];
+  usersHref: string;
+}) {
+  const [list, setList] = useState(extra);
+  const [typed, setTyped] = useState('');
+  const [problem, setProblem] = useState('');
+  const mine = new Set((members ?? []).map((m) => m.email.toLowerCase()));
+  const changed = list.join(',') !== extra.join(',');
+  const add = () => {
+    const e = typed.trim().toLowerCase();
+    if (!e) return;
+    if (!looksLikeEmail(e)) return setProblem(`“${e}” is not an e-mail address.`);
+    if (list.includes(e)) return setProblem(`${e} is already in the list.`);
+    if (mine.has(e)) return setProblem(`${e} signs in, so already gets the summary.`);
+    if (list.length >= MAX_EXTRA) return setProblem(`At most ${MAX_EXTRA} extra addresses.`);
+    setList([...list, e]);
+    setTyped('');
+    setProblem('');
+  };
+  const total = new Set([...mine, ...list]).size;
+  return (
+    <div className="recipients" data-testid="digest-recipients">
+      <input type="hidden" name="extra" value={list.join(', ')} />
+      <p className="fld-label">
+        Goes to {total} {total === 1 ? 'address' : 'addresses'}
+      </p>
+      <ul className="reciplist" aria-label="Who gets the summary">
+        {members === null ? (
+          <li className="muted small">
+            Everyone who signs in as admin or member (their addresses cannot be shown here).
+          </li>
+        ) : (
+          members.map((m) => (
+            <li key={m.email}>
+              <span className="recipmail">{m.email}</span>
+              <span className="pill">{m.role === 'admin' ? 'Admin' : 'Member'}</span>
+            </li>
+          ))
+        )}
+        {list.map((e) => (
+          <li key={e}>
+            <span className="recipmail">{e}</span>
+            <span className="pill info">Extra</span>
+            <button
+              type="button"
+              className="linkbtn"
+              aria-label={`Remove ${e}`}
+              onClick={() => setList(list.filter((x) => x !== e))}
+            >
+              Remove
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="recipadd">
+        <input
+          type="email"
+          value={typed}
+          onChange={(ev) => setTyped(ev.target.value)}
+          onKeyDown={(ev) => {
+            if (ev.key === 'Enter') {
+              ev.preventDefault();
+              add();
+            }
+          }}
+          placeholder="parent@example.com"
+          aria-label="Add an extra recipient"
+          disabled={list.length >= MAX_EXTRA}
+        />
+        <button type="button" className="btn" onClick={add} disabled={list.length >= MAX_EXTRA}>
+          Add
+        </button>
+      </div>
+      {problem && (
+        <p className="fail small" role="alert">
+          {problem}
+        </p>
+      )}
+      <p className="fld-hint">
+        Extra addresses (up to {MAX_EXTRA}) get the same summary but cannot sign in.
+        {changed && <strong> Press “Save e-mail settings” to keep the change.</strong>} To add or
+        remove people who sign in, open <Link href={usersHref}>Users and admins</Link>.
+      </p>
+    </div>
   );
 }
 

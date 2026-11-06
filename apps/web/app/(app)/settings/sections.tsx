@@ -318,10 +318,13 @@ export function NotificationsSection({
   telegram,
   deliveries,
   previewHref = '/settings/notifications/preview',
+  usersHref = '/users',
 }: {
   digest: {
     enabled: boolean;
     extra: string[];
+    /** the users who sign in as admin or member (they always get it); null when their addresses cannot be read */
+    members?: { email: string; role: string }[] | null;
     includeRetirement: boolean;
     includeGoals: boolean;
     /** the pause, shown as text: the last day without a summary and the day it starts again */
@@ -331,6 +334,7 @@ export function NotificationsSection({
   deliveries: DeliveryRow[];
   /** where the e-mail preview is (the public sample has its own) */
   previewHref?: string;
+  usersHref?: string;
 }) {
   return (
     <>
@@ -369,6 +373,8 @@ export function NotificationsSection({
           includeGoals={digest.includeGoals}
           extra={digest.extra}
           previewHref={previewHref}
+          members={digest.members ?? null}
+          usersHref={usersHref}
         />
       </section>
 

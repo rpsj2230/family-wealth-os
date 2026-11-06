@@ -181,10 +181,15 @@ export default async function DemoSettings({
               digest={{
                 enabled: true,
                 extra: ['family@example.com'],
+                members: [
+                  { email: 'asha@example.com', role: 'admin' },
+                  { email: 'ravi@example.com', role: 'member' },
+                ],
                 includeRetirement: true,
                 includeGoals: true,
               }}
               previewHref="/demo/digest"
+              usersHref="/demo/users"
               telegram={{ isSet: false, chatIds: '' }}
               deliveries={[
                 {

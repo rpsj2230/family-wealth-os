@@ -28,6 +28,7 @@ import {
   TableProperties,
   TrendingUp,
   UserRound,
+  Users,
   Wallet,
   Link2,
   BellDot,
@@ -209,6 +210,12 @@ export const MENU: MenuGroup[] = [
         label: 'Notifications',
         hint: 'Daily summary by e-mail, Telegram or WhatsApp.',
         icon: BellRing,
+      },
+      {
+        href: '/users',
+        label: 'Users and admins',
+        hint: 'Who can sign in, who is admin, and who gets the daily summary.',
+        icon: Users,
       },
       {
         href: '/settings?tab=connections',
