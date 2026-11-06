@@ -2,6 +2,11 @@ name: Login check (read-only, counts only)
 # Manual: why a "forgot password" request might not find a login. Prints counts only, never an address. Changes nothing.
 on:
   workflow_dispatch:
+    inputs:
+      show_admins:
+        description: 'Also put the admin addresses in a private one-day file (never in this log)'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -39,3 +44,16 @@ jobs:
           \echo '== addresses that two logins share once lower-cased'
           select count(*) as shared from (select lower(btrim(email)) from auth.users where email is not null group by 1 having count(*) > 1) x;
           SQL
+      - name: Admin addresses into a private one-day file
+        if: ${{ inputs.show_admins }}
+        run: |
+          url="$(scripts/db-url.sh)"
+          mkdir -p out
+          psql "$url" -At -c "select m.role || ': ' || u.email from public.household_members m join auth.users u on u.id = m.user_id order by m.role, u.email" > out/logins.txt
+          echo "written: $(wc -l < out/logins.txt) lines"
+      - if: ${{ inputs.show_admins }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: logins
+          path: out/logins.txt
+          retention-days: 1
