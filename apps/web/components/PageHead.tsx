@@ -11,7 +11,8 @@ export function PageHead({
 }: {
   title: string;
   subtitle?: ReactNode;
-  pills?: { label: string; tone?: 'ok' | 'warn' | 'bad' | 'info'; why?: Explain }[];
+  /** a pill with `href` is a link (e.g. "4 need you" to the list of what needs you) */
+  pills?: { label: string; tone?: 'ok' | 'warn' | 'bad' | 'info'; why?: Explain; href?: string }[];
   actions?: ReactNode;
 }) {
   return (
@@ -20,12 +21,18 @@ export function PageHead({
         <h1>{title}</h1>
         {pills && pills.length > 0 && (
           <div className="ph-pills">
-            {pills.map((p) => (
-              <span key={p.label} className={`pill ${p.tone ?? ''}`}>
-                {p.label}
-                {p.why && <Why explain={p.why} />}
-              </span>
-            ))}
+            {pills.map((p) =>
+              p.href ? (
+                <a key={p.label} href={p.href} className={`pill pill-link ${p.tone ?? ''}`}>
+                  {p.label} <span aria-hidden="true">→</span>
+                </a>
+              ) : (
+                <span key={p.label} className={`pill ${p.tone ?? ''}`}>
+                  {p.label}
+                  {p.why && <Why explain={p.why} />}
+                </span>
+              ),
+            )}
           </div>
         )}
         {subtitle && <p className="ph-sub muted">{subtitle}</p>}

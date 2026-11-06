@@ -39,6 +39,7 @@ export default async function DemoDashboard({
             : {
                 label: `${home.attention.length} need${home.attention.length === 1 ? 's' : ''} you${late > 0 ? `, ${late} late` : ''}`,
                 tone: late > 0 ? 'bad' : 'warn',
+                href: '#hm-needs',
               },
         ]}
       />

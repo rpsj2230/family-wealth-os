@@ -46,4 +46,18 @@ test.describe('users and the summary recipients (public samples)', () => {
       '/demo/users',
     );
   });
+
+  test('easy to reach on a phone: first on More, and in the Settings list', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/demo/more');
+    const first = page.locator('main section.menugroup').first();
+    await expect(first.getByRole('heading', { name: 'Household' })).toBeVisible();
+    const link = first.getByRole('link', { name: /Users and admins/ });
+    // first group on the page: only the setup checklist (when items are open) sits above it
+    expect((await link.boundingBox())!.y).toBeLessThan(1000);
+    await page.goto('/demo/settings?tab=notifications');
+    await page.getByTestId('nav-users').click();
+    await expect(page).toHaveURL(/\/demo\/users$/);
+    await expect(page.getByRole('heading', { name: 'Users and admins', level: 1 })).toBeVisible();
+  });
 });

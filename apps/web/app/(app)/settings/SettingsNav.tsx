@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect } from 'react';
+import { Fragment, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { SETTINGS_TABS, tabForAnchor, type SettingsTab } from '@/lib/settings-tabs';
 
@@ -23,7 +23,7 @@ export function SettingsNav({
     <nav className="setnav" aria-label="Settings sections">
       {SETTINGS_TABS.map((t) => {
         const n = todo[t.key] ?? 0;
-        return (
+        const tabLink = (
           <Link
             key={t.key}
             href={`${base}?tab=${t.key}`}
@@ -39,6 +39,21 @@ export function SettingsNav({
               </span>
             )}
           </Link>
+        );
+        // who can sign in sits next to the household's people: easy to find on a phone, where this list scrolls sideways
+        return t.key === 'people' ? (
+          <Fragment key={t.key}>
+            {tabLink}
+            <Link
+              href={base === '/settings' ? '/users' : '/demo/users'}
+              className="setnav-item setnav-page"
+              data-testid="nav-users"
+            >
+              <span>Users and admins</span>
+            </Link>
+          </Fragment>
+        ) : (
+          tabLink
         );
       })}
       {/* pages of their own, reached from here too */}

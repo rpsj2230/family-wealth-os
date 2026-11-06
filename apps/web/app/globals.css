@@ -3065,3 +3065,17 @@ details.bankdet {
   background: var(--warn-bg);
   color: var(--warn-fg);
 }
+
+/* a pill that is a link (Home: "4 need you" jumps to the list) */
+a.pill.pill-link {
+  text-decoration: none;
+  cursor: pointer;
+}
+a.pill.pill-link:hover,
+a.pill.pill-link:focus-visible {
+  text-decoration: underline;
+}
+/* a heading reached by a # link is not hidden under the phone's top bar */
+#hm-needs {
+  scroll-margin-top: 72px;
+}

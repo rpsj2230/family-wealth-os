@@ -39,6 +39,8 @@ export function SetupChecklist({
   const shown = compact ? todo.slice(0, max) : counted;
   const offItems = compact ? [] : items.filter((i) => i.off);
   const total = counted.length;
+  // the short version is a nudge: once nothing is left to do it goes away (the full list stays in Settings > Setup)
+  if (compact && todo.length === 0) return null;
   const pct = total === 0 ? 0 : Math.round((done / total) * 100);
   const toggle = (i: SetupChecklistItem, off: boolean) =>
     switchOff ? (

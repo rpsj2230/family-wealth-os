@@ -51,6 +51,17 @@ export interface MenuGroup {
 
 export const MENU: MenuGroup[] = [
   {
+    title: 'Household',
+    items: [
+      {
+        href: '/users',
+        label: 'Users and admins',
+        hint: 'Who can sign in, who is admin, and who gets the daily summary.',
+        icon: Users,
+      },
+    ],
+  },
+  {
     title: 'Plan',
     phoneOnly: true,
     items: [
@@ -210,12 +221,6 @@ export const MENU: MenuGroup[] = [
         label: 'Notifications',
         hint: 'Daily summary by e-mail, Telegram or WhatsApp.',
         icon: BellRing,
-      },
-      {
-        href: '/users',
-        label: 'Users and admins',
-        hint: 'Who can sign in, who is admin, and who gets the daily summary.',
-        icon: Users,
       },
       {
         href: '/settings?tab=connections',
