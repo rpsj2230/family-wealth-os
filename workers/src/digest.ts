@@ -33,6 +33,7 @@ import {
   parseChatIds,
   runDigests,
   runDigestTest,
+  digestPaused,
   sendTelegram,
   type Claim,
   type DigestStore,
@@ -71,15 +72,15 @@ interface LogRow {
 
 const store: DigestStore = {
   async households() {
-    const s = await db
-      .from('digest_settings')
-      .select('household_id, extra_recipients, households(name)')
-      .eq('enabled', true);
+    const s = await db.from('digest_settings').select('*, households(name)').eq('enabled', true);
     if (s.error) throw new Error(`settings: ${s.error.message}`);
     return (s.data ?? []).map((r) => ({
       id: r.household_id as string,
       name: (r.households as unknown as { name: string } | null)?.name ?? 'Household',
       extraRecipients: (r.extra_recipients as string[]) ?? [],
+      // a paused summary (Settings > Notifications); an older database has no such column
+      pausedUntil:
+        ((r as Record<string, unknown>).paused_until as string | null | undefined) ?? null,
     }));
   },
   async memberEmails(householdId) {
@@ -347,10 +348,18 @@ async function pushTelegram() {
     .not('telegram_bot_token', 'is', null)
     .not('telegram_chat_ids', 'is', null);
   if (cfg.error) throw new Error(cfg.error.message);
+  // the summary paused in Settings is paused on Telegram too
+  const paused = new Set(
+    (await store.households()).filter((h) => digestPaused(h, date)).map((h) => h.id),
+  );
   for (const row of cfg.data ?? []) {
     const hh = row.household_id as string;
     const chats = parseChatIds(String(row.telegram_chat_ids ?? ''));
     if (chats.length === 0) continue;
+    if (paused.has(hh)) {
+      console.log('Telegram: the summary is paused.');
+      continue;
+    }
     const ins = await db
       .from('digest_log')
       .insert({ household_id: hh, digest_date: date, channel: 'telegram', status: 'sending' });

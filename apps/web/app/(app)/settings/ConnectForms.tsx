@@ -10,7 +10,9 @@ import {
   readPastedRatePage,
   saveDigestSettings,
   saveInboxLabel,
+  setDigestPause,
 } from './actions';
+import { PAUSE_PERIODS } from '@/lib/digest-pause';
 import { DOC_KIND_LABEL, DOC_KINDS } from '@fwos/core';
 import type { RateCheck } from '@fwos/ingest';
 import { Field, SaveRow, Tick, useForm } from './fields';
@@ -61,6 +63,58 @@ export function DigestForm({
         phone and on a laptop.
       </p>
     </form>
+  );
+}
+
+/**
+ * Pause the daily summary for a while (e-mail and Telegram), or end the pause. Each choice is its own small form, so the button
+ * pressed says which.
+ */
+export function DigestPauseForm({
+  pausedUntil,
+  resumesOn,
+}: {
+  /** the last day with no summary (shown as text), when a pause holds */
+  pausedUntil: string | null;
+  resumesOn: string | null;
+}) {
+  const { res, act, pending } = useForm(setDigestPause);
+  return (
+    <div className="form" aria-busy={pending}>
+      {pausedUntil ? (
+        <p className="pausednote" data-testid="digest-paused">
+          <strong>Paused.</strong> No daily summary through {pausedUntil}. It starts again on{' '}
+          {resumesOn}.
+        </p>
+      ) : (
+        <p className="muted small">
+          Going away, or just need a break? Pause the summary; it starts again by itself.
+        </p>
+      )}
+      <div className="row pausebtns">
+        {PAUSE_PERIODS.map((p) => (
+          <form key={p.key} action={act}>
+            <input type="hidden" name="period" value={p.key} />
+            <button type="submit" className="btn compact" disabled={pending}>
+              Pause {p.label}
+            </button>
+          </form>
+        ))}
+        {pausedUntil && (
+          <form action={act}>
+            <input type="hidden" name="period" value="resume" />
+            <button type="submit" className="btn compact primary" disabled={pending}>
+              Resume now
+            </button>
+          </form>
+        )}
+      </div>
+      {res && (
+        <p className={`small ${res.ok ? 'ok' : 'fail'}`} role="status">
+          {res.message}
+        </p>
+      )}
+    </div>
   );
 }
 

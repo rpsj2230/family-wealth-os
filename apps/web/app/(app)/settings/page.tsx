@@ -1,6 +1,8 @@
+import { pauseActive, singaporeToday } from '@/lib/digest-pause';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import {
+  addDaysIso,
   alertContactView,
   configFromJson,
   DEFAULT_CONFIG,
@@ -199,7 +201,17 @@ async function NotificationsTab({ db }: { db: SupabaseClient }) {
     extra_recipients: string[];
     include_retirement: boolean;
     include_goals?: boolean | null;
+    paused_until?: string | null;
   } | null;
+  const today = singaporeToday();
+  const longDay = (iso: string) =>
+    new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
   const t = integ.data as { telegram_set: boolean; telegram_chat_ids: string | null } | null;
   const deliveries: DeliveryRow[] = (log.data ?? []).map((r) => ({
     date: r.digest_date as string,
@@ -215,6 +227,9 @@ async function NotificationsTab({ db }: { db: SupabaseClient }) {
         extra: d?.extra_recipients ?? [],
         includeRetirement: d?.include_retirement ?? true,
         includeGoals: d?.include_goals ?? true,
+        paused: pauseActive(d?.paused_until, today)
+          ? { until: longDay(d!.paused_until!), resumes: longDay(addDaysIso(d!.paused_until!, 1)) }
+          : null,
       }}
       telegram={{ isSet: !!t?.telegram_set, chatIds: t?.telegram_chat_ids ?? '' }}
       deliveries={deliveries}

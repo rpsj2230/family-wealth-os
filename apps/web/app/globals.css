@@ -3049,3 +3049,19 @@ details.bankdet {
     display: none;
   }
 }
+
+/* Settings > Notifications: pausing the daily summary */
+.pausebtns {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pausebtns form {
+  display: contents;
+}
+.pausednote {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}

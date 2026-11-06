@@ -1,8 +1,15 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import {
+  isPausePeriod,
+  pausedUntilFor,
+  singaporeToday,
+  type PausePeriod,
+} from '@/lib/digest-pause';
 import { siteUrl } from '@/lib/site-url';
 import {
+  addDaysIso,
   configFromJson,
   fyBoundsOf,
   sameBank,
@@ -53,6 +60,46 @@ export interface FormResult {
   ok: boolean;
   message: string;
 }
+
+/** Pauses the daily summary (e-mail and Telegram) for a day, a week, a month, a quarter or a year, or ends the pause. */
+export async function setDigestPause(_p: FormResult | null, f: FormData): Promise<FormResult> {
+  const { supabase, householdId } = await loadContext();
+  if (!householdId) return { ok: false, message: 'Create your household first.' };
+  const period = String(f.get('period') ?? '');
+  const resume = period === 'resume';
+  if (!resume && !isPausePeriod(period)) return { ok: false, message: 'Choose how long to pause.' };
+  const until = resume ? null : pausedUntilFor(singaporeToday(), period as PausePeriod);
+  const { error } = await supabase
+    .from('digest_settings')
+    .upsert({
+      household_id: householdId,
+      paused_until: until,
+      updated_at: new Date().toISOString(),
+    });
+  if (error)
+    return {
+      ok: false,
+      message: /paused_until/i.test(error.message)
+        ? 'Not saved yet: the database update that adds the pause has not been applied. Try again in a few minutes.'
+        : 'That could not be saved.',
+    };
+  revalidatePath('/settings');
+  return {
+    ok: true,
+    message: resume
+      ? 'The daily summary is on again from tomorrow morning.'
+      : `Paused: no daily summary through ${niceLong(until!)}. It starts again on ${niceLong(addDaysIso(until!, 1))}.`,
+  };
+}
+
+const niceLong = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
 
 export async function saveDigestSettings(_p: FormResult | null, f: FormData): Promise<FormResult> {
   const { supabase, householdId } = await loadContext();

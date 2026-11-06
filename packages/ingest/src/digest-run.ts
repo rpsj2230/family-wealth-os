@@ -6,7 +6,13 @@ export interface DigestHousehold {
   id: string;
   name: string;
   extraRecipients: string[];
+  /** the summary is paused for every day up to and including this one (Settings > Notifications); none: not paused */
+  pausedUntil?: string | null;
 }
+
+/** Whether the summary of a day is paused. */
+export const digestPaused = (h: Pick<DigestHousehold, 'pausedUntil'>, date: string) =>
+  !!h.pausedUntil && date <= h.pausedUntil;
 
 export interface DigestMessage {
   subject: string;
@@ -39,7 +45,8 @@ export interface Mailer {
 
 export interface DigestResult {
   householdId: string;
-  outcome: 'sent' | 'skipped_already_sent' | 'skipped_in_progress' | 'no_recipients' | 'failed';
+  outcome:
+    'sent' | 'paused' | 'skipped_already_sent' | 'skipped_in_progress' | 'no_recipients' | 'failed';
   recipients: number;
   error?: string;
 }
@@ -57,6 +64,12 @@ export async function runDigests(
   const results: DigestResult[] = [];
   for (const h of await store.households()) {
     try {
+      if (digestPaused(h, date)) {
+        // nothing is sent, but the day's own work that building the summary does (reminders, statements, snapshots) still runs
+        await store.build(h.id, date);
+        results.push({ householdId: h.id, outcome: 'paused', recipients: 0 });
+        continue;
+      }
       const claim = await store.claim(h.id, date);
       if (claim === 'already_done') {
         results.push({ householdId: h.id, outcome: 'skipped_already_sent', recipients: 0 });

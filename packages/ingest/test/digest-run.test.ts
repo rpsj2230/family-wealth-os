@@ -14,6 +14,7 @@ function setup(
     extra?: string[];
     failSends?: number;
     buildFails?: boolean;
+    pausedUntil?: string | null;
   } = {},
 ) {
   const sent: { to: string[]; subject: string }[] = [];
@@ -21,12 +22,16 @@ function setup(
     [];
   const claims = [...(opts.claims ?? ['claimed'])];
   let failures = opts.failSends ?? 0;
+  let built = 0;
   const store: DigestStore = {
-    households: async () => [{ id: 'h1', name: 'Home', extraRecipients: opts.extra ?? [] }],
+    households: async () => [
+      { id: 'h1', name: 'Home', extraRecipients: opts.extra ?? [], pausedUntil: opts.pausedUntil },
+    ],
     memberEmails: async () => opts.members ?? ['a@example.test', 'b@example.test'],
     claim: async () => claims.shift() ?? 'claimed',
     finish: async (_h, _d, r) => void finished.push(r),
     build: async () => {
+      built++;
       if (opts.buildFails) throw new Error('database unavailable');
       return { subject: 'S', text: 't', html: '<p>t</p>' };
     },
@@ -38,11 +43,23 @@ function setup(
       return { id: 'msg-1' };
     },
   };
-  return { store, mailer, sent, finished };
+  return { store, mailer, sent, finished, built: () => built };
 }
 const fast = { sleep: async () => {} };
 
 describe('runDigests', () => {
+  it('while paused sends nothing and logs nothing, but still does the day’s work; the day after, it sends again', async () => {
+    const s = setup({ pausedUntil: '2026-11-13' });
+    const r = await runDigests(s.store, s.mailer, '2026-11-13', fast);
+    expect(r[0]!.outcome).toBe('paused');
+    expect(s.sent).toHaveLength(0);
+    expect(s.finished).toHaveLength(0);
+    expect(s.built()).toBe(1);
+    const next = await runDigests(s.store, s.mailer, '2026-11-14', fast);
+    expect(next[0]!.outcome).toBe('sent');
+    expect(s.sent).toHaveLength(1);
+  });
+
   it('sends one message to every member and records only "accepted by provider"', async () => {
     const s = setup({ extra: ['mum@example.test'] });
     const r = await runDigests(s.store, s.mailer, '2026-10-26', fast);

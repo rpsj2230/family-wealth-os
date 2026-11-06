@@ -17,6 +17,7 @@ import { InactivityAlertForm, type InactivityAlertProps } from './InactivityAler
 import { AiKeys, AiKeysSample } from './AiKeysCard';
 import {
   DigestForm,
+  DigestPauseForm,
   InboxLabelForm,
   PastePageBox,
   RateCheckButton,
@@ -318,7 +319,14 @@ export function NotificationsSection({
   deliveries,
   previewHref = '/settings/notifications/preview',
 }: {
-  digest: { enabled: boolean; extra: string[]; includeRetirement: boolean; includeGoals: boolean };
+  digest: {
+    enabled: boolean;
+    extra: string[];
+    includeRetirement: boolean;
+    includeGoals: boolean;
+    /** the pause, shown as text: the last day without a summary and the day it starts again */
+    paused?: { until: string; resumes: string } | null;
+  };
   telegram: { isSet: boolean; chatIds: string };
   deliveries: DeliveryRow[];
   /** where the e-mail preview is (the public sample has its own) */
@@ -332,8 +340,8 @@ export function NotificationsSection({
       <ul className="channels" aria-label="Where the summary goes">
         <li>
           <span>E-mail</span>
-          <span className={`pill ${digest.enabled ? 'ok' : ''}`}>
-            {digest.enabled ? 'On' : 'Off'}
+          <span className={`pill ${digest.paused ? 'warn' : digest.enabled ? 'ok' : ''}`}>
+            {digest.paused ? `Paused to ${digest.paused.until}` : digest.enabled ? 'On' : 'Off'}
           </span>
         </li>
         <li>
@@ -361,6 +369,18 @@ export function NotificationsSection({
           includeGoals={digest.includeGoals}
           extra={digest.extra}
           previewHref={previewHref}
+        />
+      </section>
+
+      <section className="card" id="pause" aria-labelledby="pause-h">
+        <h3 id="pause-h">Pause the daily summary</h3>
+        <p className="muted small">
+          Stops the e-mail and the Telegram message for a while; everything else (bank e-mails,
+          reminders, the family emergency alert) carries on.
+        </p>
+        <DigestPauseForm
+          pausedUntil={digest.paused?.until ?? null}
+          resumesOn={digest.paused?.resumes ?? null}
         />
       </section>
 
