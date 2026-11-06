@@ -1,0 +1,38 @@
+name: Login check (read-only, counts only)
+# Manual: why a "forgot password" request might not find a login. Prints counts only, never an address. Changes nothing.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Counts
+        run: |
+          url="$(scripts/db-url.sh)"
+          psql "$url" -v ON_ERROR_STOP=0 <<'SQL'
+          \echo '== logins, by role in the household (counts only)'
+          select coalesce(m.role, '(no household)') as role,
+                 count(*) as logins,
+                 count(*) filter (where u.email is null or u.email = '') as no_email,
+                 count(*) filter (where u.email <> lower(u.email)) as capital_letters,
+                 count(*) filter (where u.email <> btrim(u.email)) as spaces,
+                 count(*) filter (where u.email_confirmed_at is null) as not_confirmed,
+                 count(*) filter (where u.banned_until is not null and u.banned_until > now()) as banned,
+                 count(*) filter (where u.deleted_at is not null) as deleted,
+                 count(*) filter (where u.is_sso_user) as sso,
+                 count(*) filter (where u.is_anonymous) as anonymous,
+                 count(*) filter (where not exists (select 1 from auth.identities i where i.user_id = u.id and i.provider = 'email')) as no_email_identity,
+                 count(*) filter (where exists (select 1 from auth.identities i where i.user_id = u.id and i.provider = 'email'
+                                    and lower(coalesce(i.identity_data->>'email','')) <> lower(coalesce(u.email,'')))) as identity_email_differs,
+                 count(*) filter (where u.last_sign_in_at is not null) as ever_signed_in
+            from auth.users u left join public.household_members m on m.user_id = u.id
+           group by 1 order by 1;
+          \echo '== addresses that two logins share once lower-cased'
+          select count(*) as shared from (select lower(btrim(email)) from auth.users where email is not null group by 1 having count(*) > 1) x;
+          SQL
