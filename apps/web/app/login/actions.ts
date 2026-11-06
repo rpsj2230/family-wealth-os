@@ -1,6 +1,6 @@
 'use server';
 
-import { createClient as createAdmin } from '@supabase/supabase-js';
+import { createClient as createAdmin, type SupabaseClient } from '@supabase/supabase-js';
 import { redirect } from 'next/navigation';
 import { siteUrl } from '@/lib/site-url';
 import { MIN_PASSWORD, resetMailer, sendResetMail } from '@/lib/reset-mail';
@@ -27,15 +27,34 @@ export async function requestReset(formData: FormData) {
   try {
     if (resetMailer() && service) {
       const admin = createAdmin(env.url, service, { auth: { persistSession: false } });
-      const { data, error } = await admin.auth.admin.generateLink({ type: 'recovery', email });
+      let { data, error } = await admin.auth.admin.generateLink({ type: 'recovery', email });
+      if (error || !data?.properties?.hashed_token) {
+        // not found by Supabase's own lookup: find the login ourselves (any case, any spacing) and try again with its stored address
+        const seen = await findLogin(admin, email);
+        console.warn(
+          `reset: first try made no link (${error?.message ?? 'no link'}); the site's key sees ${seen.total} logins; this address is ${seen.stored ? '' : 'not '}one of them`,
+        );
+        if (seen.stored && seen.stored !== email)
+          ({ data, error } = await admin.auth.admin.generateLink({
+            type: 'recovery',
+            email: seen.stored,
+          }));
+      }
       const hash = data?.properties?.hashed_token;
-      if (!error && hash)
+      if (!error && hash) {
         await sendResetMail(
           email,
           `${confirm}?token_hash=${encodeURIComponent(hash)}&type=recovery`,
         );
-      // no login for that address, or the link could not be made: the page still says the same thing; the log says which (never the address)
-      else console.warn(`reset: no link made (${error?.message ?? 'no login for that address'})`);
+        console.warn('reset: link sent from the household Gmail');
+      } else {
+        // the site could not make the link: ask Supabase to send its own e-mail as well (it may be slower, and rate-limited)
+        const supabase = await createClient();
+        const r = await supabase.auth.resetPasswordForEmail(email, { redirectTo: confirm });
+        console.warn(
+          `reset: no link made (${error?.message ?? 'no login for that address'}); Supabase's own e-mail ${r.error ? `refused (${r.error.message})` : 'asked to send'}`,
+        );
+      }
     } else {
       // without the household's Gmail on the site, Supabase sends its own e-mail: its built-in sender reaches only the Supabase
       // project's team members and a few e-mails an hour, so a family login can get nothing
@@ -51,6 +70,23 @@ export async function requestReset(formData: FormData) {
     console.error(`reset: the e-mail was not sent (${(e as Error).message})`);
   }
   redirect('/login/forgot?sent=1');
+}
+
+/** The login for an address, compared without case or spaces, and how many logins the key sees (for the log; never the address). */
+async function findLogin(
+  admin: SupabaseClient,
+  email: string,
+): Promise<{ total: number; stored: string | null }> {
+  let total = 0;
+  for (let page = 1; page <= 10; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 200 });
+    if (error) return { total: -1, stored: null };
+    total += data.users.length;
+    const hit = data.users.find((u) => (u.email ?? '').trim().toLowerCase() === email);
+    if (hit?.email) return { total, stored: hit.email };
+    if (data.users.length < 200) break;
+  }
+  return { total, stored: null };
 }
 
 /** Sets the new password for the person the reset link (or their own sign-in) identifies. */

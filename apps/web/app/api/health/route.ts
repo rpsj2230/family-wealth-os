@@ -31,6 +31,43 @@ export async function GET() {
     }
   }
 
-  const ok = Object.values(env).every(Boolean) && supabase === 'reachable';
-  return NextResponse.json({ ok, env, supabase }, { status: ok ? 200 : 503 });
+  // whether the service key belongs to this project and can read its logins (yes / no only: no counts, no addresses)
+  let serviceKey: 'not_configured' | 'works' | 'other_project' | 'rejected' = 'not_configured';
+  if (url && service) {
+    const ref = projectRef(url);
+    const keyRef = jwtRef(service);
+    if (ref && keyRef && ref !== keyRef) serviceKey = 'other_project';
+    else
+      try {
+        const res = await fetch(`${url.replace(/\/$/, '')}/auth/v1/admin/users?page=1&per_page=1`, {
+          headers: { apikey: service, Authorization: `Bearer ${service}` },
+          cache: 'no-store',
+          signal: AbortSignal.timeout(5000),
+        });
+        serviceKey = res.ok ? 'works' : 'rejected';
+      } catch {
+        serviceKey = 'rejected';
+      }
+  }
+
+  const ok =
+    Object.values(env).every(Boolean) && supabase === 'reachable' && serviceKey === 'works';
+  return NextResponse.json({ ok, env, supabase, serviceKey }, { status: ok ? 200 : 503 });
+}
+
+/** The project reference in https://<ref>.supabase.co. */
+function projectRef(url: string): string | null {
+  return /^https:\/\/([a-z0-9]+)\.supabase\.co/i.exec(url)?.[1] ?? null;
+}
+
+/** The project reference inside a legacy JWT key (newer sb_secret_ keys carry none). */
+function jwtRef(key: string): string | null {
+  const part = key.split('.')[1];
+  if (!part) return null;
+  try {
+    const claims = JSON.parse(Buffer.from(part, 'base64url').toString('utf8')) as { ref?: string };
+    return claims.ref ?? null;
+  } catch {
+    return null;
+  }
 }
