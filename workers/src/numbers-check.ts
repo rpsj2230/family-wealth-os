@@ -34,6 +34,8 @@ import {
 } from '@fwos/core';
 import {
   buildDigestInput,
+  capitalDays,
+  capitalStart,
   loadNeeds,
   ledgerMovesFor,
   linesSince,
@@ -187,6 +189,32 @@ async function main() {
             .join(' | ')}`,
         );
       console.log(`Basis: ${JSON.stringify(g.periods.basis)}`);
+      // the same figures with the prices Home reads (only around the period edges and month boundaries), to see where a gap in those
+      // prices moves a figure: per kind, the last-30-days cell from each load
+      {
+        const homePos = await loadPositionInput(db, l, {
+          householdId: household,
+          config: cfg,
+          days: capitalDays(capitalStart(l, cfg), date, cfg.home.changeDays),
+        });
+        const hg = positionGains({ position: homePos, recentDays: cfg.home.changeDays });
+        console.log('Last 30 days, all prices vs the prices Home reads (per kind):');
+        for (const [a, b] of [...g.periods.rows, g.periods.total].map(
+          (r, i) => [r, [...hg.periods.rows, hg.periods.total][i]!] as const,
+        )) {
+          const x = a.cells.recent;
+          const y = b.cells.recent;
+          console.log(
+            `  ${a.label}: all ₹${inr(x.profit)} (start ₹${inr(x.startValue)}, in ₹${inr(x.putIn)}, out ₹${inr(x.takenOut)})  |  home ₹${inr(y.profit)} (start ₹${inr(y.startValue)}, in ₹${inr(y.putIn)}, out ₹${inr(y.takenOut)})`,
+          );
+        }
+        const hf = [...hg.periods.rows].find((r) => r.key === 'funds');
+        const af = [...g.periods.rows].find((r) => r.key === 'funds');
+        if (hf && af)
+          console.log(
+            `  funds' value at the start, all vs home: ₹${inr(af.cells.recent.startValue)} vs ₹${inr(hf.cells.recent.startValue)}; at the end ₹${inr(af.cells.recent.startValue + af.cells.recent.profit + af.cells.recent.putIn - af.cells.recent.takenOut)} vs ₹${inr(hf.cells.recent.startValue + hf.cells.recent.profit + hf.cells.recent.putIn - hf.cells.recent.takenOut)}`,
+          );
+      }
       // the funds Home's note counts as held with no transaction ledger: names, owner and status only
       for (const x of position.assets.filter((a) => a.type === 'mutual_fund' && a.fund)) {
         const v = valueOn(x, position.config.today, position.config, position.current);
