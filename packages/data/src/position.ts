@@ -232,10 +232,15 @@ export async function loadPositionInput(
       const rest = codes.filter((c) => !rolledFrom.has(c));
       if (rest.length > 0) {
         const start = dataStarts(build());
-        const days = (opts.days ?? gainDays(today, cfg.home.changeDays, start)).filter(
-          (d) => d < today,
-        );
-        // each day reads the prices from `gap` days before it up to it, and today's latest price is read by the portfolio already
+        // today is always one of them: the figures value every fund on today too, and without today's prices a fund would be valued at
+        // the newest price among the other days (the start of the month, say), leaving out everything it has gained since
+        const days = [
+          ...new Set([
+            ...(opts.days ?? gainDays(today, cfg.home.changeDays, start)).filter((d) => d < today),
+            today,
+          ]),
+        ];
+        // each day reads the prices from `gap` days before it up to it
         const ranges = days.map((d) => `and(nav_date.gte.${addDays(d, -gap)},nav_date.lte.${d})`);
         for (let i = 0; i < ranges.length; i += 12) {
           const part = ranges.slice(i, i + 12).join(',');

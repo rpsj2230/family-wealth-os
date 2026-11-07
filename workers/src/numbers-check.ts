@@ -26,6 +26,9 @@ import {
   pointsOf,
   positionAsOf,
   positionGains,
+  accountsOf,
+  recordedPeriod,
+  savingsPeriod,
   reconcileQueue,
   startPoints,
   traceBack,
@@ -206,6 +209,24 @@ async function main() {
           const y = b.cells.recent;
           console.log(
             `  ${a.label}: all ₹${inr(x.profit)} (start ₹${inr(x.startValue)}, in ₹${inr(x.putIn)}, out ₹${inr(x.takenOut)})  |  home ₹${inr(y.profit)} (start ₹${inr(y.startValue)}, in ₹${inr(y.putIn)}, out ₹${inr(y.takenOut)})`,
+          );
+        }
+        // the cash line split: interest on the rupee accounts, and the exchange-rate change on the foreign ones (market rates printed)
+        const win = g.periods.windows.find((x) => x.key === 'recent')!;
+        const inrInterest = savingsPeriod(accountsOf(position), win).profit;
+        const foreignAssets = position.assets.filter(
+          (a) => a.currency !== 'INR' && a.type === 'bank_account' && a.status !== 'gifted',
+        );
+        const fxPart = recordedPeriod(foreignAssets, position.config, win, position.current);
+        console.log(
+          `  cash split: rupee interest ₹${inr(inrInterest)}, exchange-rate change on foreign accounts ₹${inr(fxPart.profit)} (their value ₹${inr(fxPart.startValue)} → ₹${inr(fxPart.startValue + fxPart.profit)} at constant balance)`,
+        );
+        for (const [cur, list] of Object.entries(position.config.fx)) {
+          const on = (d: string) => [...list].reverse().find((x) => x.date <= d);
+          const a = on(win.from);
+          const b = on(win.to);
+          console.log(
+            `  ${cur}/INR: ${a ? `${a.rate} on ${a.date}` : '-'} → ${b ? `${b.rate} on ${b.date}` : '-'} (${a && b ? pct(b.rate / a.rate - 1) : '-'})`,
           );
         }
         const hf = [...hg.periods.rows].find((r) => r.key === 'funds');
