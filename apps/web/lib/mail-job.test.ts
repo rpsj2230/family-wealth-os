@@ -57,4 +57,18 @@ describe('the bank-mail job timer in words', () => {
     expect(startWords('too_soon').ok).toBe(false);
     expect(startWords('no_token').message).toMatch(/token/);
   });
+  it('when the site reads the mail itself, no token is asked for', () => {
+    const site = { ...NO_MAIL_JOB, tokenSaved: true, scheduler: true, viaSite: true };
+    expect(mailJobWords(site, now)).toMatchObject({ tone: 'ok', pill: 'On' });
+    expect(mailJobWords(site, now).line).toMatch(/Nothing to set up/);
+    const read = mailJobWords(
+      { ...site, lastStartedAt: '2026-11-04T08:20:00Z', lastHow: 'timer', answerStatus: 202 },
+      now,
+    );
+    expect(read.line).toMatch(/Last read 4 hours ago \(on schedule\)/);
+    expect(
+      mailJobWords({ ...site, lastStartedAt: '2026-11-04T11:00:00Z', answerStatus: 401 }, now),
+    ).toMatchObject({ tone: 'bad', pill: 'Failing' });
+    expect(toMailJobStatus({ via_site: true }).viaSite).toBe(true);
+  });
 });

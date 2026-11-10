@@ -53,9 +53,15 @@ importers:
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
+      imapflow:
+        specifier: ^2.9.1
+        version: 2.9.1
       lucide-react:
         specifier: ^1.61.0
         version: 1.61.0(@types/react@19.3.0)(react@19.3.1)
+      mailparser:
+        specifier: ^3.12.4
+        version: 3.12.4
       next:
         specifier: 16.4.3
         version: 16.4.3(@playwright/test@1.63.0)(@types/node@22.20.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -71,6 +77,9 @@ importers:
       tailwind-merge:
         specifier: ^3.7.0
         version: 3.7.0
+      unpdf:
+        specifier: ^1.9.1
+        version: 1.9.1
     devDependencies:
       '@playwright/test':
         specifier: 1.63.0
@@ -78,6 +87,9 @@ importers:
       '@tailwindcss/postcss':
         specifier: ^4.3.3
         version: 4.3.3
+      '@types/mailparser':
+        specifier: ^3.9.0
+        version: 3.9.0
       '@types/node':
         specifier: ^22.0.0
         version: 22.20.5

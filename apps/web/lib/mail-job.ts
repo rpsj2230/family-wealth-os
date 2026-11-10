@@ -1,6 +1,7 @@
 /**
- * The bank-mail job timer (migration 20261104000100): the database starts the job that reads bank e-mails every 4 hours through
- * GitHub, with a token saved once in Settings. What the app may know about it, and the words that say so. Never the token.
+ * The bank-mail job timer (migrations 20261104000100, 20261110000100): the database starts the job that reads bank e-mails every 4
+ * hours. Since 20261110000100 it asks the site itself, with a key the database made (nothing to set up); a household without one
+ * asks GitHub with a token saved in Settings. What the app may know about it, and the words that say so. Never a token or a key.
  */
 export interface MailJobStatus {
   tokenSaved: boolean;
@@ -14,6 +15,8 @@ export interface MailJobStatus {
   answerMessage: string | null;
   /** the last start was sent moments ago and GitHub has not answered yet */
   answerPending: boolean;
+  /** the site reads the mail itself (no GitHub, no token needed) */
+  viaSite: boolean;
 }
 
 export const NO_MAIL_JOB: MailJobStatus = {
@@ -25,6 +28,7 @@ export const NO_MAIL_JOB: MailJobStatus = {
   answerStatus: null,
   answerMessage: null,
   answerPending: false,
+  viaSite: false,
 };
 
 export function toMailJobStatus(row: Record<string, unknown> | null | undefined): MailJobStatus {
@@ -42,6 +46,7 @@ export function toMailJobStatus(row: Record<string, unknown> | null | undefined)
         : Number(row.answer_status),
     answerMessage: (row.answer_message as string | null) ?? null,
     answerPending: row.answer_pending === true,
+    viaSite: row.via_site === true,
   };
 }
 
@@ -62,6 +67,7 @@ export interface MailJobWords {
 
 /** The state in one pill and one sentence. `now` is passed in so the words can be tested. */
 export function mailJobWords(s: MailJobStatus, now: Date = new Date()): MailJobWords {
+  if (s.viaSite) return siteWords(s, now);
   if (!s.tokenSaved)
     return {
       tone: 'warn',
@@ -100,6 +106,40 @@ export function mailJobWords(s: MailJobStatus, now: Date = new Date()): MailJobW
   };
 }
 
+/** The site reads the mail itself: the database starts it every 4 hours; 202 = the site took the start. */
+function siteWords(s: MailJobStatus, now: Date): MailJobWords {
+  const when = s.lastStartedAt ? ago(new Date(s.lastStartedAt), now) : null;
+  if (!s.scheduler)
+    return {
+      tone: 'bad',
+      pill: 'Scheduler missing',
+      line: 'The database’s scheduler is not running, so the mail is read only when you press Check bank mail now.',
+    };
+  if (!s.lastStartedAt)
+    return {
+      tone: 'ok',
+      pill: 'On',
+      line: 'This site reads your bank e-mails every 4 hours, at 20 past (UTC). Nothing to set up; press Check bank mail now to read them at once.',
+    };
+  if (s.answerPending || s.answerStatus === null)
+    return {
+      tone: 'ok',
+      pill: 'On',
+      line: `Started ${when}. The site reads the mail in about a minute.`,
+    };
+  if (s.answerStatus === 202)
+    return {
+      tone: 'ok',
+      pill: 'On',
+      line: `Last read ${when} (${s.lastHow === 'button' ? 'by the button' : 'on schedule'}). Every 4 hours, at 20 past (UTC), on this site.`,
+    };
+  return {
+    tone: 'bad',
+    pill: 'Failing',
+    line: `The last start ${when} did not reach the site (it answered ${s.answerStatus}${s.answerMessage ? `: ${s.answerMessage}` : ''}).`,
+  };
+}
+
 function ago(t: Date, now: Date): string {
   const min = Math.max(0, Math.round((now.getTime() - t.getTime()) / 60_000));
   if (min < 1) return 'just now';
@@ -116,7 +156,7 @@ export function startWords(result: string): { ok: boolean; message: string } {
       return {
         ok: true,
         message:
-          'Started. The job reads the mail in about a minute; new statements show on the Inbox page.',
+          'Started. The mail is read in about a minute; new statements show on the Inbox page.',
       };
     case 'too_soon':
       return { ok: false, message: 'It was started less than two minutes ago. Try again shortly.' };

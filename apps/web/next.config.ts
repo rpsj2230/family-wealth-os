@@ -17,7 +17,8 @@ const csp = [
 
 const config: NextConfig = {
   transpilePackages: ['@fwos/core', '@fwos/ingest', '@fwos/data'],
-  serverExternalPackages: ['exceljs'],
+  // mail and PDF readers used by the jobs (lib/jobs): loaded from node_modules as they are, not bundled
+  serverExternalPackages: ['exceljs', 'imapflow', 'mailparser', 'unpdf'],
   experimental: {
     serverActions: { bodySizeLimit: '6mb' },
     // a page seen in the last 30 seconds opens at once from the browser's memory (back, forward, the menu); saving anything

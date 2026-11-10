@@ -38,15 +38,15 @@ export function MailJobCard({
         <span className={`statuspill ${w.tone}`}>{w.pill}</span>
       </div>
       <p className="muted small">
-        The job that reads your bank e-mails runs on GitHub. GitHub’s own schedule often starts it
-        hours late, so the database starts it instead, every 4 hours. It needs one GitHub token that
-        can only start jobs in this app’s repository.
+        {status.viaSite
+          ? 'This site reads your bank e-mails itself. The database starts it every 4 hours, so it does not depend on GitHub.'
+          : 'The job that reads your bank e-mails runs on GitHub. GitHub’s own schedule often starts it hours late, so the database starts it instead, every 4 hours. It needs one GitHub token that can only start jobs in this app’s repository.'}
       </p>
       <p className="small" role="status">
         {w.line}
       </p>
       <CheckMailNow disabled={!status.tokenSaved} />
-      {canEdit ? (
+      {status.viaSite ? null : canEdit ? (
         <details className="disclose" open={!status.tokenSaved}>
           <summary>
             {status.tokenSaved ? 'Replace or remove the token' : 'Set it up (2 minutes)'}

@@ -1,0 +1,46 @@
+/* eslint-disable no-console */
+import { after } from 'next/server';
+import { runInboxJob } from '@/lib/jobs/inbox';
+import { claimJob, jobCaller, jobDb, releaseJob } from '@/lib/jobs/caller';
+
+/**
+ * Reads the bank e-mails (the job that ran on GitHub): started by the database's scheduler every 4 hours and by "Check bank mail now",
+ * with the key the database made (or by Vercel's scheduler with CRON_SECRET). It answers at once (202) and reads the mail in the
+ * background, so the caller never waits; one run at a time. The log carries counts only.
+ */
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
+// a normal run takes about a minute; a day's backlog a little more
+export const maxDuration = 300;
+
+export async function GET(request: Request) {
+  const db = jobDb();
+  if (!db) return new Response('Unauthorized', { status: 401 });
+  const caller = await jobCaller(request, db);
+  if (!caller) return new Response('Unauthorized', { status: 401 });
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_APP_PASSWORD;
+  if (!user || !pass) {
+    console.error('bank mail: the site is missing its Gmail settings');
+    return Response.json({ ok: false, error: 'missing settings' }, { status: 500 });
+  }
+  if (!(await claimJob(db, 'inbox', 6)))
+    return Response.json({ ok: true, started: false, reason: 'already running' }, { status: 202 });
+  after(async () => {
+    try {
+      const r = await runInboxJob({
+        db,
+        gmail: { user, pass },
+        log: (line) => console.log(line),
+      });
+      console.log(
+        `bank mail (${caller}): done; ${r.seen} seen, ${r.applied} applied, ${r.errors} errors`,
+      );
+    } catch (e) {
+      console.error(`bank mail: the job failed: ${(e as Error).message}`);
+    } finally {
+      await releaseJob(db, 'inbox');
+    }
+  });
+  return Response.json({ ok: true, started: true }, { status: 202 });
+}

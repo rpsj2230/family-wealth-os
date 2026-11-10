@@ -228,4 +228,10 @@ test('the scheduler’s daily job answers only with its secret', async ({ reques
     headers: { authorization: 'Bearer not-the-secret' },
   });
   expect(wrong.status()).toBe(401);
+  // the bank-mail job too, and a key of the database's shape that it does not know
+  expect((await request.get('/api/cron/inbox')).status()).toBe(401);
+  const unknown = await request.get('/api/cron/inbox', {
+    headers: { authorization: `Bearer ${'0'.repeat(64)}` },
+  });
+  expect(unknown.status()).toBe(401);
 });
