@@ -1,10 +1,8 @@
 name: Daily summary email
-# About 4:00 AM Singapore time every day (scheduled 3:53). Only households that switched it on in the app (Settings) receive anything.
+# By hand only (the test e-mail lives here). Every morning the site's own scheduler (apps/web/app/api/cron/daily, vercel.json) runs
+# the fund prices and then this job, so the summary no longer depends on GitHub Actions minutes. A run here on a day the summary
+# has gone sends nothing again: every send is claimed in the delivery log first.
 on:
-  schedule:
-    # 3:53 AM Singapore (19:53 UTC): every fund price of the day just ended is out by then (a fund's price is set once a day and
-    # published by about 11 PM India time, 1:30 AM Singapore). Off the hour, because GitHub starts jobs set on the hour latest.
-    - cron: '53 19 * * *'
   workflow_dispatch:
     inputs:
       test:

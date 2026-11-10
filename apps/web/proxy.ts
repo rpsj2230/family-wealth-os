@@ -4,11 +4,21 @@ import { supabaseEnv } from './lib/supabase/env';
 
 // /confirm and /postpone: the links in the inactivity alert, for people who cannot sign in (they show nothing from the household)
 // /robots.txt is public so search engines can read that they may not look at anything
-const PUBLIC_PATHS = ['/login', '/api/health', '/demo', '/confirm', '/postpone', '/robots.txt'];
+// /api/cron: the site's scheduler, which has no session; each such route checks the scheduler's secret itself
+const PUBLIC_PATHS = [
+  '/login',
+  '/api/health',
+  '/api/cron',
+  '/demo',
+  '/confirm',
+  '/postpone',
+  '/robots.txt',
+];
 
 /**
  * Runs before every page: refreshes the Supabase session cookie and sends signed-out visitors to /login.
- * No page or API in the app is reachable without a session except /login and /api/health.
+ * No page or API in the app is reachable without a session except /login, /api/health and the scheduler's /api/cron (which
+ * checks its own secret).
  */
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

@@ -221,3 +221,11 @@ test('the sample tax harvest page shows the headline, the sell list and the chec
   );
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test('the scheduler’s daily job answers only with its secret', async ({ request }) => {
+  expect((await request.get('/api/cron/daily')).status()).toBe(401);
+  const wrong = await request.get('/api/cron/daily', {
+    headers: { authorization: 'Bearer not-the-secret' },
+  });
+  expect(wrong.status()).toBe(401);
+});

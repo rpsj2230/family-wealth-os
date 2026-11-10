@@ -1,6 +1,5 @@
-/* eslint-disable no-console */
 /**
- * The inactivity alert, run by the daily job (digest.ts) for every household that has an emergency_access row
+ * The inactivity alert, run by the daily job (jobs/daily.ts) for every household that has an emergency_access row
  * (docs/USER-GUIDE.md, "If you stop using the portal"). The steps and texts are in @fwos/core, the runner in @fwos/ingest, the
  * database reads and conditional writes in @fwos/data. This file only wires them: the service-role client, the members' e-mails
  * (found the way the summary finds them), the Gmail mailer and CallMeBot for WhatsApp.
@@ -25,9 +24,11 @@ export async function runInactivityAlert(o: {
   appUrl: string;
   serverSecret: string;
   dryRun: boolean;
+  /** where the lines go (counts only, never an address) */
+  log: (line: string) => void;
 }): Promise<void> {
   if (!(await inactivityReady(o.db))) {
-    console.log('inactivity: waiting for the database update (20261030000100_emergency_guide.sql)');
+    o.log('inactivity: waiting for the database update (20261030000100_emergency_guide.sql)');
     return;
   }
   const loginEmails = async (ids: string[]) => {
@@ -51,10 +52,10 @@ export async function runInactivityAlert(o: {
       appUrl: o.appUrl,
       serverSecret: o.serverSecret,
       dryRun: o.dryRun,
-      log: (line) => console.log(line),
+      log: (line) => o.log(line),
     },
   );
-  if (results.length === 0) console.log('inactivity: no household has an access row yet');
+  if (results.length === 0) o.log('inactivity: no household has an access row yet');
   if (results.some((r) => r.note === 'error'))
-    console.log('::warning::inactivity: one household could not be checked');
+    o.log('::warning::inactivity: one household could not be checked');
 }

@@ -1,8 +1,7 @@
 name: Refresh market data
-# Every day after AMFI publishes the day's NAVs (about midnight India time): scheme list, NAVs for the funds you hold, FX rates.
+# By hand only: scheme list, NAVs for the funds you hold, FX rates and the day's valuation. Every morning the site's own scheduler
+# runs the same job (apps/web/app/api/cron/daily, vercel.json), so it no longer depends on GitHub Actions minutes.
 on:
-  schedule:
-    - cron: '40 18 * * *'
   workflow_dispatch:
 permissions:
   contents: read
