@@ -11,6 +11,7 @@ import {
 } from '@fwos/core';
 import { BankTable } from '@/components/BankTable';
 import { GrandTotal } from '@/components/GrandTotal';
+import { cashSplit } from '@/lib/cash-split';
 import { HiddenDepositsNote } from '@/components/HiddenDepositsNote';
 import { AddButton } from '@/components/QuickEdit';
 import { QuickEditHost } from '@/components/QuickEditHost';
@@ -305,6 +306,7 @@ export default async function AccountsPage({
           lines={overview.accounts + overview.deposits}
           scope={who ? styles[who]!.name : null}
           why={exA['accounts.grand']}
+          cash={cashSplit(blocks)}
         />
       </ListingTools>
       <HiddenDepositsNote

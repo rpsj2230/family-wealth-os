@@ -43,3 +43,12 @@
     gap: 6px;
   }
 }
+
+/* the savings accounts by kind: a second, quieter row under the totals */
+.gt-cash {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+.gt-cash dd {
+  font-size: 1rem;
+}

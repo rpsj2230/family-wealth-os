@@ -14,7 +14,10 @@ export function GrandTotal({
   lines,
   scope,
   why,
+  cash,
 }: {
+  /** the savings accounts' value by NRE, NRO and the rest (lib/cash-split.ts); the page re-adds it under a search or a filter */
+  cash?: { nre: number; nro: number; other: number };
   /** the "?" that says how the totals are worked out */
   why?: Explain;
   invested: number;
@@ -58,6 +61,22 @@ export function GrandTotal({
           </dd>
         </div>
       </dl>
+      {cash && (
+        <dl className="gt-grid gt-cash" aria-label="Savings accounts by kind">
+          <div>
+            <dt>Cash NRE</dt>
+            <dd data-gt="cnre">{formatInr(Math.round(cash.nre))}</dd>
+          </div>
+          <div>
+            <dt>Cash NRO</dt>
+            <dd data-gt="cnro">{formatInr(Math.round(cash.nro))}</dd>
+          </div>
+          <div>
+            <dt>Cash others</dt>
+            <dd data-gt="coth">{formatInr(Math.round(cash.other))}</dd>
+          </div>
+        </dl>
+      )}
     </section>
   );
 }

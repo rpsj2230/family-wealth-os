@@ -12,6 +12,7 @@ import { BankOverviewPanel } from '@/app/(app)/accounts/BankOverview';
 import { ForeignCard, ManageCards } from '@/app/(app)/accounts/Parts';
 import { BankTable } from '@/components/BankTable';
 import { GrandTotal } from '@/components/GrandTotal';
+import { cashSplit } from '@/lib/cash-split';
 import { HiddenDepositsNote } from '@/components/HiddenDepositsNote';
 import { AddButton, QuickEditProvider } from '@/components/QuickEdit';
 import { DemoShell } from '@/components/DemoShell';
@@ -186,6 +187,7 @@ export default async function DemoAccounts({
                 lines={overview.accounts + overview.deposits}
                 scope={who ? (styles[who]?.name ?? null) : null}
                 why={exA['accounts.grand']}
+                cash={cashSplit(shown)}
               />
             </ListingTools>
             <HiddenDepositsNote

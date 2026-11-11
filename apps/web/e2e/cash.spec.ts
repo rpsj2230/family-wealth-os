@@ -80,4 +80,32 @@ test.describe('Accounts: the total at the bottom (public sample)', () => {
     await expect(g.locator('[data-gt="cur"]')).toHaveText(total);
     await noSideways(page);
   });
+
+  test('shows the savings accounts by NRE, NRO and the rest, following the search', async ({
+    page,
+  }) => {
+    await page.goto('/demo/accounts?tab=banks');
+    const g = grand(page);
+    const split = g.getByRole('definition').filter({ hasText: '₹' });
+    await expect(g.getByText('Cash NRE')).toBeVisible();
+    await expect(g.getByText('Cash NRO')).toBeVisible();
+    await expect(g.getByText('Cash others')).toBeVisible();
+    const rupees = async (k: string) =>
+      Number((await g.locator(`[data-gt="${k}"]`).innerText()).replace(/[^0-9]/g, '') || 0);
+    const before = [await rupees('cnre'), await rupees('cnro'), await rupees('coth')];
+    expect(before.reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
+    // the three never add up to more than the total (deposits are not in them)
+    expect(before.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(await rupees('cur'));
+    await page.getByRole('searchbox').first().fill('Sample Yes Bank');
+    await expect(g.locator('[data-gt-filtered]')).toBeVisible();
+    await expect
+      .poll(async () => [await rupees('cnre'), await rupees('cnro'), await rupees('coth')])
+      .not.toEqual(before);
+    await page.getByRole('searchbox').first().fill('');
+    await expect
+      .poll(async () => [await rupees('cnre'), await rupees('cnro'), await rupees('coth')])
+      .toEqual(before);
+    expect(await split.count()).toBeGreaterThan(3);
+    await noSideways(page);
+  });
 });

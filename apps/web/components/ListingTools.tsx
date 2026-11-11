@@ -116,23 +116,28 @@ function liveTotals(t: TableModel) {
 }
 
 /**
- * A grand total outside the tables, marked `data-grand`: its `data-gt="inv|mat|cur"` elements add up the lines that are showing
+ * A grand total outside the tables, marked `data-grand`: its `data-gt="inv|mat|cur"` elements add up the lines that are showing,
+ * and `data-gt="cnre|cnro|coth"` the savings lines among them by NRE, NRO and the rest
  * (rows carrying `data-inv`, `data-mat`, `data-cur`), so it follows the search and the column filters. `data-gt="n"` counts the lines.
  */
 function grandTotals(el: HTMLElement) {
   const box = el.querySelector<HTMLElement>('[data-grand]');
   if (!box) return;
-  const sum = { inv: 0, mat: 0, cur: 0 };
+  // the savings accounts' value by NRE, NRO and the rest (lib/cash-split.ts: rows with data-f-type "Savings" and their data-f-nr)
+  const sum = { inv: 0, mat: 0, cur: 0, cnre: 0, cnro: 0, coth: 0 };
   let n = 0;
   el.querySelectorAll<HTMLTableRowElement>('tr[data-cur]').forEach((r) => {
     if (r.hidden || r.closest('[hidden]')) return;
     n += 1;
+    const cur = Number(r.dataset.cur ?? 0);
     sum.inv += Number(r.dataset.inv ?? 0);
     sum.mat += Number(r.dataset.mat ?? 0);
-    sum.cur += Number(r.dataset.cur ?? 0);
+    sum.cur += cur;
+    if (r.dataset.fType === 'Savings')
+      sum[r.dataset.fNr === 'NRE' ? 'cnre' : r.dataset.fNr === 'NRO' ? 'cnro' : 'coth'] += cur;
   });
   box.querySelectorAll<HTMLElement>('[data-gt]').forEach((c) => {
-    const k = c.dataset.gt as 'inv' | 'mat' | 'cur' | 'n';
+    const k = c.dataset.gt as keyof typeof sum | 'n';
     c.textContent = k === 'n' ? String(n) : n ? formatInr(Math.round(sum[k])) : '–';
   });
   const f = box.querySelector<HTMLElement>('[data-gt-filtered]');
