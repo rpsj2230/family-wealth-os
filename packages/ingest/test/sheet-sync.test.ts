@@ -546,11 +546,11 @@ describe('lines the sheet and the app spell differently', () => {
       ...base,
       id: 'au',
       institution: 'AU Small Finance Bank',
-      label: 'Cash - NRE',
+      // added in the app: no sheet line of its own yet, only its name in the app
+      label: '',
       names: ['Cash - NRE'],
-      // the app has the last four digits and calls it joint; the sheet's line has neither
-      accountKind: 'NRE',
-      joint: true,
+      // the app has the last four digits but not whether it is NRE or NRO; the sheet's line says NRE
+      accountKind: null,
       last4: '7777',
       value: 500,
     };

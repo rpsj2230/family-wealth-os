@@ -709,7 +709,9 @@ function matchers(opts: SyncOptions): Matcher[] {
         // last four digits only on one side): one line of that name on each side is the same account
         {
           s: (r) => key(inst(r), ownerOf(r), norm(r.b)),
-          a: (a) => key(bankNameKey(a.institution), norm(a.owner), norm(a.label)),
+          // the account's line in the sheet, or (an account added in the app, with none yet) its name in the app
+          a: (a) =>
+            key(bankNameKey(a.institution), norm(a.owner), norm(a.label || a.names[0] || '')),
         },
       ],
     },
