@@ -408,9 +408,19 @@ export async function runInboxJob(
   const messages: InboxMessage[] = [];
   // already handled messages are skipped, so a longer look-back is safe and catches mail labelled late
   const since = new Date(Date.now() - (o.days ?? 35) * 86_400_000);
-  const toMessage = async (source: Buffer, uid: number, box: string): Promise<InboxMessage> => {
+  const toMessage = async (
+    source: Buffer,
+    uid: number,
+    box: string,
+    labels?: Set<string>,
+  ): Promise<InboxMessage> => {
     const p = await simpleParser(source);
     return {
+      // Gmail's own check of the sender, and where Gmail filed it (Spam and Trash are never read): inbox-run.ts, mail-trust.ts
+      authResults: p.headerLines
+        .filter((h) => h.key.toLowerCase() === 'authentication-results')
+        .map((h) => h.line),
+      gmailLabels: [...(labels ?? [])],
       messageId: p.messageId ?? `uid-${uid}@${box}`,
       from: p.from?.text ?? '',
       // whose mailbox it came to: the To and Delivered-To headers, and a forward's own "To:" line
@@ -439,9 +449,9 @@ export async function runInboxJob(
     const lock = await client.getMailboxLock(label);
     try {
       const uids = (await client.search({ since })) || [];
-      for await (const m of client.fetch(uids, { source: true, uid: true })) {
+      for await (const m of client.fetch(uids, { source: true, uid: true, labels: true })) {
         if (!m.source) continue;
-        messages.push(await toMessage(m.source, m.uid, label));
+        messages.push(await toMessage(m.source, m.uid, label, m.labels));
       }
     } finally {
       lock.release();
@@ -494,11 +504,14 @@ export async function runInboxJob(
         if (fresh.length > 0)
           for await (const m of client.fetch(
             fresh.map((h) => h.uid),
-            { source: true, uid: true },
+            { source: true, uid: true, labels: true },
             { uid: true },
           )) {
             if (!m.source) continue;
-            const msg = { ...(await toMessage(m.source, m.uid, all)), foundBySender: true };
+            const msg = {
+              ...(await toMessage(m.source, m.uid, all, m.labels)),
+              foundBySender: true,
+            };
             if (seen.has(msg.messageId)) continue;
             seen.add(msg.messageId);
             messages.push(msg);
@@ -537,7 +550,7 @@ export async function runInboxJob(
     forwardUtcOffsetHours: inboxSettings.forwardUtcOffsetHours,
   });
   log(
-    `Inbox: ${report.seen} messages (${report.skipped} already handled, ${report.passedOver} bank offers or notices passed over): applied ${report.applied}, to review ${report.needsReview}, ignored ${report.ignored}, errors ${report.errors}`,
+    `Inbox: ${report.seen} messages (${report.skipped} already handled, ${report.passedOver} bank offers or notices passed over, ${report.spam} in Spam or Trash not read): applied ${report.applied}, to review ${report.needsReview} (${report.held} held: sender not confirmed by Gmail), ignored ${report.ignored} (${report.blocked} blocked as fake), errors ${report.errors}`,
   );
   for (const l of report.lines) log(` - ${l}`);
   // lines from alerts are sorted at once by the rules, so the trail and the figures follow them today

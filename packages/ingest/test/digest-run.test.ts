@@ -25,7 +25,12 @@ function setup(
   let built = 0;
   const store: DigestStore = {
     households: async () => [
-      { id: 'h1', name: 'Home', extraRecipients: opts.extra ?? [], pausedUntil: opts.pausedUntil },
+      {
+        id: 'h1',
+        name: 'Home',
+        extraRecipients: opts.extra ?? [],
+        pausedUntil: opts.pausedUntil ?? null,
+      },
     ],
     memberEmails: async () => opts.members ?? ['a@example.test', 'b@example.test'],
     claim: async () => claims.shift() ?? 'claimed',

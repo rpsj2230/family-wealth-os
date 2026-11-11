@@ -46,6 +46,7 @@ import {
 } from './deposit-credit';
 import { emailExcerpt } from './email-excerpt';
 import { senderAddress, unwrapForward } from './forwarded';
+import { inSpamOrTrash, readAuthResults, senderTrust } from './mail-trust';
 import { looksLikeTaxFile } from './taxfiles';
 
 export interface InboxMessage {
@@ -69,6 +70,13 @@ export interface InboxMessage {
    * statement (`bankMailWorthReading`); a bank's offers and newsletters are passed over without a record, and never shown to the AI.
    */
   foundBySender?: boolean;
+  /**
+   * Gmail's Authentication-Results header lines. When given, the sender must pass Gmail's own check (mail-trust.ts): a message that
+   * fails it is blocked, one Gmail could not check is held for you ("Read again" reads it).
+   */
+  authResults?: string[];
+  /** Gmail's labels for the message (X-GM-LABELS): one in Spam or Trash is not read at all */
+  gmailLabels?: string[];
 }
 
 /** A masked account number as alerts write it: "XX1234", "**1234", "A/c no. ...1234", "ending 1234". */
@@ -200,6 +208,12 @@ export interface InboxReport {
   errors: number;
   /** mail found by a bank's address that is not an alert or a statement (offers, newsletters): passed over, no record kept */
   passedOver: number;
+  /** mail Gmail put in Spam or Trash: not read, no record kept */
+  spam: number;
+  /** mail that is not really from the sender it shows (Gmail's check failed): not read, recorded as blocked */
+  blocked: number;
+  /** mail Gmail could not check: held for you, not read until you press Read again */
+  held: number;
   lines: string[];
 }
 
@@ -246,6 +260,9 @@ export async function runInbox(
     ignored: 0,
     errors: 0,
     passedOver: 0,
+    spam: 0,
+    blocked: 0,
+    held: 0,
     lines: [],
   };
   const accounts = await io.accounts();
@@ -425,6 +442,11 @@ export async function runInbox(
 
   for (const { m, at } of ordered) {
     report.seen++;
+    // Gmail put it in Spam or Trash: never read, whatever it says (not even when asked to read it again)
+    if (inSpamOrTrash(m.gmailLabels)) {
+      report.spam++;
+      continue;
+    }
     try {
       if (!m.reread && (await io.alreadySeen(m.messageId))) {
         report.skipped++;
@@ -479,6 +501,33 @@ export async function runInbox(
           `${row.outcome}: ${domain} "${base.subject}"${row.reason ? ` (${row.reason})` : ''}`,
         );
       };
+
+      // Gmail's own check that the message comes from the address it shows (the outer sender: for a forward, your own mailbox, whose
+      // forwarding Gmail does only for mail it did not mark as spam). A fake is blocked; one Gmail could not check waits for you.
+      if (m.authResults) {
+        const outer = senderDomain(m.from);
+        const t = senderTrust(readAuthResults(m.authResults), outer);
+        if (t.trust === 'fail') {
+          report.blocked++;
+          await log({
+            outcome: 'ignored',
+            reason: `Blocked: not really from ${outer}. ${t.why}; nothing was read from it.`,
+            reading: null,
+            assetId: null,
+          });
+          continue;
+        }
+        if (t.trust === 'unknown' && !m.reread) {
+          report.held++;
+          await log({
+            outcome: 'needs_review',
+            reason: `Held: ${t.why}. If you know it is genuine, press Read again.`,
+            reading: null,
+            assetId: null,
+          });
+          continue;
+        }
+      }
 
       if (io.casImport && m.attachments.length > 0 && looksLikeCas(m)) {
         const res = await io.casImport(m);

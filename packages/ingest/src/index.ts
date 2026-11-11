@@ -72,6 +72,7 @@ export {
   type TestStep,
 } from './sheet-sync-run';
 export * from './forwarded';
+export * from './mail-trust';
 export * from './email-excerpt';
 export * from './ai-usage';
 export * from './history';
