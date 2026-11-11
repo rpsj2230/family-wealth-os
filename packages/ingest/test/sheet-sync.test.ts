@@ -557,6 +557,29 @@ describe('lines the sheet and the app spell differently', () => {
     const { plan, w } = await writesOf([au], rows);
     expect(w.F3).toBe(500);
     expect(plan.placeByHand).toEqual([]);
+    // and when an older, closed account of the same bank, owner and name is on record too: the live one is this line
+    const old: SyncAsset = { ...au, id: 'au-old', status: 'closed', last4: '6666', value: 0 };
+    const both = await writesOf([old, au], rows);
+    expect(both.w.F3).toBe(500);
+    expect(both.plan.placeByHand).toEqual([]);
+  });
+  it('the one savings line and the one live savings account left in a bank group are the same, however differently written', async () => {
+    const rows = build({
+      3: { A: 'AU Small - Asha', B: 'Savings (old name)', E: 'Cash-NRE', F: 10 },
+    });
+    const au: SyncAsset = {
+      ...appAssets().find((a) => a.kind === 'cash')!,
+      id: 'au',
+      institution: 'AU Small Finance Bank',
+      label: '',
+      names: ['AU savings'],
+      accountKind: null,
+      last4: '7777',
+      value: 500,
+    };
+    const { plan, w } = await writesOf([au], rows);
+    expect(w.F3).toBe(500);
+    expect(plan.placeByHand).toEqual([]);
   });
   it('a loan paid back in full is not listed to place by hand', async () => {
     const paid: SyncAsset = {

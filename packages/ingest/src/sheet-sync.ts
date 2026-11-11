@@ -567,6 +567,11 @@ function pairUp<S, A>(
   passes: Pass<S, A>[],
   orderS: (x: S) => number,
   orderA: (x: A) => number,
+  /**
+   * when a key has more records than lines, the ones to keep (live accounts over closed ones): an old closed account of the same bank,
+   * owner and name must not stop the live one from pairing with its line
+   */
+  prefer?: (x: A) => boolean,
 ): Map<S, A> {
   const out = new Map<S, A>();
   let leftS = [...rows];
@@ -583,7 +588,11 @@ function pairUp<S, A>(
       if (k) byA.set(k, [...(byA.get(k) ?? []), a]);
     }
     for (const [k, ss] of byS) {
-      const aa = byA.get(k);
+      let aa = byA.get(k);
+      if (aa && prefer && aa.length > ss.length) {
+        const live = aa.filter(prefer);
+        if (live.length === ss.length) aa = live;
+      }
       if (!aa || ss.length !== aa.length || (ss.length > 1 && !p.many)) continue;
       ss.sort((x, y) => orderS(x) - orderS(y));
       aa.sort((x, y) => orderA(x) - orderA(y));
@@ -762,7 +771,8 @@ function matchAll(
   for (const m of matchers(opts)) {
     const rs = rows.filter((r) => syncKindOfRow(r) === m.kind);
     const as = assets.filter((a) => a.kind === m.kind);
-    for (const [r, a] of pairUp(rs, as, m.passes, orderS, orderA)) out.set(r, a);
+    for (const [r, a] of pairUp(rs, as, m.passes, orderS, orderA, (a) => IN_REGISTER.has(a.status)))
+      out.set(r, a);
   }
   // funds and the ULIP: the name may be any of the asset's names, so each sheet row is tried against each name
   for (const kind of ['fund', 'ulip'] as const) {
@@ -978,6 +988,30 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
   for (const r of rows) if (r.cls.kind === 'placeholder' && MARKED.test(r.b)) leaving.add(r.row);
   const readByFormula = rowsReadByFormulas(grid, leaving);
   const patterns = datePatterns(grid, rows);
+
+  // last resort for savings accounts: a bank group with exactly one savings line left over and exactly one live savings account of that
+  // bank and owner left over holds the same account (a missing NRE/NRO, last four digits or name on one side must not keep them apart;
+  // last four digits that differ do)
+  {
+    const taken = new Set(paired.values());
+    for (const span of spans) {
+      const lines = span.rows.filter((r) => !paired.has(r) && syncKindOfRow(r) === 'cash');
+      if (lines.length !== 1) continue;
+      const accounts = inRegister.filter(
+        (a) =>
+          a.kind === 'cash' &&
+          IN_REGISTER.has(a.status) &&
+          !taken.has(a) &&
+          groupFor(spans, a) === span,
+      );
+      if (accounts.length !== 1) continue;
+      // never when the two say different last four digits: that line is another account (a new one goes in by hand)
+      const lineLast4 = last4Of(lines[0]!.b);
+      if (lineLast4 && accounts[0]!.last4 && lineLast4 !== accounts[0]!.last4) continue;
+      paired.set(lines[0]!, accounts[0]!);
+      taken.add(accounts[0]!);
+    }
+  }
 
   const rowPlans: RowPlan[] = [];
   const drafts: Draft[] = [];
