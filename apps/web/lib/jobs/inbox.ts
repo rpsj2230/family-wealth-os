@@ -444,6 +444,9 @@ export async function runInboxJob(
     };
   };
   let foundAnywhere = 0;
+  // which mailbox is read, masked (the first two letters and the domain), so a log can tell it from your other Gmail accounts
+  const [user0, domain0] = o.gmail.user.split('@');
+  log(`Reading the Gmail account ${(user0 ?? '').slice(0, 2)}…@${domain0 ?? ''}.`);
   await client.connect();
   try {
     const lock = await client.getMailboxLock(label);
@@ -487,6 +490,8 @@ export async function runInboxJob(
           `Bank-address search: ${byGmail} found by Gmail's search, ${byImap} more by the plain search, over the last ${o.days ?? 35} days.`,
         );
         const heads: { uid: number; messageId: string }[] = [];
+        // what the search found, by bank and why each was or was not taken (counts only, for the log)
+        const why = new Map<string, number>();
         if (uids.size > 0)
           for await (const m of client.fetch(
             [...uids],
@@ -497,7 +502,18 @@ export async function runInboxJob(
             const auth = m.headers?.toString('utf8') ?? '';
             const id = m.envelope?.messageId ?? '';
             // the bank's address itself (never the name shown), and not marked by Gmail as failing the bank's own checks
-            if (!id || !bankSenderOf(address) || /dmarc=fail/i.test(auth) || seen.has(id)) continue;
+            const bank = bankSenderOf(address);
+            const reason = !id
+              ? 'no message id'
+              : !bank
+                ? 'not a bank address'
+                : /dmarc=fail/i.test(auth)
+                  ? `${bank}: failed Gmail's check`
+                  : seen.has(id)
+                    ? `${bank}: under the label`
+                    : `${bank}: unlabelled`;
+            why.set(reason, (why.get(reason) ?? 0) + 1);
+            if (!id || !bank || /dmarc=fail/i.test(auth) || seen.has(id)) continue;
             heads.push({ uid: m.uid, messageId: id });
           }
         // what the app already has on record is not downloaded again (a "Read again" request still is)
@@ -517,6 +533,9 @@ export async function runInboxJob(
           for (const r of rows)
             if (r.rescan_requested_at === null) known.add(r.message_id as string);
         }
+        log(
+          `Bank-address search, by bank: ${[...why].map(([k, n]) => `${k} ${n}`).join('; ') || 'nothing'}.`,
+        );
         const fresh = heads.filter((h) => !known.has(h.messageId));
         log(
           `Bank-address search: ${uids.size} messages, ${heads.length} from a bank's own address and not under the label, ${heads.length - fresh.length} already on record.`,
