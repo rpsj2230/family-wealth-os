@@ -342,6 +342,14 @@ const IN_REGISTER = new Set(['active', 'matured_unconfirmed', 'stopped']);
 
 const norm = (s: string | null | undefined): string =>
   (s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+/**
+ * A bank's name for matching the sheet's group headings to the app's banks: the words a bank's name may carry or leave out are dropped,
+ * so the sheet's "AU Small" is the app's "AU Small Finance Bank", and "Jana" is "Jana Small Finance Bank". Different banks stay
+ * different ("Bank of India" is not "State Bank of India").
+ */
+export const bankNameKey = (s: string | null | undefined): string =>
+  norm((s ?? '').toLowerCase().replace(/\b(bank|small|finance|sfb|ltd|limited|the)\b/g, ' ')) ||
+  norm(s);
 const round2 = (x: number): number => Math.round(x * 100) / 100;
 
 const KIND_WORD: Record<SyncKind, string> = {
@@ -597,7 +605,7 @@ interface Matcher {
 
 function matchers(opts: SyncOptions): Matcher[] {
   const ownerOf = (r: SheetRow) => norm(r.group.owner ?? opts.defaultOwner);
-  const inst = (r: SheetRow) => norm(r.group.institution);
+  const inst = (r: SheetRow) => bankNameKey(r.group.institution);
   const cashKind = (r: SheetRow) => (r.cls.kind === 'cash' ? r.cls.accountKind : '');
   const key = (...parts: (string | null | undefined)[]) =>
     parts.some((p) => p === null || p === undefined) ? null : parts.join('|');
@@ -613,38 +621,57 @@ function matchers(opts: SyncOptions): Matcher[] {
             const x = refOf(r);
             return x ? key('ref', inst(r), x) : null;
           },
-          a: (a) => (a.fd?.ref ? key('ref', norm(a.institution), a.fd.ref.toLowerCase()) : null),
+          a: (a) =>
+            a.fd?.ref ? key('ref', bankNameKey(a.institution), a.fd.ref.toLowerCase()) : null,
         },
         {
           s: (r) => key(inst(r), ownerOf(r), iso(r.d), String(r.f)),
           a: (a) =>
             a.fd
-              ? key(norm(a.institution), norm(a.owner), a.fd.bookedOn, String(a.fd.principal))
+              ? key(
+                  bankNameKey(a.institution),
+                  norm(a.owner),
+                  a.fd.bookedOn,
+                  String(a.fd.principal),
+                )
               : null,
           many: true,
         },
         {
           s: (r) => key(inst(r), ownerOf(r), iso(r.d), iso(r.e)),
           a: (a) =>
-            a.fd ? key(norm(a.institution), norm(a.owner), a.fd.bookedOn, a.fd.maturityOn) : null,
+            a.fd
+              ? key(bankNameKey(a.institution), norm(a.owner), a.fd.bookedOn, a.fd.maturityOn)
+              : null,
           many: true,
         },
         {
           s: (r) => key(inst(r), ownerOf(r), String(r.f), iso(r.e)),
           a: (a) =>
             a.fd
-              ? key(norm(a.institution), norm(a.owner), String(a.fd.principal), a.fd.maturityOn)
+              ? key(
+                  bankNameKey(a.institution),
+                  norm(a.owner),
+                  String(a.fd.principal),
+                  a.fd.maturityOn,
+                )
               : null,
           many: true,
         },
         {
           s: (r) => key(inst(r), ownerOf(r), iso(r.d)),
-          a: (a) => (a.fd ? key(norm(a.institution), norm(a.owner), a.fd.bookedOn) : null),
+          a: (a) => (a.fd ? key(bankNameKey(a.institution), norm(a.owner), a.fd.bookedOn) : null),
         },
         {
           s: (r) => key(inst(r), ownerOf(r), norm(r.b), String(isJoint(r.b)), sheetLast4(r)),
           a: (a) =>
-            key(norm(a.institution), norm(a.owner), norm(a.label), String(a.joint), a.last4 ?? ''),
+            key(
+              bankNameKey(a.institution),
+              norm(a.owner),
+              norm(a.label),
+              String(a.joint),
+              a.last4 ?? '',
+            ),
         },
       ],
     },
@@ -655,7 +682,7 @@ function matchers(opts: SyncOptions): Matcher[] {
           s: (r) => key(inst(r), ownerOf(r), cashKind(r), sheetLast4(r), String(isJoint(r.b))),
           a: (a) =>
             key(
-              norm(a.institution),
+              bankNameKey(a.institution),
               norm(a.owner),
               a.accountKind ?? '',
               a.last4 ?? '',
@@ -665,16 +692,24 @@ function matchers(opts: SyncOptions): Matcher[] {
         },
         {
           s: (r) => key(inst(r), ownerOf(r), cashKind(r), sheetLast4(r)),
-          a: (a) => key(norm(a.institution), norm(a.owner), a.accountKind ?? '', a.last4 ?? ''),
+          a: (a) =>
+            key(bankNameKey(a.institution), norm(a.owner), a.accountKind ?? '', a.last4 ?? ''),
         },
         {
           s: (r) =>
             sheetLast4(r) ? null : key(inst(r), ownerOf(r), cashKind(r), String(isJoint(r.b))),
-          a: (a) => key(norm(a.institution), norm(a.owner), a.accountKind ?? '', String(a.joint)),
+          a: (a) =>
+            key(bankNameKey(a.institution), norm(a.owner), a.accountKind ?? '', String(a.joint)),
         },
         {
           s: (r) => (sheetLast4(r) ? null : key(inst(r), ownerOf(r), cashKind(r))),
-          a: (a) => key(norm(a.institution), norm(a.owner), a.accountKind ?? ''),
+          a: (a) => key(bankNameKey(a.institution), norm(a.owner), a.accountKind ?? ''),
+        },
+        // the same line under the same bank and owner ("Cash - NRE" in both), whatever else differs (the app's NRE/NRO not set, the
+        // last four digits only on one side): one line of that name on each side is the same account
+        {
+          s: (r) => key(inst(r), ownerOf(r), norm(r.b)),
+          a: (a) => key(bankNameKey(a.institution), norm(a.owner), norm(a.label)),
         },
       ],
     },
@@ -683,10 +718,16 @@ function matchers(opts: SyncOptions): Matcher[] {
       passes: [
         {
           s: (r) =>
-            key(norm(r.group.institution ?? r.b), r.group.owner ? norm(r.group.owner) : null),
-          a: (a) => key(norm(a.institution), norm(a.owner)),
+            key(
+              bankNameKey(r.group.institution ?? r.b),
+              r.group.owner ? norm(r.group.owner) : null,
+            ),
+          a: (a) => key(bankNameKey(a.institution), norm(a.owner)),
         },
-        { s: (r) => key(norm(r.group.institution ?? r.b)), a: (a) => key(norm(a.institution)) },
+        {
+          s: (r) => key(bankNameKey(r.group.institution ?? r.b)),
+          a: (a) => key(bankNameKey(a.institution)),
+        },
       ],
     },
     {
@@ -763,7 +804,8 @@ function matchAll(
       if (norm(a.holder) !== holder && !a.names.some((n) => norm(n).includes(holder))) return false;
       if (isAccount)
         return (
-          (!r.group.institution || norm(a.institution) === norm(r.group.institution)) &&
+          (!r.group.institution ||
+            bankNameKey(a.institution) === bankNameKey(r.group.institution)) &&
           a.names.some((n) => /account held by/i.test(n))
         );
       return a.names.some((n) => norm(n).startsWith(norm(r.b)));
@@ -823,7 +865,7 @@ const showNext = (n: Next): string =>
 function groupFor(spans: GroupSpan[], a: SyncAsset): GroupSpan | null {
   const sameBank = (s: GroupSpan) =>
     s.group.kind === 'bank' &&
-    norm(s.group.institution) === norm(a.institution) &&
+    bankNameKey(s.group.institution) === bankNameKey(a.institution) &&
     norm(s.group.owner) === norm(a.owner);
   if (a.kind === 'cash' || a.kind === 'fd') {
     const c = spans.filter(sameBank);
@@ -831,7 +873,9 @@ function groupFor(spans: GroupSpan[], a: SyncAsset): GroupSpan | null {
   }
   if (a.kind === 'cash_sg') {
     const c = spans.filter(
-      (s) => s.group.kind === 'sg_bank' && norm(s.group.institution) === norm(a.institution),
+      (s) =>
+        s.group.kind === 'sg_bank' &&
+        bankNameKey(s.group.institution) === bankNameKey(a.institution),
     );
     return c.length === 1 ? c[0]! : null;
   }
@@ -1094,7 +1138,11 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
   }[] = [];
   const unplaced = inRegister.filter(
     (a) =>
-      !usedAssets.has(a) && IN_REGISTER.has(a.status) && (a.kind !== 'fund' || a.fund !== null),
+      !usedAssets.has(a) &&
+      IN_REGISTER.has(a.status) &&
+      (a.kind !== 'fund' || a.fund !== null) &&
+      // a loan paid back in full has nothing to show in the sheet: not listed at all
+      !(a.kind === 'loan' && !(a.value !== null && a.value > 0)),
   );
   for (const a of unplaced) {
     const name = assetName(a);

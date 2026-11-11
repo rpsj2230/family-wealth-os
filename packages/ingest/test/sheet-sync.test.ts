@@ -535,3 +535,39 @@ describe('the goal column', () => {
     expect(sameGoals('SIP Retirement', 'SIP Retirement, SIP Advika Education')).toBe(false);
   });
 });
+
+describe('lines the sheet and the app spell differently', () => {
+  it('a bank heading without "Finance Bank", and a line whose other details differ, still pair by name', async () => {
+    const rows = build({
+      3: { A: 'AU Small - Asha', B: 'Cash - NRE', E: 'Cash-NRE', F: 10 },
+    });
+    const base = appAssets().find((a) => a.kind === 'cash')!;
+    const au: SyncAsset = {
+      ...base,
+      id: 'au',
+      institution: 'AU Small Finance Bank',
+      label: 'Cash - NRE',
+      names: ['Cash - NRE'],
+      // the app has the last four digits and calls it joint; the sheet's line has neither
+      accountKind: 'NRE',
+      joint: true,
+      last4: '7777',
+      value: 500,
+    };
+    const { plan, w } = await writesOf([au], rows);
+    expect(w.F3).toBe(500);
+    expect(plan.placeByHand).toEqual([]);
+  });
+  it('a loan paid back in full is not listed to place by hand', async () => {
+    const paid: SyncAsset = {
+      ...appAssets().find((a) => a.kind === 'loan')!,
+      id: 'paid',
+      label: 'Loan to Someone',
+      names: ['Loan to Someone'],
+      value: 0,
+      loan: { counterparty: 'Someone', lentOn: '2024-01-01' },
+    };
+    const { plan } = await writesOf([...appAssets(), paid]);
+    expect(plan.placeByHand.map((x) => x.asset).join(' ')).not.toMatch(/Someone/);
+  });
+});
