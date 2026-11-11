@@ -137,11 +137,14 @@ export function parseAmount(raw: string): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+/**
+ * What the "Property and other" tab lists. Money held by someone else (an account in another person's name, a trading account run for
+ * you) is not here: it is listed once, under Accounts > Other holdings, with the bank accounts.
+ */
 export const HOLDING_KIND: Record<string, string> = {
   property: 'Property',
   nps: 'NPS',
   ulip: 'ULIP and pension plans',
-  third_party_held: 'Held by someone else',
   other: 'Other',
 };
 

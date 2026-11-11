@@ -19,9 +19,11 @@ export function cashSplit(blocks: BankBlock[]): CashSplit {
         if (r.kind !== 'cash') continue;
         const f = bankRowFigures(r);
         if (!f.counted) continue;
-        if (r.accountKind === 'NRE') out.nre += f.current;
-        else if (r.accountKind === 'NRO') out.nro += f.current;
-        else out.other += f.current;
+        // each line rounded to the paisa, as the row's data-cur that the page re-adds, so both sums agree to the rupee
+        const cur = Math.round(f.current * 100) / 100;
+        if (r.accountKind === 'NRE') out.nre += cur;
+        else if (r.accountKind === 'NRO') out.nro += cur;
+        else out.other += cur;
       }
   return out;
 }

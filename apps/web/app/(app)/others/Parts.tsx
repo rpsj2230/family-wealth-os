@@ -724,7 +724,9 @@ export function HoldingsTab({
     <>
       <p className="lead muted">
         Counted in net worth, but not as money you can spend: the &ldquo;I need money&rdquo; page
-        treats property as a last resort. A value is only as good as its date.
+        treats property as a last resort. A value is only as good as its date. Money held by someone
+        else for you is listed with the banks, under{' '}
+        <Link href="/accounts?tab=banks">Accounts › Other holdings</Link>.
       </p>
       {holdings.length === 0 ? (
         <p className="empty">

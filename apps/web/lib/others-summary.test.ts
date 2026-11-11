@@ -146,6 +146,8 @@ describe('holdingLines', () => {
         a('3', 'bank_account'),
         a('4', 'ulip', 'closed'),
         a('5', 'other'),
+        // held by someone else: listed under Accounts > Other holdings, not here
+        a('6', 'third_party_held'),
       ],
       [o('1', '2026-09-01', 'manual'), o('2', '2026-10-01', 'workbook')],
       new Map([
