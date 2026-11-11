@@ -466,9 +466,26 @@ export async function runInboxJob(
       const lockAll = await client.getMailboxLock(all, { readOnly: true });
       try {
         const uids = new Set<number>();
-        for (const term of bankSearchTerms())
-          for (const u of (await client.search({ from: term, since }, { uid: true })) || [])
+        // Gmail's own search (X-GM-RAW), as in Gmail's search box: "from:hdfcbank.bank.in" finds every address at that domain. The
+        // plain IMAP "FROM" search is kept as well; on Gmail it matched nothing (it does not treat the text as part of an address).
+        const terms = bankSearchTerms();
+        let byGmail = 0;
+        for (let i = 0; i < terms.length; i += 10) {
+          const q = `from:(${terms.slice(i, i + 10).join(' OR ')}) -in:spam -in:trash`;
+          for (const u of (await client.search({ gmraw: q, since }, { uid: true })) || []) {
+            if (!uids.has(u)) byGmail++;
             uids.add(u);
+          }
+        }
+        let byImap = 0;
+        for (const term of terms)
+          for (const u of (await client.search({ from: term, since }, { uid: true })) || []) {
+            if (!uids.has(u)) byImap++;
+            uids.add(u);
+          }
+        log(
+          `Bank-address search: ${byGmail} found by Gmail's search, ${byImap} more by the plain search, over the last ${o.days ?? 35} days.`,
+        );
         const heads: { uid: number; messageId: string }[] = [];
         if (uids.size > 0)
           for await (const m of client.fetch(
@@ -501,6 +518,9 @@ export async function runInboxJob(
             if (r.rescan_requested_at === null) known.add(r.message_id as string);
         }
         const fresh = heads.filter((h) => !known.has(h.messageId));
+        log(
+          `Bank-address search: ${uids.size} messages, ${heads.length} from a bank's own address and not under the label, ${heads.length - fresh.length} already on record.`,
+        );
         if (fresh.length > 0)
           for await (const m of client.fetch(
             fresh.map((h) => h.uid),
