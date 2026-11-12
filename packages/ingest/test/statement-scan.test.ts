@@ -354,6 +354,7 @@ describe('no AI on this path', () => {
       scan: read('../src/statement-scan.ts'),
       rules: read('../src/statement-mail.ts'),
       open: read('../src/cas-open.ts'),
+      job: read('../../../apps/web/lib/jobs/statements.ts'),
       worker: read('../../../workers/src/statements.ts'),
     };
     for (const [name, src] of Object.entries(files)) {
@@ -367,9 +368,11 @@ describe('no AI on this path', () => {
         /messageFlags(Add|Remove|Set)|messageMove|messageCopy|messageDelete|mailboxCreate|mailboxDelete|mailboxRename|\.append\(|\.expunge|\.copy\(|\.move\(|\.setFlags|addFlags|removeFlags|\.store\(/,
       );
     }
-    // the worker opens the mailbox read-only and uses only the three reading calls of the connection
-    expect(files.worker).toMatch(/getMailboxLock\(path, \{ readOnly: true \}\)/);
-    const used = [...files.worker.matchAll(/client\.(\w+)\(/g)].map((m) => m[1]);
+    // the job (on the site, and from GitHub by hand) opens the mailbox read-only and uses only the three reading calls of the connection
+    expect(files.job).toMatch(/getMailboxLock\(path, \{ readOnly: true \}\)/);
+    expect(files.worker).toMatch(/runStatementsJob/);
+    expect(files.worker).not.toMatch(/ImapFlow/);
+    const used = [...files.job.matchAll(/client\.(\w+)\(/g)].map((m) => m[1]);
     expect([...new Set(used)].sort()).toEqual([
       'connect',
       'fetch',

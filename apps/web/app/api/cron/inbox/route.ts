@@ -1,12 +1,14 @@
 /* eslint-disable no-console */
 import { after } from 'next/server';
 import { runInboxJob } from '@/lib/jobs/inbox';
+import { runStatementsJob } from '@/lib/jobs/statements';
 import { claimJob, jobCaller, jobDb, releaseJob } from '@/lib/jobs/caller';
 
 /**
- * Reads the bank e-mails (the job that ran on GitHub): started by the database's scheduler every 4 hours and by "Check bank mail now",
- * with the key the database made (or by Vercel's scheduler with CRON_SECRET). It answers at once (202) and reads the mail in the
- * background, so the caller never waits; one run at a time. The log carries counts only.
+ * Reads the bank e-mails, then the fund statements (the two jobs that ran on GitHub): started by the database's scheduler every 4 hours,
+ * by "Check bank mail now" and by "Scan now", with the key the database made (or by Vercel's scheduler with CRON_SECRET). It answers at
+ * once (202) and reads the mail in the background, so the caller never waits; one run at a time. The statement job does its work only
+ * when it is due (Settings: not more often than every N hours) or asked for ("Scan now"). The log carries counts only.
  */
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -38,6 +40,12 @@ export async function GET(request: Request) {
       );
     } catch (e) {
       console.error(`bank mail: the job failed: ${(e as Error).message}`);
+    }
+    // the fund statements: on their own, so a failure in one never stops the other
+    try {
+      await runStatementsJob({ db, gmail: { user, pass }, log: (line) => console.log(line) });
+    } catch (e) {
+      console.error(`fund statements: the job failed: ${(e as Error).message}`);
     } finally {
       await releaseJob(db, 'inbox');
     }

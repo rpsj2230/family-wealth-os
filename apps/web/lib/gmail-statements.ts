@@ -17,9 +17,12 @@ import { longDate } from '@fwos/core';
 import type { AppConfig } from '@fwos/core';
 import { whenText } from './ai-key-view';
 
-/** When the job starts (UTC), matching `.github/workflows/statements.yml`; a test keeps the two together. */
-export const RUN_MINUTE_UTC = 40;
-export const RUN_HOURS_UTC = [0, 6, 12, 18] as const;
+/**
+ * When the job starts (UTC): the site runs it after the bank e-mails, which the database's scheduler starts every 4 hours at minute 20
+ * (`fwos-mail-job`, supabase/migrations/20261104000100_mail_job_timer.sql); a test keeps the two together.
+ */
+export const RUN_MINUTE_UTC = 20;
+export const RUN_HOURS_UTC = [0, 4, 8, 12, 16, 20] as const;
 
 export interface ScanRow {
   trigger: 'schedule' | 'requested' | 'manual';
@@ -197,6 +200,13 @@ export const lastScanText = (m: GmailModel): string =>
 export const runTimesText = (): string =>
   `${RUN_HOURS_UTC.map((h) => `${h}:${String(RUN_MINUTE_UTC).padStart(2, '0')}`).join(', ')} UTC`;
 
-/** The sentence shown after pressing Scan now. */
-export const scanRequestedText = (): string =>
-  `Scan requested. The job looks for requests when it starts, which is every 6 hours (${runTimesText()}), so it will run within about 6 hours. To run it at once: on GitHub open Actions, choose “Read fund statements from Gmail” and press Run workflow.`;
+/**
+ * The sentence shown after pressing Scan now, by what the database answered when asked to start the mail job at once
+ * (start_mail_job_now: started, too_soon, no_token, no_scheduler; null when it could not be asked).
+ */
+export const scanRequestedText = (start: string | null): string =>
+  start === 'started'
+    ? 'Scan started. The site is reading your Gmail now; it takes a minute or two. Reload this page to see what it found.'
+    : start === 'too_soon'
+      ? `Scan requested. The mail job started less than two minutes ago and picks the request up if it has not reached the statements yet; otherwise its next start does (every 4 hours, ${runTimesText()}).`
+      : `Scan requested. The mail job picks it up at its next start (every 4 hours, ${runTimesText()}).`;

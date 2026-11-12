@@ -16,16 +16,18 @@ const REGISTRARS = ['cams', 'kfintech', 'mfcentral'];
 const back = () => revalidatePath('/import');
 
 /**
- * Scan now: leaves one waiting request (the app has no key to start a GitHub job, so the job picks the request up when it next
- * starts). Says plainly when that will be and how to run it at once.
+ * Scan now: leaves one waiting request, then asks the database to start the mail job on the site at once (the same as "Check bank
+ * mail now"); the job reads the bank e-mails, then the statements, and takes the request. When it cannot start now (it started under
+ * two minutes ago), the request waits for the next start. Says plainly which.
  */
 export async function requestScan(_p?: GmailResult | null, _f?: FormData): Promise<GmailResult> {
   const { supabase, householdId } = await loadContext();
   if (!householdId) return { ok: false, message: 'Create your household first.' };
   const { error } = await supabase.rpc('request_statement_scan', { p_household: householdId });
   if (error) return { ok: false, message: 'The request could not be saved. Try again.' };
+  const start = await supabase.rpc('start_mail_job_now', { p_household: householdId });
   back();
-  return { ok: true, message: scanRequestedText() };
+  return { ok: true, message: scanRequestedText(start.error ? null : String(start.data ?? '')) };
 }
 
 /** The Switch off / Switch on button: Settings > Gmail statements, the first tick, changed alone. Other numbers and the list of confirmed cards stay. */

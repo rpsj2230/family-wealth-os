@@ -121,9 +121,9 @@ export function GmailStatements({ model: m, demo = false }: { model: GmailModel;
       </div>
       {m.waiting && (
         <p className="notice" role="status">
-          A scan was requested on {longDate(m.waiting.requestedAt.slice(0, 10))}. The job starts
-          every 6 hours ({runTimesText()}) and picks the request up then. To run it at once, open
-          Actions on GitHub, choose “Read fund statements from Gmail” and press Run workflow.
+          A scan was requested on {longDate(m.waiting.requestedAt.slice(0, 10))}. The site’s mail
+          job takes it at its next start (every 4 hours, {runTimesText()}), or within a minute or
+          two of pressing Scan now.
         </p>
       )}
 
@@ -249,7 +249,7 @@ export function GmailStatements({ model: m, demo = false }: { model: GmailModel;
                 (<span className="mono">{m.mailbox}</span>)
               </>
             ) : null}
-            , which is set up by the GitHub secret SMTP_USER, not in Settings
+            , which is the site’s mail account (SMTP_USER on Vercel), not in Settings
           </li>
           <li>
             Password: your <strong>PAN in capital letters</strong>. KFintech wants 8 to 12

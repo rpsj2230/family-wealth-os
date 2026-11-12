@@ -1,18 +1,18 @@
 # Runbook — Fund statements from Gmail
 
-The job **Read fund statements from Gmail** (`.github/workflows/statements.yml`, code in `workers/src/statements.ts`, rules in `packages/ingest/src/statement-mail.ts` and `statement-scan.ts`) finds the consolidated account statements that CAMS, KFintech, NSDL, CDSL and MF Central e-mail to you, anywhere in your Gmail, and imports them. It uses fixed rules only: **no AI key is read, no AI service is called and no `ai_usage` row is written.** The cost is nil (GitHub Actions minutes within the free allowance; a start that finds nothing to do takes under a minute).
+The job **Read fund statements from Gmail** (code in `apps/web/lib/jobs/statements.ts`, run by the site from `app/api/cron/inbox` right after the bank e-mails, which the database's scheduler starts every 4 hours and **Scan now** / **Check bank mail now** start at once; rules in `packages/ingest/src/statement-mail.ts` and `statement-scan.ts`) finds the consolidated account statements that CAMS, KFintech, NSDL, CDSL and MF Central e-mail to you, anywhere in your Gmail, and imports them. It uses fixed rules only: **no AI key is read, no AI service is called and no `ai_usage` row is written.** The cost is nil (it runs on the site; a scan takes under half a minute). `.github/workflows/statements.yml` is kept for a run by hand only (no schedule), with `workers/src/statements.ts` calling the same job.
 
 It is the second way statements reach the app. The first, the `FWOS/Inbox` label (`inbox.yml`), still works and shares the same importer and the same record of messages already handled, so a message is never imported twice by the two jobs.
 
 ## What you need
 
-Nothing beyond the bank-email setup (docs/NEEDS-FROM-YOU.md A8): GitHub secrets `SUPABASE_SERVICE_ROLE_KEY`, `SMTP_USER` (the Gmail address) and `SMTP_APP_PASSWORD` (a Gmail app password), IMAP switched on in Gmail. **No new secret is added.** The app signs in with an app password over IMAP, not with Google sign-in.
+Nothing beyond the bank-email setup: the site's Vercel settings `SUPABASE_SERVICE_ROLE_KEY`, `SMTP_USER` (the Gmail address) and `SMTP_APP_PASSWORD` (a Gmail app password), IMAP switched on in Gmail. **No new secret is added.** The app signs in with an app password over IMAP, not with Google sign-in.
 
 Then, once:
 
 1. Save each person's PAN in Settings > People (the importer opens statements with it).
 2. Check **Settings > Money rules > Gmail statements**: the switch is on, and the senders list holds the domains your statements really come from (see "Senders" below).
-3. Run the job once by hand to fill in the past: GitHub > Actions > Read fund statements from Gmail > Run workflow. The first scan looks back 400 days (a Setting).
+3. Press **Scan now** (Import > Fund statement) once to fill in the past. The first scan looks back 400 days (a Setting).
 
 ## How a scan works
 

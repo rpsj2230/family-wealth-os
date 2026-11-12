@@ -166,24 +166,36 @@ describe('the Gmail statements card model', () => {
 });
 
 describe('Scan now', () => {
-  it('says when the job runs, and how to run it at once', () => {
-    const t = scanRequestedText();
-    expect(t).toContain('every 6 hours');
-    expect(t).toContain('0:40, 6:40, 12:40, 18:40 UTC');
-    expect(t).toContain('Run workflow');
+  it('says the scan started, or when the job picks it up', () => {
+    expect(scanRequestedText('started')).toMatch(/^Scan started/);
+    for (const t of [scanRequestedText('too_soon'), scanRequestedText(null)]) {
+      expect(t).toContain('every 4 hours');
+      expect(t).toContain('0:20, 4:20, 8:20, 12:20, 16:20, 20:20 UTC');
+    }
+    // the site runs it now: nothing is to be done on GitHub
+    for (const s of ['started', 'too_soon', 'no_token', null])
+      expect(scanRequestedText(s)).not.toMatch(/GitHub|Run workflow/);
   });
 
-  it('matches the schedule of the workflow', () => {
+  it('matches the database timer that starts the mail job, and GitHub no longer runs it on a schedule', () => {
+    const sql = readFileSync(
+      new URL('../../../supabase/migrations/20261104000100_mail_job_timer.sql', import.meta.url),
+      'utf8',
+    );
+    const cron = /'fwos-mail-job',\s*'(\d+) \*\/(\d+) \* \* \*'/.exec(sql);
+    expect(cron).not.toBeNull();
+    expect(Number(cron![1])).toBe(RUN_MINUTE_UTC);
+    const every = Number(cron![2]);
+    expect([...RUN_HOURS_UTC]).toEqual(Array.from({ length: 24 / every }, (_, i) => i * every));
     const yml = readFileSync(
       new URL('../../../.github/workflows/statements.yml', import.meta.url),
       'utf8',
     );
-    const cron = /cron:\s*'(\d+) ([\d,]+) \* \* \*'/.exec(yml);
-    expect(cron).not.toBeNull();
-    expect(Number(cron![1])).toBe(RUN_MINUTE_UTC);
-    expect(cron![2]!.split(',').map(Number)).toEqual([...RUN_HOURS_UTC]);
+    expect(yml).not.toMatch(/^\s*schedule:/m);
     expect(yml).toContain('workflow_dispatch:');
     expect(yml).toContain('STATEMENTS_FORCE');
+    const route = readFileSync(new URL('../app/api/cron/inbox/route.ts', import.meta.url), 'utf8');
+    expect(route).toContain('runStatementsJob(');
   });
 });
 
