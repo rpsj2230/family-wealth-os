@@ -81,6 +81,7 @@ import {
   type Share,
   type UpcomingEvent,
   type ValueTrust,
+  isFreshMove,
 } from '@fwos/core';
 import type { DepositsView } from './deposits';
 import type { GoalSummary } from './goals-view';
@@ -119,6 +120,11 @@ export interface HomeRecent {
 export interface HomeInput {
   /** ISO date */
   today: string;
+  /**
+   * Today's date in India (core market-day.ts), for which fund price move is today's news. Absent (the tests, the sample): every fund's
+   * last move counts, as before.
+   */
+  priceDay?: string;
   range: HomeRange;
   styles: Record<string, PersonStyle>;
   portfolio: Portfolio;
@@ -426,7 +432,18 @@ export function buildHome(i: HomeInput): HomeModel {
     ...i.snapshots.filter((s) => s.date < today).map((s) => ({ date: s.date, value: s.total })),
     { date: today, value: nw.total },
   ];
-  const fundsDay = i.inv && i.inv.household.dayPct !== null ? i.inv.household.dayAmount : 0;
+  // the funds' part of today's change: each fund's last price move while it is new (market-day.ts), so a weekend or a market holiday
+  // does not repeat the last working day's move
+  const fundsDay = !i.inv
+    ? 0
+    : i.priceDay === undefined
+      ? i.inv.household.dayPct !== null
+        ? i.inv.household.dayAmount
+        : 0
+      : i.inv.groups
+          .flatMap((g) => g.funds)
+          .filter((f) => f.dayAmount !== null && isFreshMove(f.dayTo, i.priceDay!))
+          .reduce((a, f) => a + f.dayAmount!, 0);
   const dayAmount = overview.today.change + fundsDay;
   const dayBase = nw.total - dayAmount;
   const pace = paceFromSeries(trendPoints);

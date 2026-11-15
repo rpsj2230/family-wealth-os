@@ -182,6 +182,10 @@ describe('the hero and the tiles', () => {
     expect(td).toMatch(/fund prices of 29 Oct → 30 Oct/);
     expect(withDates.text).toMatch(/fund prices of 29 Oct → 30 Oct/);
     expect(m.text).toContain('−₹45,000');
+    // a weekend: no new fund price, and the summary says so instead of naming the old move
+    const weekend = buildDigestEmail(base({ wealth: down, fundPricesNoneSince: '2026-10-30' }));
+    expect(strip(weekend.html)).toMatch(/no new fund prices since 30 Oct/);
+    expect(strip(weekend.html)).not.toMatch(/fund prices of/);
   });
 
   it('copes with zero and with very large values', () => {

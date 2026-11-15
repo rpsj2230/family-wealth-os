@@ -8,6 +8,7 @@ import {
   harvestPlanSummary,
   holdingsFromAssets,
   isEstimateLine,
+  isFreshMove,
   moveAmount,
   planHarvest,
   positionAsOf,
@@ -175,7 +176,8 @@ export async function buildDigestInput(
   const fundsToday = pos.reduce((a, p) => {
     const v = value.get(p.asset_id) ?? 0;
     const move = fundDay[p.asset_id];
-    return move && v > 0 ? a + moveAmount(v, move.pct) : a;
+    // only a new price move counts (core market-day.ts): the summary of date D is built after the Indian day D−1 ended
+    return move && v > 0 && isFreshMove(move.to, opts.date) ? a + moveAmount(v, move.pct) : a;
   }, 0);
   const funds: DigestSources['funds'] =
     pos.length > 0
@@ -433,13 +435,21 @@ export async function buildDigestInput(
   });
   // the price dates most funds' "today" compares (each fund's last two published prices)
   const spans = new Map<string, number>();
-  for (const m of Object.values(fundDay)) {
+  const moves = Object.values(fundDay);
+  for (const m of moves.filter((x) => isFreshMove(x.to, opts.date))) {
     const k = `${m.from}|${m.to}`;
     spans.set(k, (spans.get(k) ?? 0) + 1);
   }
   const top = [...spans].sort((a, b) => b[1] - a[1])[0]?.[0];
   const fundPrices = top ? { from: top.split('|')[0]!, to: top.split('|')[1]! } : null;
-  return { ...input, ...(newLines.length ? { newLines } : {}), fundPrices };
+  const latestPrice = moves.reduce<string | null>((d, m) => (!d || m.to > d ? m.to : d), null);
+  const fundPricesNoneSince = !fundPrices && latestPrice ? latestPrice : null;
+  return {
+    ...input,
+    ...(newLines.length ? { newLines } : {}),
+    fundPrices,
+    ...(fundPricesNoneSince ? { fundPricesNoneSince } : {}),
+  };
 }
 
 /**

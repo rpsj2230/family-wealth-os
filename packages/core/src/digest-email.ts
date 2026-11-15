@@ -272,7 +272,7 @@ function model(i: DigestInput): Model {
     todayLabel: w || !i.previous ? TERMS.todayChange.label : `Since ${dayMonth(i.previous.date)}`,
     todayParts:
       w && Math.round(w.today.amount) !== 0
-        ? `Banks and deposits ${signedInr(w.today.banks)} · funds ${signedInr(w.today.funds)}${i.fundPrices ? ` (fund prices of ${dayMonth(i.fundPrices.from)} → ${dayMonth(i.fundPrices.to)}; a day's prices come out that evening)` : ''}`
+        ? `Banks and deposits ${signedInr(w.today.banks)} · funds ${signedInr(w.today.funds)}${i.fundPrices ? ` (fund prices of ${dayMonth(i.fundPrices.from)} → ${dayMonth(i.fundPrices.to)}; a day's prices come out that evening)` : i.fundPricesNoneSince ? ` (no new fund prices since ${dayMonth(i.fundPricesNoneSince)}: a weekend or a market holiday)` : ''}`
         : null,
     overall: w ? w.overall : null,
     month: showMonth,

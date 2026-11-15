@@ -71,6 +71,27 @@ describe('Home model for the sample household', () => {
     expect(h.change.today.banks).toBe(h.banks.overview.today.change);
   });
 
+  it('a fund price move counts in today’s change only while it is new: not again on a weekend', () => {
+    const rows = input.inv!.groups.flatMap((g) => g.funds).filter((f) => f.dayAmount !== null);
+    expect(rows.length).toBeGreaterThan(0);
+    const last = rows.map((f) => f.dayTo!).sort().at(-1)!;
+    const next = (iso: string, n: number) => {
+      const d = new Date(`${iso}T00:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + n);
+      return d.toISOString().slice(0, 10);
+    };
+    const fresh = buildHome({ ...input, priceDay: next(last, 1) });
+    const fundsFresh = rows
+      .filter((f) => f.dayTo! >= last)
+      .reduce((a, f) => a + f.dayAmount!, 0);
+    expect(fresh.change.today.funds).toBeCloseTo(fundsFresh, 6);
+    // two days after the last price (Sunday after Friday's prices): the funds add nothing, only the banks' interest
+    const stale = buildHome({ ...input, priceDay: next(last, 2) });
+    expect(stale.change.today.funds).toBe(0);
+    expect(stale.change.today.amount).toBeCloseTo(stale.banks.overview.today.change, 6);
+    expect(stale.total).toBe(fresh.total);
+  });
+
   it('what needs attention agrees with the counts the other pages show', () => {
     const confirm = h.attention.find((x) => x.key === 'confirm');
     expect(confirm?.count ?? 0).toBe(h.banks.overview.toConfirm);

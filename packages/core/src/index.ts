@@ -140,3 +140,4 @@ export * from './two-way-people';
 export * from './statement-truth';
 export * from './abroad-income';
 export * from './line-name';
+export * from './market-day';

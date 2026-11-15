@@ -68,6 +68,8 @@ export interface DigestInput {
   reminders?: { policyDays: number; taskDays: number };
   /** the fund prices today's change compares: the last two each fund house published (most funds share them) */
   fundPrices?: { from: string; to: string } | null;
+  /** no new fund price came out for today's change (a weekend or a market holiday): the date of the latest one */
+  fundPricesNoneSince?: string | null;
   /** recent bank statement lines no rule explains, newest first: each is answered on Transactions > Bank statements */
   newLines?: { date: string; account: string; amount: number; words: string }[];
   /** better interest rates found elsewhere, already worded; from the rate comparison */

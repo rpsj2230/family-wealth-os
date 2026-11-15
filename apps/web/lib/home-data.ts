@@ -28,6 +28,7 @@ import { bankOverviewOptions } from './bank-overview-options';
 import { buildDeposits } from './deposits';
 import { loadGoalSummaries } from './goals-view';
 import { buildHome, type HomeInput, type HomeModel } from './home';
+import { marketDay } from '@fwos/core';
 import { fundPace, loadInvestmentView } from './investments';
 import { loadPortfolio } from './portfolio-data';
 import { versioned } from './versioned';
@@ -47,7 +48,9 @@ export function loadHome(
   movement?: { key: MovementKey; custom?: { from?: string; to?: string } },
 ): Promise<HomeModel | null> {
   // read again only when something in the database changed since the last view of the same period
-  return versioned('home', [range, movement ?? null], () => readHome(supabase, range, movement));
+  return versioned('home', [range, movement ?? null, marketDay()], () =>
+    readHome(supabase, range, movement),
+  );
 }
 
 /**
@@ -59,7 +62,7 @@ export async function loadHomeForDigest(supabase: Supabase): Promise<HomeModel |
     (await loadSettings(supabase as unknown as SupabaseClient).catch(() => null))?.config.digest ??
     DEFAULT_CONFIG.digest;
   const days = [dig.weekDays, dig.monthDays];
-  return versioned('home-digest', days, () =>
+  return versioned('home-digest', [...days, marketDay()], () =>
     readHome(supabase, '1Y', undefined, { earnedDays: days }),
   );
 }
@@ -313,5 +316,6 @@ export async function readHome(
       null,
     ),
   };
-  return buildHome(opts.earnedDays ? { ...input, earnedDays: opts.earnedDays } : input);
+  const withDay = { ...input, priceDay: marketDay() };
+  return buildHome(opts.earnedDays ? { ...withDay, earnedDays: opts.earnedDays } : withDay);
 }
