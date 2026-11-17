@@ -162,6 +162,18 @@ export async function checkFundMail(
         problem: people.length === 0 ? (problems[0] ?? 'Not a fund statement.') : null,
       });
     }
+    // what the check found, for the server's log: dates, registrars and outcomes only
+    // eslint-disable-next-line no-console -- one line per check
+    console.info(
+      `fund statements check: ${found.length} found in ${days} days, newest first: ${statements
+        .map(
+          (x) =>
+            `${x.date} ${x.registrar} ${x.applied ? 'applied' : x.problem ? 'unreadable' : `waiting (${x.people.length} people)`}`,
+        )
+        .join(
+          '; ',
+        )}${found.length > statements.length ? `; ${found.length - statements.length} not opened (over ${max})` : ''}`,
+    );
     return { days, statements };
   });
 }
