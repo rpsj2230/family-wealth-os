@@ -18,4 +18,14 @@ describe('a balance worked out for a line that came without one', () => {
     expect(w.has('z')).toBe(false);
     expect(w.has('a')).toBe(false);
   });
+
+  it('is not worked out more than 35 days after the last balance the bank printed', () => {
+    const w = workedBalances([
+      { id: 'a', date: '2026-07-31', amount: 0, balance: 85_00_000 },
+      // August to October are not on file: the November lines get no balance rather than a wrong one
+      { id: 'b', date: '2026-11-03', amount: -7_50_000, balance: null },
+      { id: 'c', date: '2026-11-05', amount: 2_45_376.8, balance: null },
+    ]);
+    expect(w.size).toBe(0);
+  });
 });
