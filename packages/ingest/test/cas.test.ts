@@ -181,3 +181,27 @@ describe('acceptance test 7: the same statement imported twice', () => {
     }
   });
 });
+
+describe('a statement that prints the price before the units', () => {
+  // invented figures: a first instalment in a new folio, and a later one
+  const t = `
+Consolidated Account Statement
+01-Jan-2018 To 27-Oct-2026
+Sample Mutual Fund
+Folio No: 55554444 PAN: ABCDE1234F KYC: OK PAN: OK
+Sample Balanced Fund - Direct Plan - Growth ISIN: INF000C03EF3 - Registrar : KFINTECH
+05-Oct-2026 Systematic Investment Purchase 9,999.50 548.0580 18.245 18.245
+05-Nov-2026 Systematic Investment Purchase 9,999.50 550.1000 18.178 36.423
+Closing Unit Balance: 36.423 NAV on 27-Oct-2026: INR 550.10 Total Cost Value: 19,999.00 Market Value on 27-Oct-2026: INR 20,036.29
+`;
+  it('reads the units from what the balance moved by', () => {
+    const lines = parseCas(t).schemes[0]!.transactions;
+    expect(lines.map((l) => l.units)).toEqual([18.245, 18.178]);
+    expect(lines.map((l) => l.nav)).toEqual([548.058, 550.1]);
+    expect(lines[0]!.kind).toBe('sip');
+  });
+  it('leaves a statement in the usual order as it is', () => {
+    const s = parseCas(SAMPLE).schemes[0]!.transactions;
+    expect(s.map((l) => l.units)).toEqual([1000, 90.909, 80, -500]);
+  });
+});

@@ -40,6 +40,36 @@ export function statementAnchors(
   ]);
 }
 
+/** A statement's period with the balances it prints at both ends, for one account. */
+export interface StatementPeriod {
+  account: string;
+  from: string;
+  to: string;
+  opening: number;
+  closing: number;
+}
+
+/** The periods of statements on file that print both an opening and a closing balance. */
+export function statementPeriods(
+  statements: readonly {
+    asset_id: string;
+    from_on: string;
+    to_on: string;
+    opening: number | string | null;
+    closing: number | string | null;
+  }[],
+): StatementPeriod[] {
+  return statements
+    .filter((s) => s.opening !== null && s.closing !== null)
+    .map((s) => ({
+      account: s.asset_id,
+      from: s.from_on,
+      to: s.to_on,
+      opening: Number(s.opening),
+      closing: Number(s.closing),
+    }));
+}
+
 export function workedBalances<
   T extends { id: string; date: string; amount: number; balance: number | null },
 >(
@@ -47,7 +77,20 @@ export function workedBalances<
   accountOf: (l: T) => string = () => '',
   maxGapDays = 35,
   printed: readonly PrintedBalance[] = [],
+  /**
+   * statement periods: inside one whose opening plus its lines on file comes to its closing to the paisa, every line is accounted
+   * for, so the balances are worked out however long the period (the gap rule is for stretches nothing proves)
+   */
+  periods: readonly StatementPeriod[] = [],
 ): Map<string, number> {
+  const proven = periods.filter((p) => {
+    const sum = lines
+      .filter((l) => accountOf(l) === p.account && l.date >= p.from && l.date <= p.to)
+      .reduce((a, l) => a + l.amount, 0);
+    return Math.abs(p.opening + sum - p.closing) < 0.01;
+  });
+  const inProven = (acct: string, date: string) =>
+    proven.some((p) => p.account === acct && date >= p.from && date <= p.to);
   const worked = new Map<string, number>();
   const last = new Map<string, number>();
   /** the day of the last balance the bank printed, per account */
@@ -71,7 +114,10 @@ export function workedBalances<
     if (l.balance !== null) {
       last.set(acct, l.balance);
       anchoredOn.set(acct, l.date);
-    } else if (last.has(acct) && days(anchoredOn.get(acct)!, l.date) <= maxGapDays) {
+    } else if (
+      last.has(acct) &&
+      (days(anchoredOn.get(acct)!, l.date) <= maxGapDays || inProven(acct, l.date))
+    ) {
       const b = Math.round((last.get(acct)! + l.amount) * 100) / 100;
       worked.set(l.id, b);
       last.set(acct, b);

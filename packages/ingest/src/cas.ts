@@ -193,6 +193,7 @@ function parseSchemeBody(
     });
   }
   txns.sort((a, b) => a.date.localeCompare(b.date));
+  unswapUnits(txns, opening);
   // "dd-Mon-yyyy ***Cancelled***" / "***Cancellation***" in the table is a SIP cancelled on that date; a SIP started again afterwards
   // ("Instalment No - 1" later) is a replacement, not a stop
   const table = closeAtEarly(t);
@@ -236,6 +237,31 @@ function parseSchemeBody(
         ? { sipCancelled: { on: cancelDate ? casDate(cancelDate[0]) : null } }
         : {}),
   };
+}
+
+/**
+ * Some statements print the price before the units ("9,999.50 548.0580 18.245 18.245"). A price with four decimals reads as units,
+ * so the two are swapped. The running unit balance tells which is which: the units are what the balance moved by. A line whose
+ * units do not fit the move but whose price does has the two swapped back (with the sign of the move). The first line counts from
+ * the opening balance, or from nothing when the statement prints none and its balance is exactly one of the two figures.
+ */
+export function unswapUnits(txns: CasTxn[], opening: number | null): void {
+  const tol = 0.0015;
+  let prev = opening;
+  txns.forEach((x, i) => {
+    if (x.balance === null) return;
+    const step = prev !== null ? x.balance - prev : i === 0 ? x.balance : null;
+    if (step !== null && x.nav !== null) {
+      const fits = (u: number) => Math.abs(Math.abs(u) - Math.abs(step)) <= tol;
+      if (!fits(x.units) && fits(x.nav) && Math.abs(x.nav) > tol) {
+        const units = step < 0 ? -Math.abs(x.nav) : Math.abs(x.nav);
+        x.nav = Math.abs(x.units);
+        x.units = units;
+        x.kind = classify(x.description, units);
+      }
+    }
+    prev = x.balance;
+  });
 }
 
 /** The transaction table of a scheme: what comes before its closing balance. */

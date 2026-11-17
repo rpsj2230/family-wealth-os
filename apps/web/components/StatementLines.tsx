@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { formatInr } from '@fwos/core';
 import type { AccountLine } from '@fwos/data';
 import { niceDate } from '@/lib/dates';
-import { workedBalances, type PrintedBalance } from '@/lib/worked-balance';
+import { workedBalances, type PrintedBalance, type StatementPeriod } from '@/lib/worked-balance';
 import { TransactionsTable } from './TransactionsTable';
 
 /**
@@ -17,6 +17,7 @@ export function StatementLines({
   fileName = 'transactions',
   heldBy = null,
   printed = [],
+  periods = [],
 }: {
   assetId: string;
   lines: AccountLine[];
@@ -31,11 +32,13 @@ export function StatementLines({
   heldBy?: string | null;
   /** the opening and closing balances its statements print (statementAnchors): a line that lost its balance is worked out from them */
   printed?: readonly PrintedBalance[];
+  /** the statements' periods with both balances (statementPeriods): inside one that adds up, every line gets its balance */
+  periods?: readonly StatementPeriod[];
 }) {
   if (lines.length === 0) return null;
   // a line with no balance (an alert, a list pasted from the bank's app) takes the balance before it plus its amount, marked ≈
   // the lines come newest first: worked out oldest first, in the bank's order within a day
-  const worked = workedBalances([...lines].reverse(), () => assetId, 35, printed);
+  const worked = workedBalances([...lines].reverse(), () => assetId, 35, printed, periods);
   const rows = lines.map((l) =>
     l.balance === null && worked.has(l.id)
       ? { ...l, balance: worked.get(l.id)!, balanceWorked: true }

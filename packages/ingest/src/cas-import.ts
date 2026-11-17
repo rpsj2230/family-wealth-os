@@ -209,8 +209,11 @@ function statementFund(
   stmt: CasStatement,
   fyStart: string,
 ): StatementFund {
-  const known = s.closingUnits !== null;
-  const held = known ? s.closingUnits! > 0.0005 : false;
+  // a folio whose closing balance was not read: the unit balance printed on its last line is where it closed
+  const lastBalance = [...s.transactions].reverse().find((t) => t.balance !== null)?.balance ?? null;
+  const closingUnits = s.closingUnits ?? lastBalance;
+  const known = closingUnits !== null;
+  const held = known ? closingUnits > 0.0005 : false;
   const lots = fifoLots(s);
   const trusted = lots.reconciled && lots.priorUnits === 0;
   const remainingCost = lots.lots.reduce((a, l) => a + (l.cost ?? 0), 0);
@@ -231,7 +234,7 @@ function statementFund(
       .sort()[0] ?? firstBuy;
   const asOf = s.navDate ?? stmt.periodTo;
   const amount =
-    s.marketValue ?? (s.nav !== null && s.closingUnits !== null ? s.nav * s.closingUnits : null);
+    s.marketValue ?? (s.nav !== null && closingUnits !== null ? s.nav * closingUnits : null);
   const keys = statementLineKeys(s.folio, s.transactions);
   return {
     name: s.name,
@@ -248,7 +251,7 @@ function statementFund(
       nav: t.nav,
       balance: t.balance,
     })),
-    closingUnits: s.closingUnits === null ? null : held ? s.closingUnits : 0,
+    closingUnits: closingUnits === null ? null : held ? closingUnits : 0,
     openingUnits: s.openingUnits,
     // a closing balance the statement does not give is not read as "sold"
     held: known ? held : true,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { statementAnchors, workedBalances } from './worked-balance';
+import { statementAnchors, statementPeriods, workedBalances } from './worked-balance';
 
 describe('a balance worked out for a line that came without one', () => {
   it('is the balance before it plus its amount, account by account, in date order', () => {
@@ -67,5 +67,27 @@ describe('a balance worked out for a line that came without one', () => {
     expect(w.get('b')).toBe(105);
     expect(w.has('c')).toBe(false);
     expect(w.has('d')).toBe(false);
+  });
+
+  it('works out every line of a statement period whose opening and lines come to its closing, however long', () => {
+    const st = [
+      { asset_id: 'x', from_on: '2026-01-01', to_on: '2026-09-30', opening: 1000, closing: 1300 },
+    ];
+    const lines = [
+      { id: 'a', date: '2026-02-01', amount: 100, balance: null, acct: 'x' },
+      { id: 'b', date: '2026-06-01', amount: 100, balance: null, acct: 'x' },
+      { id: 'c', date: '2026-09-15', amount: 100, balance: null, acct: 'x' },
+    ];
+    const w = workedBalances(lines, (l) => l.acct, 35, statementAnchors(st), statementPeriods(st));
+    expect([w.get('a'), w.get('b'), w.get('c')]).toEqual([1100, 1200, 1300]);
+    // a line missing from the period: nothing proves the middle, so the long gap stays empty
+    const short = workedBalances(
+      lines.filter((l) => l.id !== 'b'),
+      (l) => l.acct,
+      35,
+      statementAnchors(st),
+      statementPeriods(st),
+    );
+    expect(short.has('c')).toBe(false);
   });
 });

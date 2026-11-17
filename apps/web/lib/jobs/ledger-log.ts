@@ -120,6 +120,16 @@ export async function logBankCheck(db: SupabaseClient, log: (l: string) => void)
       }`,
     );
     if (lines.length === 0) continue;
+    // each statement with both balances: do its opening and the lines on file come to its closing?
+    for (const x of sts.data ?? []) {
+      if (x.opening === null || x.closing === null) continue;
+      const sum = lines
+        .filter((l) => l.txn_on >= String(x.from_on) && l.txn_on <= String(x.to_on))
+        .reduce((a, l) => a + l.amount, 0);
+      log(
+        `ledger check: bank IDFC …${String(a.identifier_last4 ?? '?')} period ${String(x.from_on)}..${String(x.to_on)} ${Math.abs(Number(x.opening) + sum - Number(x.closing)) < 0.01 ? 'adds up' : 'does not add up'}`,
+      );
+    }
     // day by day: the balance carried from the last printed one, plus the day's lines, should be one of the day's printed balances
     const days = new Map<string, { sum: number; printed: number[] }>();
     for (const l of lines) {

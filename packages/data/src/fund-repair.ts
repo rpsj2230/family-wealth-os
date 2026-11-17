@@ -1,0 +1,237 @@
+/**
+ * Puts right what earlier fund statements left wrong, where the statements' own figures prove it:
+ *
+ *  1. a statement line whose units and price were read the wrong way round (a statement that prints the price before the units):
+ *     the units are what the line's printed unit balance moved by, so a line whose units do not fit the move but whose price does
+ *     has the two swapped back;
+ *  2. a line from a transactions file (CSV) that a statement line repeats, the same day with the same units: the statement's line
+ *     stands and the file's is set aside (kept, not deleted);
+ *  3. a unit count the transactions do not reach, when every folio's last statement line prints its unit balance and those
+ *     balances add up exactly to the transactions: that total is the holding, so it becomes the count.
+ *
+ * Nothing is changed on a guess: a fund whose figures do not prove the change is left as it is. Pure planning (`planFundRepair`)
+ * and the writes (`repairFunds`) are separate.
+ */
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { pageAll } from './paging';
+
+export interface RepairLine {
+  id: string;
+  assetId: string;
+  date: string;
+  units: number;
+  nav: number | null;
+  balance: number | null;
+  source: string | null;
+  ref: string;
+}
+
+export interface RepairPosition {
+  assetId: string;
+  units: number | null;
+  detailTo: string | null;
+}
+
+export interface FundRepairPlan {
+  swaps: { id: string; assetId: string; units: number; nav: number }[];
+  duplicates: { assetId: string; ref: string; date: string }[];
+  counts: { assetId: string; before: number; units: number; asOf: string }[];
+}
+
+const TOL = 0.0015;
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/** The folio a statement line belongs to (its reference is date|kind|amount|units|folio|n); a file's lines count as one. */
+function folioOf(l: RepairLine): string {
+  if (l.source === 'cas') {
+    const parts = l.ref.split('|');
+    if (parts.length >= 6) return `cas:${parts[4]}`;
+  }
+  return `${l.source ?? '?'}`;
+}
+
+export function planFundRepair(
+  lines: readonly RepairLine[],
+  positions: readonly RepairPosition[],
+): FundRepairPlan {
+  const plan: FundRepairPlan = { swaps: [], duplicates: [], counts: [] };
+  const byAsset = new Map<string, RepairLine[]>();
+  for (const l of lines) byAsset.set(l.assetId, [...(byAsset.get(l.assetId) ?? []), { ...l }]);
+
+  for (const [assetId, all] of byAsset) {
+    // 1. units read as the price
+    const folios = new Map<string, RepairLine[]>();
+    for (const l of all) folios.set(folioOf(l), [...(folios.get(folioOf(l)) ?? []), l]);
+    for (const [folio, fl] of folios) {
+      if (!folio.startsWith('cas:')) continue;
+      fl.sort((a, b) => a.date.localeCompare(b.date));
+      let prev: number | null = null;
+      fl.forEach((x, i) => {
+        if (x.balance === null) return;
+        const step = prev !== null ? x.balance - prev : i === 0 ? x.balance : null;
+        if (step !== null && x.nav !== null) {
+          const fits = (u: number) => Math.abs(Math.abs(u) - Math.abs(step)) <= TOL;
+          if (!fits(x.units) && fits(x.nav) && Math.abs(x.nav) > TOL) {
+            const units = step < 0 ? -Math.abs(x.nav) : Math.abs(x.nav);
+            plan.swaps.push({ id: x.id, assetId, units, nav: Math.abs(x.units) });
+            x.nav = Math.abs(x.units);
+            x.units = units;
+          }
+        }
+        prev = x.balance;
+      });
+    }
+
+    // 2. a file's line repeated by a statement's
+    const statement = all.filter((l) => l.source === 'cas');
+    const used = new Set<string>();
+    const dupRefs = new Set<string>();
+    for (const f of all.filter((l) => l.source === 'csv')) {
+      const twin = statement.find(
+        (s) =>
+          !used.has(s.id) &&
+          s.date === f.date &&
+          Math.sign(s.units) === Math.sign(f.units) &&
+          Math.abs(s.units - f.units) <= Math.max(0.002, Math.abs(f.units) * 0.002),
+      );
+      if (!twin) continue;
+      used.add(twin.id);
+      dupRefs.add(f.ref);
+      plan.duplicates.push({ assetId, ref: f.ref, date: f.date });
+    }
+
+    // 3. the count the statement balances prove
+    const live = all.filter((l) => !dupRefs.has(l.ref));
+    const pos = positions.find((p) => p.assetId === assetId);
+    if (!pos || pos.units === null || live.length === 0) continue;
+    const groups = new Map<string, RepairLine[]>();
+    for (const l of live) groups.set(folioOf(l), [...(groups.get(folioOf(l)) ?? []), l]);
+    let total = 0;
+    let proven = true;
+    for (const g of groups.values()) {
+      const last = [...g].sort((a, b) => a.date.localeCompare(b.date)).at(-1)!;
+      if (last.balance === null) {
+        proven = false;
+        break;
+      }
+      total += last.balance;
+    }
+    const sum = live.reduce((s, l) => s + l.units, 0);
+    if (!proven || Math.abs(total - sum) > 0.002 || Math.abs(total - pos.units) <= 0.002) continue;
+    const lastDate = live
+      .map((l) => l.date)
+      .sort()
+      .at(-1)!;
+    plan.counts.push({
+      assetId,
+      before: pos.units,
+      units: r3(total),
+      asOf: pos.detailTo && pos.detailTo > lastDate ? pos.detailTo : lastDate,
+    });
+  }
+  return plan;
+}
+
+export interface FundRepairResult {
+  swapped: number;
+  duplicatesSetAside: number;
+  countsSet: number;
+  errors: string[];
+}
+
+/** Reads the household's fund lines and counts, plans the repair and (with write) applies it. */
+export async function repairFunds(
+  db: SupabaseClient,
+  householdId: string,
+  write: boolean,
+): Promise<FundRepairResult & { plan: FundRepairPlan }> {
+  const [rows, pos] = await Promise.all([
+    pageAll<{
+      id: string;
+      asset_id: string;
+      txn_on: string;
+      units: number | string;
+      nav: number | string | null;
+      balance_units: number | string | null;
+      source: string | null;
+      source_ref: string;
+    }>((from, to) =>
+      db
+        .from('mf_transactions')
+        .select('id, asset_id, txn_on, units, nav, balance_units, source, source_ref')
+        .eq('household_id', householdId)
+        .is('superseded_on', null)
+        .order('txn_on')
+        .order('id')
+        .range(from, to),
+    ),
+    pageAll<{ asset_id: string; units: number | string | null; cas_detail_to: string | null }>(
+      (from, to) =>
+        db
+          .from('mf_positions')
+          .select('asset_id, units, cas_detail_to')
+          .eq('household_id', householdId)
+          .range(from, to),
+    ),
+  ]);
+  const num = (x: number | string | null) => (x === null ? null : Number(x));
+  const plan = planFundRepair(
+    rows.map((r) => ({
+      id: r.id,
+      assetId: r.asset_id,
+      date: r.txn_on,
+      units: Number(r.units),
+      nav: num(r.nav),
+      balance: num(r.balance_units),
+      source: r.source,
+      ref: r.source_ref,
+    })),
+    pos.map((p) => ({ assetId: p.asset_id, units: num(p.units), detailTo: p.cas_detail_to })),
+  );
+  const out: FundRepairResult & { plan: FundRepairPlan } = {
+    swapped: 0,
+    duplicatesSetAside: 0,
+    countsSet: 0,
+    errors: [],
+    plan,
+  };
+  if (!write) return out;
+  for (const s of plan.swaps) {
+    const { error } = await db
+      .from('mf_transactions')
+      .update({ units: s.units, nav: s.nav })
+      .eq('id', s.id)
+      .eq('household_id', householdId);
+    if (error) out.errors.push(`units: ${error.message}`);
+    else out.swapped++;
+  }
+  const dupsBy = new Map<string, { refs: string[]; on: string }>();
+  for (const d of plan.duplicates) {
+    const g = dupsBy.get(d.assetId) ?? { refs: [], on: d.date };
+    g.refs.push(d.ref);
+    if (d.date > g.on) g.on = d.date;
+    dupsBy.set(d.assetId, g);
+  }
+  for (const [assetId, g] of dupsBy) {
+    const r = await db.rpc('supersede_fund_lines', {
+      p_household: householdId,
+      p_asset: assetId,
+      p_refs: g.refs,
+      p_statement_ref: `statement-repeats:${g.on}`,
+      p_statement_on: g.on,
+      p_reason: 'A fund statement has the same transaction (same day, same units)',
+    });
+    if (r.error) out.errors.push(`set aside: ${r.error.message}`);
+    else out.duplicatesSetAside += Number(r.data ?? 0);
+  }
+  for (const c of plan.counts) {
+    const { error } = await db
+      .from('mf_positions')
+      .update({ units: c.units, units_as_of: c.asOf, provenance: 'cas' })
+      .eq('asset_id', c.assetId)
+      .eq('household_id', householdId);
+    if (error) out.errors.push(`count: ${error.message}`);
+    else out.countsSet++;
+  }
+  return out;
+}

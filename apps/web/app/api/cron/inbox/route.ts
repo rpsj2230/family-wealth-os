@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 import { after } from 'next/server';
-import { refreshBankFundSales } from '@fwos/data';
+import { refreshBankFundSales, repairFunds } from '@fwos/data';
 import { runInboxJob } from '@/lib/jobs/inbox';
 import { runStatementsJob } from '@/lib/jobs/statements';
 import { logBankCheck, logLedgerCheck } from '@/lib/jobs/ledger-log';
@@ -53,6 +53,18 @@ export async function GET(request: Request) {
     try {
       const hh = await db.from('households').select('id');
       for (const h of hh.data ?? []) {
+        // fund lines and counts the statements' own figures prove wrong (units read as the price, a file line a statement
+        // repeats, a count the folio balances do not reach)
+        const rp = await repairFunds(db, h.id as string, true);
+        if (
+          rp.plan.swaps.length ||
+          rp.plan.duplicates.length ||
+          rp.plan.counts.length ||
+          rp.errors.length
+        )
+          console.log(
+            `fund repair: ${rp.swapped} lines with units and price swapped back, ${rp.duplicatesSetAside} file lines a statement repeats set aside, ${rp.countsSet} unit counts set from the statement balances${rp.errors.length ? `; errors: ${rp.errors.join('; ')}` : ''}`,
+          );
         const fs = await refreshBankFundSales(db, h.id as string);
         if (fs.changed || fs.errors.length)
           console.log(

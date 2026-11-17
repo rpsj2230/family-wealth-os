@@ -715,3 +715,4 @@ export * from './household-client';
 export * from './inactivity';
 export * from './deposit-settle';
 export * from './alert-templates';
+export * from './fund-repair';

@@ -10,7 +10,7 @@ import { FundDetailPanel } from '@/components/FundDetailPanel';
 import { HistoryLine } from '@/components/HistoryLine';
 import { EditButton } from '@/components/QuickEdit';
 import { QuickEditHost } from '@/components/QuickEditHost';
-import { statementAnchors } from '@/lib/worked-balance';
+import { statementAnchors, statementPeriods } from '@/lib/worked-balance';
 import { StatementLines } from '@/components/StatementLines';
 import { loadAssetDetail } from '@/lib/detail-data';
 import { loadContext } from '@/lib/data';
@@ -400,6 +400,7 @@ async function AccountTransactions({ id, fileName }: { id: string; fileName: str
       lines={lines}
       fileName={fileName}
       printed={statementAnchors(st.data ?? [])}
+      periods={statementPeriods(st.data ?? [])}
     />
   );
 }
