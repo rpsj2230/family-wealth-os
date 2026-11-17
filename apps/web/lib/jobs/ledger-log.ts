@@ -27,3 +27,70 @@ export async function logLedgerCheck(db: SupabaseClient, log: (l: string) => voi
       );
     }
 }
+
+/**
+ * Also short-lived: for each IDFC FIRST account, whether its lines join up from one printed balance to the next (day by day), the
+ * last day the bank printed a balance and how many lines came after it. Dates, counts and last four digits only.
+ */
+export async function logBankCheck(db: SupabaseClient, log: (l: string) => void): Promise<void> {
+  const hh = await db.from('households').select('id');
+  if (hh.error || hh.data?.length !== 1) return;
+  const id = hh.data[0]!.id as string;
+  const insts = await db.from('institutions').select('id, name').eq('household_id', id);
+  const idfc = (insts.data ?? []).filter((i) => /idfc/i.test(String(i.name))).map((i) => i.id);
+  if (idfc.length === 0) return;
+  const accts = await db
+    .from('assets')
+    .select('id, identifier_last4, status')
+    .eq('household_id', id)
+    .eq('type', 'bank_account')
+    .in('institution_id', idfc)
+    .neq('status', 'merged');
+  for (const a of accts.data ?? []) {
+    const lines: { txn_on: string; amount: number; balance: number | null }[] = [];
+    for (let from = 0; ; from += 1000) {
+      const r = await db
+        .from('statement_lines')
+        .select('txn_on, amount, balance')
+        .eq('household_id', id)
+        .eq('asset_id', a.id)
+        .order('txn_on')
+        .range(from, from + 999);
+      const page = (r.data ?? []).map((l) => ({
+        txn_on: l.txn_on as string,
+        amount: Number(l.amount),
+        balance: l.balance === null ? null : Number(l.balance),
+      }));
+      lines.push(...page);
+      if (page.length < 1000) break;
+    }
+    if (lines.length === 0) continue;
+    // day by day: the balance carried from the last printed one, plus the day's lines, should be one of the day's printed balances
+    const days = new Map<string, { sum: number; printed: number[] }>();
+    for (const l of lines) {
+      const d = days.get(l.txn_on) ?? { sum: 0, printed: [] };
+      d.sum += l.amount;
+      if (l.balance !== null) d.printed.push(l.balance);
+      days.set(l.txn_on, d);
+    }
+    let run: number | null = null;
+    const breaks: string[] = [];
+    let lastPrinted: string | null = null;
+    for (const [day, d] of [...days].sort((x, y) => x[0].localeCompare(y[0]))) {
+      const end: number | null = run === null ? null : run + d.sum;
+      if (d.printed.length) {
+        lastPrinted = day;
+        const hit: number | undefined =
+          end === null ? undefined : d.printed.find((b) => Math.abs(b - end) < 0.5);
+        if (end !== null && hit === undefined) breaks.push(day);
+        // carry the printed end of the day (the one that fits, else the largest-dated reading)
+        run = hit ?? d.printed[d.printed.length - 1]!;
+      } else if (run !== null) run = end;
+    }
+    const after = lastPrinted ? lines.filter((l) => l.txn_on > lastPrinted!).length : lines.length;
+    const unprinted = lines.filter((l) => l.balance === null).length;
+    log(
+      `ledger check: bank IDFC …${String(a.identifier_last4 ?? '?')} (${String(a.status)}): ${lines.length} lines ${lines[0]!.txn_on}..${lines.at(-1)!.txn_on}, ${unprinted} without a balance, last printed balance ${lastPrinted ?? '-'}, ${after} lines after it, breaks ${breaks.length}${breaks.length ? ` (${breaks.slice(-8).join(' ')})` : ''}`,
+    );
+  }
+}
