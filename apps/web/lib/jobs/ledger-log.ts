@@ -22,6 +22,24 @@ export async function logLedgerCheck(db: SupabaseClient, log: (l: string) => voi
       const bySource = new Map<string, number>();
       for (const t of f.txns)
         bySource.set(t.source ?? '?', (bySource.get(t.source ?? '?') ?? 0) + 1);
+      // where the unit count came from, and the last lines with their running units (no amounts)
+      const pos = await db
+        .from('mf_positions')
+        .select('units_as_of, cas_as_of, cas_detail_from, cas_detail_to, provenance')
+        .eq('asset_id', f.assetId)
+        .limit(1);
+      const p = (pos.data ?? [])[0] as Record<string, string | null> | undefined;
+      const tail = [...f.txns]
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .slice(-4)
+        .map(
+          (t) =>
+            `${t.date} ${t.kind} ${t.units.toFixed(3)}${t.balance !== null && t.balance !== undefined ? ` bal ${Number(t.balance).toFixed(3)}` : ''} ${t.source ?? '?'}`,
+        )
+        .join(' | ');
+      log(
+        `ledger check: detail ${f.assetId.slice(0, 6)} count-as-of ${p?.units_as_of ?? '-'} cas-as-of ${p?.cas_as_of ?? '-'} detail ${p?.cas_detail_from ?? '-'}..${p?.cas_detail_to ?? '-'} by ${p?.provenance ?? '-'}; last: ${tail}`,
+      );
       log(
         `ledger check: p${owners.indexOf(g.ownerId) + 1} ${f.assetId.slice(0, 6)} ${v.status} diff ${v.positionDifference?.toFixed(3) ?? '-'} count ${v.positionUnitsAsOf ?? '-'} lines ${v.firstTxnOn ?? '-'}..${v.lastTxnOn ?? '-'} opening ${v.openingUnits?.toFixed(3) ?? '-'} sources ${[...bySource].map(([k, n]) => `${k}:${n}`).join(',')} bank-sales ${v.bankSales} near-dups ${v.nearDuplicates} exact-dups ${v.duplicates.length} breaks ${v.breaks.length}`,
       );
