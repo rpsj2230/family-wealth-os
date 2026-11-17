@@ -392,3 +392,60 @@ describe('ledgerSummary', () => {
     expect(ledgerAdvice('complete')).toBeNull();
   });
 });
+
+describe('why the lines and the unit count differ', () => {
+  const total = SIPS.reduce((a, s) => a + s[1], 0); // 383.8
+
+  it('a count written with fewer decimals agrees within its last digit', () => {
+    const lines = statement(SIPS);
+    expect(check(lines, 383.8).status).toBe('complete');
+    // 20,768.2 stands for 20,768.15 to 20,768.25
+    const big = statement([['2021-02-05', 20_768.204, 40]]);
+    expect(check(big, 20_768.2).status).toBe('complete');
+    // written to three decimals, the usual tolerance applies
+    expect(check(big, 20_768.2, '2021-05-31').positionDiffers).toBe(false);
+    expect(check(big, 20_768.21).status).toBe('mismatch');
+    expect(total).toBeCloseTo(383.8, 6);
+  });
+
+  it('names a sale taken from a bank credit, which the statement will replace', () => {
+    const lines: LedgerLine[] = [
+      ...statement(SIPS),
+      { date: '2021-05-20', kind: 'redeem', units: -200, amount: -11_000, source: 'bank' },
+    ];
+    const v = check(lines, 383.8);
+    expect(v.status).toBe('mismatch');
+    expect(v.bankSales).toBe(1);
+    expect(v.mismatchHint).toMatch(
+      /recorded from a bank credit with estimated units \(20 May 2021\)/,
+    );
+  });
+
+  it('finds the same purchase entered twice from two sources a few days apart', () => {
+    const lines: LedgerLine[] = [
+      ...statement(SIPS),
+      { date: '2021-05-07', kind: 'sip', units: 90.1, amount: 5000, source: 'csv' },
+    ];
+    const v = check(lines, 383.8);
+    expect(v.status).toBe('mismatch');
+    expect(v.nearDuplicates).toBe(1);
+    expect(v.mismatchHint).toMatch(/entered twice/);
+  });
+
+  it('a count newer than the last line says the transactions in between are missing', () => {
+    const v = check(statement(SIPS), 300, '2021-09-30');
+    expect(v.status).toBe('mismatch');
+    expect(v.mismatchHint).toMatch(
+      /anything bought or sold in between comes with the next fund statement/,
+    );
+    // a count a few days after the last line says nothing about dates
+    expect(check(statement(SIPS), 300, '2021-05-10').mismatchHint).not.toMatch(/in between/);
+  });
+
+  it('otherwise says which way the difference goes', () => {
+    expect(check(statement(SIPS), 500).mismatchHint).toMatch(
+      /units on record are not explained by any line/,
+    );
+    expect(check(statement(SIPS), 300).mismatchHint).toMatch(/a sale is missing from the lines/);
+  });
+});

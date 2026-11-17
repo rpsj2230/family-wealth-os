@@ -16,6 +16,25 @@ import type { FundTxn } from './performance';
 
 /** Floating-point slack added to every tolerance, so a difference of exactly the tolerance is not read as larger than it. */
 const SLACK = 1e-9;
+/** two lines this many days apart or fewer, with units within this share of each other, may be one transaction entered twice */
+const NEAR_DAYS = 4;
+const NEAR_UNITS = 0.002;
+/** a unit count this many days newer than the last line may include transactions the lines do not have yet */
+const STALE_GAP_DAYS = 7;
+
+/** whole days from one ISO date to another (absolute) */
+const dayGap = (a: string, b: string) =>
+  Math.abs(Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000;
+
+/**
+ * How far a recorded unit count may be from the lines: the tolerance, or half the last digit the count was written with when it is
+ * rounded (20,768.2 stands for anything from 20,768.15 to 20,768.25).
+ */
+export function countTolerance(units: number, tol: number): number {
+  const text = String(units);
+  const decimals = text.includes('.') ? text.split('.')[1]!.length : 0;
+  return decimals >= 3 ? tol : Math.max(tol, 0.5 * 10 ** -decimals);
+}
 
 export type LedgerStatus =
   'complete' | 'starts_midway' | 'gap' | 'mismatch' | 'estimated' | 'no_transactions';
@@ -109,6 +128,15 @@ export interface LedgerVerdict {
   breaks: ChainBreak[];
   folios: number;
   duplicates: PossibleDuplicate[];
+  /**
+   * pairs of lines from different sources that look like one transaction entered twice: the same direction, nearly the same units,
+   * a few days apart (an app export dates a purchase by the order, a statement by the allotment)
+   */
+  nearDuplicates: number;
+  /** sales recorded from a bank credit (estimated units) that a fund statement has not replaced yet */
+  bankSales: number;
+  /** why the lines and the unit count differ, in plain words; null when they agree */
+  mismatchHint: string | null;
   /** money bought and sold on the real lines; net money in is the difference */
   boughtAmount: number;
   soldAmount: number;
@@ -338,6 +366,9 @@ const emptyVerdict = (
     breaks: [],
     folios: 0,
     duplicates: [],
+    nearDuplicates: 0,
+    bankSales: 0,
+    mismatchHint: null,
     boughtAmount: 0,
     soldAmount: 0,
     netMoneyIn: 0,
@@ -435,6 +466,25 @@ export function ledgerCheck(input: LedgerCheckInput): LedgerVerdict {
       sources: [...d.sources].sort(),
     }));
 
+  // the same transaction from two places, a few days apart, with nearly the same units
+  let nearDuplicates = 0;
+  for (let i = 0; i < real.length; i++)
+    for (let j = i + 1; j < real.length; j++) {
+      const a = real[i]!;
+      const b = real[j]!;
+      if (dayGap(a.date, b.date) > NEAR_DAYS) break;
+      if (
+        (a.source ?? '') === (b.source ?? '') ||
+        a.units === 0 ||
+        Math.sign(a.units) !== Math.sign(b.units)
+      )
+        continue;
+      const same = Math.abs(a.units - b.units) <= Math.max(tol, Math.abs(a.units) * NEAR_UNITS);
+      const exact = a.date === b.date && Math.abs(a.amount) === Math.abs(b.amount);
+      if (same && !exact) nearDuplicates++;
+    }
+  const bankSaleLines = real.filter((l) => l.source === 'bank' && l.units < 0);
+
   // the recorded unit count against what the lines say was held on that date
   let ledgerAtPos: number | null = null;
   let positionDifference: number | null = null;
@@ -442,7 +492,35 @@ export function ledgerCheck(input: LedgerCheckInput): LedgerVerdict {
     ledgerAtPos = closingAt(runs, pos.unitsAsOf, tol);
     if (ledgerAtPos !== null) positionDifference = pos.units - ledgerAtPos;
   }
-  const positionDiffers = positionDifference !== null && Math.abs(positionDifference) > tol + SLACK;
+  const positionDiffers =
+    positionDifference !== null &&
+    Math.abs(positionDifference) > countTolerance(pos!.units!, tol) + SLACK;
+
+  let mismatchHint: string | null = null;
+  if (positionDiffers && pos && pos.units !== null) {
+    const diff = positionDifference!;
+    const asOf = pos.unitsAsOf!;
+    const hints: string[] = [];
+    if (bankSaleLines.length > 0)
+      hints.push(
+        `${bankSaleLines.length === 1 ? 'A sale is' : `${bankSaleLines.length} sales are`} recorded from a bank credit with estimated units (${bankSaleLines.map((l) => niceIso(l.date)).join(', ')}); the fund statement replaces ${bankSaleLines.length === 1 ? 'it' : 'them'} with the real units.`,
+      );
+    if (nearDuplicates > 0)
+      hints.push(
+        `${nearDuplicates} transaction${nearDuplicates === 1 ? ' looks' : 's look'} entered twice (the same units from two sources a few days apart); remove the copy on the fund's Transactions list.`,
+      );
+    if (hints.length === 0)
+      hints.push(
+        diff > 0
+          ? `${unitsText(diff)} units on record are not explained by any line: purchases are missing from the history (it starts ${niceIso(firstTxnOn)}).`
+          : `The lines hold ${unitsText(-diff)} units more than the record: a sale is missing from the lines, or the unit count is out of date.`,
+      );
+    if (dayGap(lastTxnOn, asOf) > STALE_GAP_DAYS && asOf > lastTxnOn)
+      hints.push(
+        `The unit count is from ${niceIso(asOf)}, the last line on file from ${niceIso(lastTxnOn)}: anything bought or sold in between comes with the next fund statement.`,
+      );
+    mismatchHint = hints.join(' ');
+  }
 
   const folios = runs.length;
   const notes: string[] = [];
@@ -557,7 +635,9 @@ export function ledgerCheck(input: LedgerCheckInput): LedgerVerdict {
                 icon: '✗',
                 label: `Doesn't match: ledger ${unitsText(ledgerAtPos ?? 0)} vs statement ${unitsText(pos?.units ?? 0)}`,
                 tone: 'bad',
-                title: 'The lines lead to a different number of units than the fund records.',
+                title:
+                  mismatchHint ??
+                  'The lines lead to a different number of units than the fund records.',
               }
             : {
                 icon: '~',
@@ -590,6 +670,9 @@ export function ledgerCheck(input: LedgerCheckInput): LedgerVerdict {
     breaks,
     folios,
     duplicates,
+    nearDuplicates,
+    bankSales: bankSaleLines.length,
+    mismatchHint,
     boughtAmount: bought,
     soldAmount: sold,
     netMoneyIn: bought - sold,
@@ -697,7 +780,7 @@ const WHY: Record<LedgerStatus, (v: LedgerVerdict) => string> = {
       : 'Gap in the lines.';
   },
   mismatch: (v) =>
-    `Doesn't match: the lines lead to ${unitsText(v.ledgerUnitsAtPositionDate ?? 0)} units, the fund records ${unitsText(v.positionUnits ?? 0)}.`,
+    `Doesn't match: the lines lead to ${unitsText(v.ledgerUnitsAtPositionDate ?? 0)} units, the fund records ${unitsText(v.positionUnits ?? 0)}.${v.mismatchHint ? ` ${v.mismatchHint}` : ''}`,
   estimated: () => 'Only assumed monthly investments, no statement lines.',
   no_transactions: () => 'No transactions on file.',
 };

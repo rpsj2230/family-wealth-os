@@ -2,6 +2,7 @@
 import { after } from 'next/server';
 import { runInboxJob } from '@/lib/jobs/inbox';
 import { runStatementsJob } from '@/lib/jobs/statements';
+import { logLedgerCheck } from '@/lib/jobs/ledger-log';
 import { claimJob, jobCaller, jobDb, releaseJob } from '@/lib/jobs/caller';
 
 /**
@@ -46,6 +47,12 @@ export async function GET(request: Request) {
       await runStatementsJob({ db, gmail: { user, pass }, log: (line) => console.log(line) });
     } catch (e) {
       console.error(`fund statements: the job failed: ${(e as Error).message}`);
+    }
+    // a short-lived check of the funds whose history does not match (no names, no amounts)
+    try {
+      await logLedgerCheck(db, (line) => console.log(line));
+    } catch (e) {
+      console.error(`ledger check failed: ${(e as Error).message}`);
     } finally {
       await releaseJob(db, 'inbox');
     }
