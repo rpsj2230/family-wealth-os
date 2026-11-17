@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { formatInr } from '@fwos/core';
 import type { AccountLine } from '@fwos/data';
 import { niceDate } from '@/lib/dates';
+import { workedBalances } from '@/lib/worked-balance';
 import { TransactionsTable } from './TransactionsTable';
 
 /**
@@ -29,6 +30,13 @@ export function StatementLines({
   heldBy?: string | null;
 }) {
   if (lines.length === 0) return null;
+  // a line with no balance (an alert, a list pasted from the bank's app) takes the balance before it plus its amount, marked ≈
+  const worked = workedBalances(lines);
+  const rows = lines.map((l) =>
+    l.balance === null && worked.has(l.id)
+      ? { ...l, balance: worked.get(l.id)!, balanceWorked: true }
+      : l,
+  );
   const open = lines.filter((l) => l.toAnswer).length;
   const first = lines.reduce((a, l) => (l.date < a ? l.date : a), lines[0]!.date);
   const last = lines.reduce((a, l) => (l.date > a ? l.date : a), lines[0]!.date);
@@ -57,7 +65,7 @@ export function StatementLines({
         )}
         {hrefTemplate && <> Open a line to see what it was and where its money came from.</>}
       </p>
-      <TransactionsTable rows={lines} hrefTemplate={hrefTemplate} fileName={fileName} />
+      <TransactionsTable rows={rows} hrefTemplate={hrefTemplate} fileName={fileName} />
     </section>
   );
 }

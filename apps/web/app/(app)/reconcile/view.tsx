@@ -1,3 +1,4 @@
+import { workedBalances } from '@/lib/worked-balance';
 import { redirect } from 'next/navigation';
 import {
   categoryLabel,
@@ -288,19 +289,16 @@ export async function MovementsView({
           rows={(() => {
             const cls = new Map(statements.picture.classified.map((c) => [c.id, c]));
             // a line with no balance (a bank alert that gives none) takes the balance before it plus its amount
-            const worked = new Map<string, number>();
-            const last = new Map<string, number>();
-            for (const l of [...statements.stored.lines]
-              .map((l, i) => ({ l, i }))
-              .sort((a, b) => a.l.txn_on.localeCompare(b.l.txn_on) || a.i - b.i)
-              .map((x) => x.l)) {
-              if (l.balance !== null) last.set(l.asset_id, Number(l.balance));
-              else if (last.has(l.asset_id)) {
-                const b = Math.round((last.get(l.asset_id)! + Number(l.amount)) * 100) / 100;
-                worked.set(l.id, b);
-                last.set(l.asset_id, b);
-              }
-            }
+            const worked = workedBalances(
+              statements.stored.lines.map((l) => ({
+                id: l.id,
+                date: l.txn_on,
+                amount: Number(l.amount),
+                balance: l.balance === null ? null : Number(l.balance),
+                asset: l.asset_id,
+              })),
+              (l) => l.asset,
+            );
             return statements.stored.lines.map((l) => {
               const c = cls.get(l.id);
               return {

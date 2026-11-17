@@ -482,7 +482,7 @@ export function TransactionsTable({
                     {r.balance === null ? (
                       '—'
                     ) : r.balanceWorked ? (
-                      <span title="The bank's alert gave no balance: the balance before it plus this line">
+                      <span title="The bank gave no balance with this line (an alert, or a list from its app): the balance before it plus this line">
                         ≈ {inr(r.balance)}
                       </span>
                     ) : (

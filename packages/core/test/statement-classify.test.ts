@@ -721,3 +721,50 @@ describe('classifyLines: looser matches for what the exact ones leave', () => {
     expect(by.get('w1')!.remittanceId).toBe('w1');
   });
 });
+
+describe('fund orders and own transfers as a bank app writes them', () => {
+  const c2: ClassifyContext = {
+    ...ctx,
+    fundTxns: [],
+    accounts: [
+      { assetId: 'a', ownerId: 'r', last4: '1111', bank: 'IDFC FIRST Bank' },
+      { assetId: 'e', ownerId: 'r', last4: '3294', bank: 'Equitas Small Finance Bank' },
+    ],
+    people: [{ ownerId: 'r', names: ['RAVI', 'RAVINDRA'] }],
+  };
+  const ls: StmtLine[] = [
+    line(
+      'a',
+      '2026-11-03',
+      -750_000,
+      'DEBIT VIA INTERNAL T-Ecom/68556156/IndiaIdeas/BSE/MutualFundLumsump',
+    ),
+    // the same sum lands elsewhere that week: still a fund purchase, not a transfer
+    line('e', '2026-11-04', 750_000, 'NEFT CR SOMEONE ELSE'),
+    line('a', '2026-11-04', -75_000, 'SINGLE SIDE DEBIT AD-NACH/INDIAN CLEARIN/O6810340000000'),
+    line(
+      'a',
+      '2026-11-04',
+      -1_100_000,
+      'DEBIT VIA INTERNAL T-Ecom/68584606/IndiaIdeas/BSE/InvestMutualFunds',
+    ),
+    line(
+      'a',
+      '2026-11-11',
+      995,
+      'CREDIT VIA INTERNAL-IMPS/631513100000/RAVINDRAKUMA/ESFB/3294/Transfer',
+    ),
+  ];
+  const cs = classifyLines(ls, c2);
+  const of = (t: string) => cs.find((c) => ls.find((l) => l.id === c.id)!.narration === t)!;
+
+  it('a BSE order, a NACH to the clearing house and "InvestMutualFunds" are fund purchases', () => {
+    expect(of(ls[0]!.narration).cls).toBe('fund_buy');
+    expect(of(ls[2]!.narration).cls).toBe('fund_buy');
+    expect(of(ls[3]!.narration).cls).toBe('fund_buy');
+  });
+
+  it('a name run together and cut short ("RAVINDRAKUMA") is the person: money from their own account', () => {
+    expect(of(ls[4]!.narration).cls).toBe('own_transfer');
+  });
+});

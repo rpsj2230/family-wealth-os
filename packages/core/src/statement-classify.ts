@@ -274,8 +274,18 @@ const near1 = (a: string, b: string) => {
   }
   return edits + (a.length - i) + (b.length - j) <= 1;
 };
-const FUND_WORDS =
+const FUND_WORDS_WHOLE =
   /\b(bse|bsestarmf|nse\s*clearing|nsccl|iccl|indian\s*clearing|cams|camsonline|kfin|kfintech|karvy|mutual\s*fund|mf\s*(sip|purchase|redemption)|amc|zerodha|coin|groww|kuvera|paytm\s*money|et\s*money)\b/i;
+/**
+ * The same written run together or cut short, as bank apps print them: "InvestMutualFunds", "MutualFundLumsump", "INDIAN CLEARIN"
+ * (the clearing house that collects SIPs bought on BSE), "IndiaIdeas" (BSE's payment gateway for fund orders).
+ */
+const FUND_WORDS_JOINED =
+  /mutual\s*funds?|indian\s*clearin|bse\s*star\s*mf|indiaideas.{0,12}\bbse\b/i;
+const FUND_WORDS = {
+  test: (narration: string) =>
+    FUND_WORDS_WHOLE.test(narration) || FUND_WORDS_JOINED.test(narration),
+};
 const FEES =
   /\b(charges?|chrgs?|chg|fee|fees|gst|cgst|sgst|igst|sms\s*alert|amc|annual\s*(fee|charges?)|min(imum)?\s*bal(ance)?|non[-\s]?maint|debit\s*card|dc\s*ann|consolidated\s*chgs?)\b/i;
 const TRANSFER_WORDS = /\b(trf|transfer|self|own|imps|neft|rtgs|ft|fund\s*trf|ib\s*funds?)\b/i;
@@ -639,11 +649,13 @@ export function classifyLines(lines: StmtLine[], ctx: ClassifyContext): Classifi
   };
   for (const hinted of [true, false])
     for (const l of sorted) {
-      if (!open(l) || l.amount >= 0) continue;
+      // money paid to a fund house or the clearing house buys units: it is not a transfer, whatever arrives elsewhere that day
+      if (!open(l) || l.amount >= 0 || FUND_WORDS.test(l.narration)) continue;
       let best: StmtLine | null = null;
       for (const m of credits.get(Math.round(-l.amount * 100)) ?? []) {
         if (!open(m) || m.assetId === l.assetId || daysApart(m.date, l.date) > ctx.pairDays)
           continue;
+        if (FUND_WORDS.test(m.narration)) continue;
         if (clashes(l, m) || clashes(m, l)) continue;
         if (hinted && !names(l, m) && !names(m, l)) continue;
         if (!best || daysApart(m.date, l.date) < daysApart(best.date, l.date)) best = m;
@@ -994,7 +1006,12 @@ export function classifyLines(lines: StmtLine[], ctx: ClassifyContext): Classifi
         .filter(Boolean);
       let who: { ownerId: string; at: number } | null = null;
       for (const p of people) {
-        const at = words.findIndex((w) => p.names.some((n) => near1(w, n)));
+        // the name as written, or run together with the rest of it and cut short ("RUPASHPRATAPSIN", "RAGINISINGH")
+        const at = words.findIndex((w) =>
+          p.names.some(
+            (n) => near1(w, n) || (n.length >= 5 && w.length > n.length && w.startsWith(n)),
+          ),
+        );
         if (at >= 0 && (!who || at < who.at)) who = { ownerId: p.ownerId, at };
       }
       if (!who) continue;
