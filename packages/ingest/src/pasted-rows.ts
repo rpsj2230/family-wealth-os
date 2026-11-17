@@ -17,7 +17,67 @@ import {
 
 const filled = (c: Cell | undefined) => c !== null && c !== undefined && String(c).trim() !== '';
 
-export function readPastedRows(text: string): BankStatement {
+/** One amount on a line of its own, as a bank's app lists it: "+ ₹9,32,742.00" (money in), "₹75,000.00" or "- ₹750" (money out). */
+const APP_AMOUNT = /^([+-])?\s*(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d+)?)\s*(cr|dr)?$/i;
+/** A date on a line of its own: "11 Nov, 2026", "11 Nov 2026", "Today", "Yesterday". */
+const APP_DATE = /^(today|yesterday|\d{1,2}\s+[a-z]{3,9},?\s+\d{4})$/i;
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "11-Nov-2026" for an app's date line; Today and Yesterday counted from `today` (YYYY-MM-DD). */
+function appDate(line: string, today: string): string {
+  const rel = line.toLowerCase();
+  if (rel === 'today' || rel === 'yesterday') {
+    const d = new Date(`${today}T00:00:00Z`);
+    if (rel === 'yesterday') d.setUTCDate(d.getUTCDate() - 1);
+    return `${d.getUTCDate()}-${MON[d.getUTCMonth()]}-${d.getUTCFullYear()}`;
+  }
+  const [day, mon, year] = line.replace(',', '').split(/\s+/) as [string, string, string];
+  return `${day}-${mon.slice(0, 3)}-${year}`;
+}
+
+/**
+ * The "recent transactions" list copied from a bank's mobile app or website, one item a few lines long: the date on its own line, the
+ * narration, then the amount on its own line with "+" for money in (IDFC FIRST and others). Null when the text is not such a list.
+ */
+export function readAppList(text: string, today: string): BankStatement | null {
+  if (text.includes('\t')) return null;
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const rows: string[][] = [];
+  let date: string | null = null;
+  let words: string[] = [];
+  for (const l of lines) {
+    if (APP_DATE.test(l)) {
+      date = l;
+      words = [];
+      continue;
+    }
+    const m = APP_AMOUNT.exec(l);
+    if (m && date && words.length > 0) {
+      const amount = m[2]!.replace(/,/g, '');
+      const moneyIn = m[1] === '+' || m[3]?.toLowerCase() === 'cr';
+      rows.push([
+        appDate(date, today),
+        words.join(' '),
+        moneyIn ? '' : amount,
+        moneyIn ? amount : '',
+      ]);
+      date = null;
+      words = [];
+      continue;
+    }
+    if (date) words.push(l);
+  }
+  if (rows.length === 0) return null;
+  return readStatementGrid([['Date', 'Narration', 'Withdrawal', 'Deposit'], ...rows]);
+}
+
+export function readPastedRows(text: string, today?: string): BankStatement {
+  // a list copied from the bank's app (date, narration and amount each on a line of its own)
+  const app = readAppList(text, today ?? new Date().toISOString().slice(0, 10));
+  if (app && app.lines.length > 0) return app;
   const grid = gridFromCsv(text.trim()).filter((r) => r.some(filled));
   // the heading row was copied too: the reader finds the columns itself
   if (grid.slice(0, 10).some((r) => headingColumns(r))) return readStatementGrid(grid);

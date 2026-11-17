@@ -102,7 +102,9 @@ export function AccountCheckPanel({
         </p>
       )}
       <details className="acheck-paste">
-        <summary className="small">Paste rows from net banking for this account</summary>
+        <summary className="small">
+          Paste rows from net banking, or the recent transactions from the bank’s app
+        </summary>
         <BankStatementForm accounts={[account]} file={null} defaultAsset={account.id} />
       </details>
     </div>

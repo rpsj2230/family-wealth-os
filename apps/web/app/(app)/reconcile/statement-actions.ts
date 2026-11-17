@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { CATEGORIES, classifyLines, LINE_CLASS_LABEL, type LineClass } from '@fwos/core';
+import { CATEGORIES, classifyLines, LINE_CLASS_LABEL, type LineClass, marketDay } from '@fwos/core';
 import {
   classifyContext,
   conflictingBalances,
@@ -88,11 +88,12 @@ async function read(
     .maybeSingle();
   if (!acct || acct.type !== 'bank_account') return { error: 'Choose one of your bank accounts.' };
   if (pasted) {
-    const s = readPastedRows(pasted);
+    // "Today" and "Yesterday" in a list copied from the bank's app are days in India
+    const s = readPastedRows(pasted, marketDay());
     if (s.lines.length === 0)
       return {
         error:
-          'No transaction rows were found in what was pasted. Copy the rows of the table (date, narration, amounts and balance) from the bank’s page and paste them again.',
+          'No transaction rows were found in what was pasted. Copy the rows of the table (date, narration, amounts and balance) from the bank’s page, or the list of recent transactions from its app, and paste them again.',
       };
     return {
       s,
