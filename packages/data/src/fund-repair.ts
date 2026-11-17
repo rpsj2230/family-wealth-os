@@ -69,6 +69,32 @@ function provenTotal(live: readonly RepairLine[]): number | null {
   return total;
 }
 
+/** The cost of the units still held after these lines: first in, first out, folio by folio. */
+function heldCost(lines: readonly RepairLine[]): number {
+  let held = 0;
+  const groups = new Map<string, RepairLine[]>();
+  for (const l of lines) groups.set(folioOf(l), [...(groups.get(folioOf(l)) ?? []), l]);
+  for (const g of groups.values()) {
+    const lots: { units: number; cost: number }[] = [];
+    for (const l of [...g].sort((a, b) => a.date.localeCompare(b.date))) {
+      if (l.units > TOL) lots.push({ units: l.units, cost: l.amount ?? 0 });
+      else if (l.units < -TOL) {
+        let out = -l.units;
+        while (out > TOL && lots.length) {
+          const lot = lots[0]!;
+          const take = Math.min(out, lot.units);
+          lot.cost -= (lot.cost * take) / lot.units;
+          lot.units -= take;
+          out -= take;
+          if (lot.units <= TOL) lots.shift();
+        }
+      }
+    }
+    held += lots.reduce((a, x) => a + x.cost, 0);
+  }
+  return Math.round(held * 100) / 100;
+}
+
 export function planFundRepair(
   lines: readonly RepairLine[],
   positions: readonly RepairPosition[],
@@ -142,44 +168,29 @@ export function planFundRepair(
     const live = all.filter((l) => !dupRefs.has(l.ref));
     const pos = positions.find((p) => p.assetId === assetId);
 
-    // 4. the amount invested still holding the cost of units sold: it equals everything ever put in although units were sold,
-    // and the transactions reach the count. The cost of what is still held (first in, first out, folio by folio) replaces it.
+    // 4. the amount invested still holding the cost of units sold: it equals everything ever put in, or the cost of what was held
+    // before the last sale, although units were sold, and the transactions reach the count. The cost of what is still held
+    // (first in, first out, folio by folio) replaces it.
     if (pos && pos.invested !== null && pos.invested !== undefined && pos.units !== null) {
-      const sold = live.some((l) => l.units < -TOL);
-      const putIn = live
-        .filter((l) => l.units > TOL)
-        .reduce((a, l) => a + Math.max(0, l.amount ?? 0), 0);
+      const sales = live.filter((l) => l.units < -TOL);
+      const buys = live.filter((l) => l.units > TOL);
       const sum = live.reduce((a, l) => a + l.units, 0);
       const proven = provenTotal(live);
       const reaches =
         Math.abs(sum - pos.units) <= 0.002 || (proven !== null && Math.abs(proven - sum) <= 0.002);
-      const amountsKnown = live
-        .filter((l) => l.units > TOL)
-        .every((l) => l.amount !== null && l.amount !== undefined && l.amount > 0);
-      if (sold && reaches && amountsKnown && Math.abs(pos.invested - putIn) <= 1) {
-        let held = 0;
-        const groups = new Map<string, RepairLine[]>();
-        for (const l of live) groups.set(folioOf(l), [...(groups.get(folioOf(l)) ?? []), l]);
-        for (const g of groups.values()) {
-          const lots: { units: number; cost: number }[] = [];
-          for (const l of [...g].sort((a, b) => a.date.localeCompare(b.date))) {
-            if (l.units > TOL) lots.push({ units: l.units, cost: l.amount! });
-            else if (l.units < -TOL) {
-              let out = -l.units;
-              while (out > TOL && lots.length) {
-                const lot = lots[0]!;
-                const take = Math.min(out, lot.units);
-                lot.cost -= (lot.cost * take) / lot.units;
-                lot.units -= take;
-                out -= take;
-                if (lot.units <= TOL) lots.shift();
-              }
-            }
-          }
-          held += lots.reduce((a, x) => a + x.cost, 0);
-        }
-        const after = Math.round(held * 100) / 100;
-        if (after < pos.invested - 1) plan.invested.push({ assetId, before: pos.invested, after });
+      const amountsKnown = buys.every((l) => (l.amount ?? 0) > 0);
+      if (sales.length && reaches && amountsKnown) {
+        const putIn = buys.reduce((a, l) => a + (l.amount ?? 0), 0);
+        const lastSale = sales
+          .map((l) => l.date)
+          .sort()
+          .at(-1)!;
+        const after = heldCost(live);
+        const beforeLastSale = heldCost(live.filter((l) => l.date < lastSale));
+        const stale =
+          Math.abs(pos.invested - putIn) <= 1 || Math.abs(pos.invested - beforeLastSale) <= 1;
+        if (stale && after < pos.invested - 1)
+          plan.invested.push({ assetId, before: pos.invested, after });
       }
     }
 

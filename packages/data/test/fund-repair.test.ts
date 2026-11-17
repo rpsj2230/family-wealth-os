@@ -187,4 +187,22 @@ describe('fund repair', () => {
     );
     expect(plan.invested).toEqual([]);
   });
+
+  it('also corrects an amount invested still at the cost held before the last sale', () => {
+    const buy = (id: string, date: string, units: number, amount: number): RepairLine => ({
+      ...cas(id, 'R', date, units, null, 'A'),
+      amount,
+    });
+    const plan = planFundRepair(
+      [
+        buy('b1', '2023-01-05', 100, 10_000),
+        { ...buy('s0', '2024-06-01', -50, 6_000), amount: -6_000 },
+        buy('b2', '2025-01-05', 100, 15_000),
+        { ...buy('s1', '2026-11-03', -20, 3_000), amount: -3_000 },
+      ],
+      // held before the last sale: 50 units at ₹100 + 100 at ₹150 = ₹20,000; after it: 30 at ₹100 + 100 at ₹150 = ₹18,000
+      [{ assetId: 'R', units: 130, invested: 20_000, detailTo: null }],
+    );
+    expect(plan.invested).toEqual([{ assetId: 'R', before: 20_000, after: 18_000 }]);
+  });
 });
