@@ -40,6 +40,27 @@ export async function logLedgerCheck(db: SupabaseClient, log: (l: string) => voi
       log(
         `ledger check: detail ${f.assetId.slice(0, 6)} count-as-of ${p?.units_as_of ?? '-'} cas-as-of ${p?.cas_as_of ?? '-'} detail ${p?.cas_detail_from ?? '-'}..${p?.cas_detail_to ?? '-'} by ${p?.provenance ?? '-'}; last: ${tail}`,
       );
+      // the fund statements of the last days that changed this fund's units: when, from what to what
+      const imps = await db
+        .from('cas_imports')
+        .select('source_ref, received_on, created_at, outcome, changes')
+        .gte('created_at', new Date(Date.now() - 4 * 86_400_000).toISOString())
+        .order('created_at');
+      for (const imp of imps.data ?? []) {
+        const items = (
+          ((imp.changes as { items?: unknown[] } | null)?.items ?? []) as {
+            assetId?: string | null;
+            kind?: string;
+            applied?: boolean;
+            units?: { before: number | null; after: number } | null;
+            lines?: { newCount?: number };
+          }[]
+        ).filter((i) => i.assetId === f.assetId);
+        for (const i of items)
+          log(
+            `ledger check: import ${f.assetId.slice(0, 6)} at ${String(imp.created_at).slice(0, 16)} received ${String(imp.received_on)} ref ${String(imp.source_ref).slice(0, 12)}… ${String(imp.outcome)}: ${i.kind ?? '?'}${i.applied === false ? ' (not applied)' : ''} units ${i.units ? `${i.units.before ?? '-'}→${i.units.after}` : 'same'} new lines ${i.lines?.newCount ?? 0}`,
+          );
+      }
       log(
         `ledger check: p${owners.indexOf(g.ownerId) + 1} ${f.assetId.slice(0, 6)} ${v.status} diff ${v.positionDifference?.toFixed(3) ?? '-'} count ${v.positionUnitsAsOf ?? '-'} lines ${v.firstTxnOn ?? '-'}..${v.lastTxnOn ?? '-'} opening ${v.openingUnits?.toFixed(3) ?? '-'} sources ${[...bySource].map(([k, n]) => `${k}:${n}`).join(',')} bank-sales ${v.bankSales} near-dups ${v.nearDuplicates} exact-dups ${v.duplicates.length} breaks ${v.breaks.length}`,
       );
@@ -82,6 +103,22 @@ export async function logBankCheck(db: SupabaseClient, log: (l: string) => void)
       lines.push(...page);
       if (page.length < 1000) break;
     }
+    const sts = await db
+      .from('bank_statements')
+      .select('from_on, to_on, opening, closing, line_count, uploaded_at')
+      .eq('household_id', id)
+      .eq('asset_id', a.id)
+      .gte('to_on', '2026-07-01');
+    log(
+      `ledger check: bank IDFC …${String(a.identifier_last4 ?? '?')} statements since Jul: ${
+        (sts.data ?? [])
+          .map(
+            (x) =>
+              `${String(x.from_on)}..${String(x.to_on)} ${x.opening !== null && x.closing !== null ? 'with balances' : 'no balances'} ${String(x.line_count)} lines saved ${String(x.uploaded_at).slice(0, 16)}`,
+          )
+          .join('; ') || 'none'
+      }`,
+    );
     if (lines.length === 0) continue;
     // day by day: the balance carried from the last printed one, plus the day's lines, should be one of the day's printed balances
     const days = new Map<string, { sum: number; printed: number[] }>();
