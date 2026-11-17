@@ -492,7 +492,7 @@ export function FundPage({
             { key: 'fund', name: f.name, colour, points: growth.fund },
             {
               key: 'bench',
-              name: `${ret.benchName ?? 'Benchmark'} (proxy)`,
+              name: ret.benchName ?? 'Benchmark',
               colour: 'var(--viz-line)',
               dashed: true,
               points: growth.bench,

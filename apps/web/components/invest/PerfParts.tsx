@@ -214,7 +214,7 @@ export function ReturnsByPeriod({
                   style={{ background: 'var(--viz-other)' }}
                   aria-hidden="true"
                 />{' '}
-                {benchName ?? 'Benchmark'} (proxy)
+                {benchName ?? 'Benchmark'}
               </li>
             )}
           </ul>
@@ -224,7 +224,7 @@ export function ReturnsByPeriod({
         Under a year the plain change is shown; from a year, the rate per year. A dash means the
         history does not reach back that far.
         {hasBench
-          ? ` The benchmark is the price of ${benchName ?? 'an index fund'}, which follows the index: a stand-in for the index itself (it carries the fund’s small costs). Settings > Funds chooses it.`
+          ? ` The benchmark is ${benchName ?? 'an index'}: the price of a fund that follows the index, so it carries that fund’s small yearly cost. Settings > Funds chooses it.`
           : ' No benchmark is loaded yet: the morning job fetches its prices once it is set (Settings > Funds, the benchmark for all your funds).'}
       </p>
     </>
@@ -951,9 +951,7 @@ export function WhatIfCard({
           </div>
         </div>
         <div>
-          <div className="muted small">
-            The same money in {benchName ?? 'the benchmark'} (proxy)
-          </div>
+          <div className="muted small">The same money in {benchName ?? 'the benchmark'}</div>
           <div className="big">{inr(w.value)}</div>
           <div className={`small ${tone(w.gain)}`}>
             {rupees(w.gain)} on {inr(w.netIn)} put in

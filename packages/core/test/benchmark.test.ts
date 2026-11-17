@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { benchmarkWhatIf, versus } from '../src/benchmark';
+import { benchmarkLabel, benchmarkWhatIf, versus } from '../src/benchmark';
 
 const navs = [
   { date: '2025-01-01', value: 100 },
@@ -85,5 +85,23 @@ describe('versus', () => {
     expect(v[0]!.diff).toBeCloseTo(0.02);
     expect(v[1]!.diff).toBeNull();
     expect(v[1]!.benchmark).toBe(0.09);
+  });
+});
+
+describe('the benchmark as the pages name it', () => {
+  it('names the index first and what follows it', () => {
+    expect(benchmarkLabel('Nippon India ETF Nifty Midcap 150 - Direct Plan')).toEqual({
+      label: 'Nifty Midcap 150 (via ETF)',
+      fund: 'Nippon India ETF Nifty Midcap 150',
+    });
+    expect(benchmarkLabel('UTI Nifty 50 Index Fund - Direct Plan - Growth')).toEqual({
+      label: 'Nifty 50 (via index fund)',
+      fund: 'UTI Nifty 50 Index Fund',
+    });
+    expect(
+      benchmarkLabel('Motilal Oswal Nifty Smallcap 250 Index Fund - Direct Plan - Growth').label,
+    ).toBe('Nifty Smallcap 250 (via index fund)');
+    expect(benchmarkLabel('Some Other Fund').label).toBe('Some Other Fund');
+    expect(benchmarkLabel(null).label).toBeNull();
   });
 });

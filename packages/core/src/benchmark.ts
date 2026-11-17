@@ -101,3 +101,23 @@ export function versus(
     };
   });
 }
+
+/**
+ * How the benchmark is named on the pages, from the scheme name of the fund or ETF whose price stands for the index: the index first,
+ * then what follows it ("Nifty Midcap 150 (via ETF)"), and the fund's own name without its plan ("Nippon India ETF Nifty Midcap 150")
+ * for the notes. A name with no index in it is shown as it is.
+ */
+export function benchmarkLabel(scheme: string | null | undefined): {
+  label: string | null;
+  fund: string | null;
+} {
+  if (!scheme) return { label: null, fund: null };
+  const fund = scheme.replace(/\s*-\s*(direct|regular)\b.*$/i, '').trim() || scheme.trim();
+  const index = /\b(?:S&P\s+)?(?:Nifty|BSE|Sensex)\b[A-Za-z&\s]*?\d+(?:\s*TRI)?/i
+    .exec(fund)?.[0]
+    ?.trim();
+  if (!index) return { label: fund, fund };
+  const via = /\bETF\b|\bBeES\b/i.test(fund) ? 'ETF' : 'index fund';
+  const name = index.replace(/^nifty\b/i, 'Nifty').replace(/^bse\b/i, 'BSE');
+  return { label: `${name} (via ${via})`, fund };
+}

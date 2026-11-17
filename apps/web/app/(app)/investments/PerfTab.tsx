@@ -103,7 +103,7 @@ export function PerformanceTab({
     if (b.length >= 2)
       growthSeries.push({
         key: 'bench',
-        name: `${bench?.name ?? 'Benchmark'} (proxy)`,
+        name: bench?.name ?? 'Benchmark',
         colour: 'var(--viz-line)',
         dashed: true,
         points: b,
@@ -272,7 +272,7 @@ export function PerformanceTab({
           empty="This line appears once there are two months of history."
           note={
             hasBench
-              ? `Both lines start at 100 on ${niceDate(from)}. The benchmark is the price of ${bench?.name ?? 'an index fund'}, which follows the index: a proxy for it.`
+              ? `Both lines start at 100 on ${niceDate(from)}. The benchmark line is the price of ${bench?.fund ?? 'an index fund'}, which follows the index; it carries that fund’s small yearly cost.`
               : 'No benchmark is loaded yet.'
           }
         />

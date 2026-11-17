@@ -48,6 +48,7 @@ import {
   type PersonLedgerSummary,
   type SeriesPoint,
   type TaxRuleSet,
+  benchmarkLabel,
 } from '@fwos/core';
 import { liveLinesFilter, loadSettings, pageAll, type LoadedPortfolio } from '@fwos/data';
 import type { CasTxn } from '@fwos/ingest';
@@ -172,7 +173,11 @@ export interface InvestmentView {
   tax: { rules: TaxRuleSet[]; harvest: AppConfig['harvest'] };
   goals: { id: string; name: string }[];
   /** the benchmark proxy: an index fund's published prices, when the daily job has loaded them */
-  benchmark: { code: string; name: string | null; navs: IndexPoint[] } | null;
+  /**
+   * The benchmark for all the funds: `name` as the pages show it ("Nifty Midcap 150 (via ETF)"), `fund` the fund or ETF whose price
+   * stands for the index ("Nippon India ETF Nifty Midcap 150")
+   */
+  benchmark: { code: string; name: string | null; fund: string | null; navs: IndexPoint[] } | null;
 }
 
 type Supabase = Ctx['supabase'];
@@ -399,9 +404,11 @@ async function readInvestmentView(
         .select('name')
         .eq('code', benchCode)
         .maybeSingle();
+      const named = benchmarkLabel((one.data as { name?: string } | null)?.name ?? null);
       benchmark = {
         code: benchCode,
-        name: (one.data as { name?: string } | null)?.name ?? null,
+        name: named.label,
+        fund: named.fund,
         navs: rows.map((n) => ({ date: n.nav_date, value: Number(n.nav) })),
       };
     }

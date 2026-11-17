@@ -35,6 +35,7 @@ import {
   type StatTxn,
   DEFAULT_CONFIG,
   addDaysIso,
+  benchmarkLabel,
 } from '@fwos/core';
 import type { CasTxn } from '@fwos/ingest';
 import { fundLedger } from './fund-ledger';
@@ -620,7 +621,8 @@ export function demoView(who: string | null, range: FundRangeKey): InvestmentVie
 /** The sample benchmark: an invented index fund's prices. */
 export const demoBenchmark = () => ({
   code: BENCH.amfi!,
-  name: BENCH.name,
+  name: benchmarkLabel(BENCH.name).label,
+  fund: BENCH.name,
   navs: dailyNavs(BENCH).map((n) => ({ date: n.date, value: n.nav })),
 });
 
