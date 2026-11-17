@@ -374,6 +374,14 @@ export interface AppConfig {
     bankSaleDays: number;
     /** such a credit this share or more of everything the fund held is taken as every unit sold (the rest is exit load and tax withheld) */
     bankSaleFullShare: number;
+    /**
+     * a fund sale on a statement no older than this many days with no bank credit for it yet is listed as money on its way (0 = never)
+     */
+    saleMoneyDays: number;
+    /** days past the expected day (the settlement days after the sale) before money on its way is called late */
+    saleMoneyGraceDays: number;
+    /** the smallest share of a sale its bank credit can be (the rest is tax withheld and charges) */
+    saleMoneyMinShare: number;
     /** matching a fund to a scheme: an official price this close (a share) to the price a unit of its recorded value is the same */
     matchPriceTolerance: number;
     /** and the official prices of this many days up to the recorded value are compared */
@@ -609,6 +617,9 @@ export const DEFAULT_CONFIG: AppConfig = {
     planTolerance: 0.02,
     bankSaleDays: 60,
     bankSaleFullShare: 0.9,
+    saleMoneyDays: 45,
+    saleMoneyGraceDays: 5,
+    saleMoneyMinShare: 0.7,
     matchPriceTolerance: 0.002,
     matchPriceDays: 7,
     platformRules: ['in hdfc = HDFC Securities', '* = Kuvera'],
@@ -1158,6 +1169,11 @@ export function configFromJson(raw: unknown): AppConfig {
       planTolerance: num(fun.planTolerance, d.funds.planTolerance, 0, 0.5),
       bankSaleDays: Math.round(num(fun.bankSaleDays, d.funds.bankSaleDays, 0, 366)),
       bankSaleFullShare: num(fun.bankSaleFullShare, d.funds.bankSaleFullShare, 0.5, 1),
+      saleMoneyDays: Math.round(num(fun.saleMoneyDays, d.funds.saleMoneyDays, 0, 366)),
+      saleMoneyGraceDays: Math.round(
+        num(fun.saleMoneyGraceDays, d.funds.saleMoneyGraceDays, 0, 60),
+      ),
+      saleMoneyMinShare: num(fun.saleMoneyMinShare, d.funds.saleMoneyMinShare, 0.3, 1),
       matchPriceTolerance: num(fun.matchPriceTolerance, d.funds.matchPriceTolerance, 0, 0.05),
       matchPriceDays: Math.round(num(fun.matchPriceDays, d.funds.matchPriceDays, 1, 31)),
       platformRules: Array.isArray(fun.platformRules)

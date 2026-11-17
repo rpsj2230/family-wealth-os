@@ -17,7 +17,7 @@ import { pageAll } from './paging';
 import { loadSettings } from './settings';
 import { ALERTS_FILE } from './statement-save';
 import { classifyContext, loadStatements, stmtLinesOf } from './statement-store';
-import { bankSaleNeeds, loadBankSaleState } from './fund-bank-sale';
+import { bankSaleNeeds, loadBankSaleState, saleMoneyNeeds } from './fund-bank-sale';
 
 const PREFIX = 'needed:';
 const PROVEN = new Set(['statement', 'person']);
@@ -140,13 +140,17 @@ export async function loadNeeds(
   );
   for (const l of [...stored.lines].sort((x, y) => x.txn_on.localeCompare(y.txn_on)))
     if (!withBalance.has(l.asset_id))
-      unbalanced.set(l.asset_id, [
-        ...(unbalanced.get(l.asset_id) ?? []),
-        { date: l.txn_on, amount: Number(l.amount) },
-      ]);
+      pushTo(unbalanced, l.asset_id, { date: l.txn_on, amount: Number(l.amount) });
   const fi = await feedInputs(db, householdId, accounts, stored, recorded, config);
   pre?.onFeed?.(fi);
   const feed = feedNeeds(fi);
+  // the lines as the statement rules sort them, worked out once and only when something needs them
+  let sorted: Classified[] | null = pre?.classified ?? null;
+  const verdicts = () =>
+    (sorted ??= classifyLines(
+      stmtLinesOf(stored.lines, loaded),
+      classifyContext(loaded, config, stored.remittances, stored.rules),
+    ));
   const needs = neededFromYou({
     accounts,
     statements: stored.statements.map((s) => ({
@@ -171,11 +175,7 @@ export async function loadNeeds(
       })),
     // the lines still to answer, sorted by the same rules as Explain movements when the caller has not counted them
     toAnswer:
-      pre?.toAnswer ??
-      classifyLines(
-        stmtLinesOf(stored.lines, loaded),
-        classifyContext(loaded, config, stored.remittances, stored.rules),
-      ).filter((c) => c.cls === 'ask_in' || c.cls === 'ask_out').length,
+      pre?.toAnswer ?? verdicts().filter((c) => c.cls === 'ask_in' || c.cls === 'ask_out').length,
     ownershipFrom: config.capital.ownershipFrom,
   });
   // a credit from a fund house that fits several funds, or none, is asked about (one that fits one fund is recorded by itself)
@@ -186,11 +186,13 @@ export async function loadNeeds(
           loaded,
           config,
           stored,
-          ...(pre?.classified ? { classified: pre.classified } : {}),
+          classified: verdicts(),
         }).catch(() => null),
         loaded,
       );
-  return [...needs, ...feed, ...sales].sort(
+  // a fund sale on a statement whose money is not in a bank account on file yet
+  const awaited = pre?.onFeed ? [] : saleMoneyNeeds(loaded, stored, verdicts(), config);
+  return [...needs, ...feed, ...sales, ...awaited].sort(
     (x, y) => x.rank - y.rank || x.title.localeCompare(y.title),
   );
 }

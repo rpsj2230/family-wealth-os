@@ -14,6 +14,7 @@ import {
   bankSalesToSetAside,
   classifyLines,
   planBankSales,
+  salesAwaitingMoney,
   type AppConfig,
   type BankSaleFund,
   type BankSalePlan,
@@ -322,4 +323,68 @@ export async function refreshBankFundSales(
     loadStatements(db, householdId),
   ]);
   return syncBankFundSales(db, householdId, { loaded, config, stored });
+}
+
+/**
+ * Fund sales on a statement whose money is not in a bank account on file yet (core sale-money.ts), as Needs you items: on its way
+ * until the expected day and the grace days are over, then late. Each clears itself once a credit for it is on file.
+ */
+export function saleMoneyNeeds(
+  loaded: LoadedPortfolio,
+  stored: Stored,
+  classified: readonly Classified[],
+  config: AppConfig,
+  today = new Date().toISOString().slice(0, 10),
+): Need[] {
+  const funds = new Map(
+    loaded.assetRows.filter((a) => a.type === 'mutual_fund').map((a) => [a.id, a]),
+  );
+  const sales: { assetId: string; ownerId: string; date: string; amount: number }[] = [];
+  for (const [assetId, rows] of loaded.engine?.fundLines ?? new Map()) {
+    const f = funds.get(assetId);
+    if (!f) continue;
+    for (const r of rows) {
+      // a sale on a statement (an estimate made from a bank credit is already the money in the bank)
+      if (String(r.kind ?? '') !== 'redeem' || r.source === BANK_SALE_SOURCE) continue;
+      const amount = Math.abs(Number(r.amount));
+      if (amount > 0) sales.push({ assetId, ownerId: f.owner_id, date: String(r.txn_on), amount });
+    }
+  }
+  if (sales.length === 0) return [];
+  const verdict = new Map(classified.map((c) => [c.id, c]));
+  const awaited = salesAwaitingMoney({
+    sales,
+    credits: stored.lines
+      .filter((l) => Number(l.amount) > 0)
+      .map((l) => {
+        const c = verdict.get(l.id);
+        return {
+          id: l.id,
+          date: l.txn_on,
+          amount: Number(l.amount),
+          cls: c?.cls ?? '',
+          fundId: c?.counterpart && funds.has(c.counterpart) ? c.counterpart : null,
+        };
+      }),
+    settings: {
+      today,
+      days: config.funds.saleMoneyDays,
+      settleDays: config.liquidity.mfSettlementDays,
+      graceDays: config.funds.saleMoneyGraceDays,
+      minShare: config.funds.saleMoneyMinShare,
+    },
+  });
+  return awaited.map((x) => {
+    const who = loaded.ownerName.get(x.ownerId) ?? 'One of you';
+    const fund = funds.get(x.assetId)?.nickname ?? 'a fund';
+    const head = `${who}: ${inr(x.amount)} from selling ${fund} on ${day(x.date)}`;
+    return {
+      key: `sale-money:${x.assetId}:${x.date}:${Math.round(x.amount)}`,
+      assetId: x.assetId,
+      title: x.late
+        ? `${head} has not reached a bank account on file; it was due by ${day(x.expectedBy)}. Check with the fund house, or add the bank statement that shows it. This clears itself once the credit is on file.`
+        : `${head} is on its way to the bank (the fund statement shows the sale; expected by ${day(x.expectedBy)}). Until it arrives it is in neither the fund nor a bank. This clears itself once the credit is on file.`,
+      rank: x.late ? 2 : 3,
+    };
+  });
 }

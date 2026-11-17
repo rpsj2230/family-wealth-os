@@ -45,6 +45,9 @@ describe('settings fields', () => {
       planTolerance: '2',
       bankSaleDays: '60',
       bankSaleFullShare: '90',
+      saleMoneyDays: '45',
+      saleMoneyGraceDays: '5',
+      saleMoneyMinShare: '70',
     });
     const ok = parseGroup(
       group('funds'),
@@ -63,6 +66,9 @@ describe('settings fields', () => {
         planTolerance: '3',
         bankSaleDays: '30',
         bankSaleFullShare: '95',
+        saleMoneyDays: '30',
+        saleMoneyGraceDays: '7',
+        saleMoneyMinShare: '75',
       }),
     );
     expect(ok).toEqual({
@@ -84,6 +90,9 @@ describe('settings fields', () => {
           planTolerance: 0.03,
           bankSaleDays: 30,
           bankSaleFullShare: 0.95,
+          saleMoneyDays: 30,
+          saleMoneyGraceDays: 7,
+          saleMoneyMinShare: 0.75,
         },
       },
     });
