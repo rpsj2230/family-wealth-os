@@ -32,12 +32,16 @@ export interface RepairPosition {
   assetId: string;
   units: number | null;
   detailTo: string | null;
+  /** the amount invested on record (cost of the units held) */
+  invested?: number | null;
 }
 
 export interface FundRepairPlan {
   swaps: { id: string; assetId: string; units: number; nav: number }[];
   duplicates: { assetId: string; ref: string; date: string }[];
   counts: { assetId: string; before: number; units: number; asOf: string }[];
+  /** the cost of units sold left in the amount invested: it becomes the cost of the units still held (first in, first out) */
+  invested: { assetId: string; before: number; after: number }[];
 }
 
 const TOL = 0.0015;
@@ -52,11 +56,24 @@ function folioOf(l: RepairLine): string {
   return `${l.source ?? '?'}`;
 }
 
+/** The holding the folios' last printed unit balances add up to, when every folio's last line prints one. */
+function provenTotal(live: readonly RepairLine[]): number | null {
+  const groups = new Map<string, RepairLine[]>();
+  for (const l of live) groups.set(folioOf(l), [...(groups.get(folioOf(l)) ?? []), l]);
+  let total = 0;
+  for (const g of groups.values()) {
+    const last = [...g].sort((a, b) => a.date.localeCompare(b.date)).at(-1)!;
+    if (last.balance === null) return null;
+    total += last.balance;
+  }
+  return total;
+}
+
 export function planFundRepair(
   lines: readonly RepairLine[],
   positions: readonly RepairPosition[],
 ): FundRepairPlan {
-  const plan: FundRepairPlan = { swaps: [], duplicates: [], counts: [] };
+  const plan: FundRepairPlan = { swaps: [], duplicates: [], counts: [], invested: [] };
   const byAsset = new Map<string, RepairLine[]>();
   for (const l of lines) byAsset.set(l.assetId, [...(byAsset.get(l.assetId) ?? []), { ...l }]);
 
@@ -122,24 +139,56 @@ export function planFundRepair(
       plan.duplicates.push({ assetId, ref: f.ref, date: f.date });
     }
 
-    // 3. the count the statement balances prove
     const live = all.filter((l) => !dupRefs.has(l.ref));
     const pos = positions.find((p) => p.assetId === assetId);
-    if (!pos || pos.units === null || live.length === 0) continue;
-    const groups = new Map<string, RepairLine[]>();
-    for (const l of live) groups.set(folioOf(l), [...(groups.get(folioOf(l)) ?? []), l]);
-    let total = 0;
-    let proven = true;
-    for (const g of groups.values()) {
-      const last = [...g].sort((a, b) => a.date.localeCompare(b.date)).at(-1)!;
-      if (last.balance === null) {
-        proven = false;
-        break;
+
+    // 4. the amount invested still holding the cost of units sold: it equals everything ever put in although units were sold,
+    // and the transactions reach the count. The cost of what is still held (first in, first out, folio by folio) replaces it.
+    if (pos && pos.invested !== null && pos.invested !== undefined && pos.units !== null) {
+      const sold = live.some((l) => l.units < -TOL);
+      const putIn = live
+        .filter((l) => l.units > TOL)
+        .reduce((a, l) => a + Math.max(0, l.amount ?? 0), 0);
+      const sum = live.reduce((a, l) => a + l.units, 0);
+      const proven = provenTotal(live);
+      const reaches =
+        Math.abs(sum - pos.units) <= 0.002 || (proven !== null && Math.abs(proven - sum) <= 0.002);
+      const amountsKnown = live
+        .filter((l) => l.units > TOL)
+        .every((l) => l.amount !== null && l.amount !== undefined && l.amount > 0);
+      if (sold && reaches && amountsKnown && Math.abs(pos.invested - putIn) <= 1) {
+        let held = 0;
+        const groups = new Map<string, RepairLine[]>();
+        for (const l of live) groups.set(folioOf(l), [...(groups.get(folioOf(l)) ?? []), l]);
+        for (const g of groups.values()) {
+          const lots: { units: number; cost: number }[] = [];
+          for (const l of [...g].sort((a, b) => a.date.localeCompare(b.date))) {
+            if (l.units > TOL) lots.push({ units: l.units, cost: l.amount! });
+            else if (l.units < -TOL) {
+              let out = -l.units;
+              while (out > TOL && lots.length) {
+                const lot = lots[0]!;
+                const take = Math.min(out, lot.units);
+                lot.cost -= (lot.cost * take) / lot.units;
+                lot.units -= take;
+                out -= take;
+                if (lot.units <= TOL) lots.shift();
+              }
+            }
+          }
+          held += lots.reduce((a, x) => a + x.cost, 0);
+        }
+        const after = Math.round(held * 100) / 100;
+        if (after < pos.invested - 1) plan.invested.push({ assetId, before: pos.invested, after });
       }
-      total += last.balance;
     }
+
+    // 3. the count the statement balances prove
+    if (!pos || pos.units === null || live.length === 0) continue;
+    const total = provenTotal(live);
     const sum = live.reduce((s, l) => s + l.units, 0);
-    if (!proven || Math.abs(total - sum) > 0.002 || Math.abs(total - pos.units) <= 0.002) continue;
+    if (total === null || Math.abs(total - sum) > 0.002 || Math.abs(total - pos.units) <= 0.002)
+      continue;
     const lastDate = live
       .map((l) => l.date)
       .sort()
@@ -158,6 +207,7 @@ export interface FundRepairResult {
   swapped: number;
   duplicatesSetAside: number;
   countsSet: number;
+  investedSet: number;
   errors: string[];
 }
 
@@ -188,13 +238,17 @@ export async function repairFunds(
         .order('id')
         .range(from, to),
     ),
-    pageAll<{ asset_id: string; units: number | string | null; cas_detail_to: string | null }>(
-      (from, to) =>
-        db
-          .from('mf_positions')
-          .select('asset_id, units, cas_detail_to')
-          .eq('household_id', householdId)
-          .range(from, to),
+    pageAll<{
+      asset_id: string;
+      units: number | string | null;
+      invested: number | string | null;
+      cas_detail_to: string | null;
+    }>((from, to) =>
+      db
+        .from('mf_positions')
+        .select('asset_id, units, invested, cas_detail_to')
+        .eq('household_id', householdId)
+        .range(from, to),
     ),
   ]);
   const num = (x: number | string | null) => (x === null ? null : Number(x));
@@ -210,12 +264,18 @@ export async function repairFunds(
       source: r.source,
       ref: r.source_ref,
     })),
-    pos.map((p) => ({ assetId: p.asset_id, units: num(p.units), detailTo: p.cas_detail_to })),
+    pos.map((p) => ({
+      assetId: p.asset_id,
+      units: num(p.units),
+      invested: num(p.invested),
+      detailTo: p.cas_detail_to,
+    })),
   );
   const out: FundRepairResult & { plan: FundRepairPlan } = {
     swapped: 0,
     duplicatesSetAside: 0,
     countsSet: 0,
+    investedSet: 0,
     errors: [],
     plan,
   };
@@ -256,6 +316,15 @@ export async function repairFunds(
       .eq('household_id', householdId);
     if (error) out.errors.push(`count: ${error.message}`);
     else out.countsSet++;
+  }
+  for (const v of plan.invested) {
+    const { error } = await db
+      .from('mf_positions')
+      .update({ invested: v.after })
+      .eq('asset_id', v.assetId)
+      .eq('household_id', householdId);
+    if (error) out.errors.push(`invested: ${error.message}`);
+    else out.investedSet++;
   }
   return out;
 }

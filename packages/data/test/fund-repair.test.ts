@@ -76,7 +76,7 @@ describe('fund repair', () => {
       [cas('a1', 'H', '2026-01-05', 100, 100, 'A'), cas('a2', 'H', '2026-02-05', 50, 170, 'A')],
       [{ assetId: 'H', units: 999, detailTo: null }],
     );
-    expect(plan).toEqual({ swaps: [], duplicates: [], counts: [] });
+    expect(plan).toEqual({ swaps: [], duplicates: [], counts: [], invested: [] });
   });
 
   it('leaves a count that already agrees', () => {
@@ -157,5 +157,34 @@ describe('fund repair', () => {
       [{ assetId: 'L', units: 18.245, detailTo: null }],
     );
     expect(plan.swaps).toEqual([]);
+  });
+
+  it('takes the cost of units sold out of the amount invested (first in, first out)', () => {
+    const buy = (id: string, date: string, units: number, amount: number): RepairLine => ({
+      ...cas(id, 'P', date, units, null, 'A'),
+      amount,
+    });
+    const plan = planFundRepair(
+      [
+        buy('b1', '2024-01-05', 100, 10_000),
+        buy('b2', '2025-01-05', 100, 15_000),
+        // 150 units sold: all of the first lot (₹10,000) and half the second (₹7,500)
+        { ...buy('s1', '2026-11-03', -150, 30_000), amount: -30_000 },
+      ],
+      // the amount invested still holds everything ever put in
+      [{ assetId: 'P', units: 50, invested: 25_000, detailTo: null }],
+    );
+    expect(plan.invested).toEqual([{ assetId: 'P', before: 25_000, after: 7_500 }]);
+  });
+
+  it('leaves an amount invested that already counts only what is held', () => {
+    const plan = planFundRepair(
+      [
+        { ...cas('b1', 'Q', '2024-01-05', 100, null, 'A'), amount: 10_000 },
+        { ...cas('s1', 'Q', '2026-11-03', -50, null, 'A'), amount: -6_000 },
+      ],
+      [{ assetId: 'Q', units: 50, invested: 5_000, detailTo: null }],
+    );
+    expect(plan.invested).toEqual([]);
   });
 });

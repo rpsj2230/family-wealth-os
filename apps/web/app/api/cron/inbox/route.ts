@@ -59,10 +59,11 @@ export async function GET(request: Request) {
           rp.plan.swaps.length ||
           rp.plan.duplicates.length ||
           rp.plan.counts.length ||
+          rp.plan.invested.length ||
           rp.errors.length
         )
           console.log(
-            `fund repair: ${rp.swapped} lines with units and price swapped back, ${rp.duplicatesSetAside} file lines a statement repeats set aside, ${rp.countsSet} unit counts set from the statement balances${rp.errors.length ? `; errors: ${rp.errors.join('; ')}` : ''}`,
+            `fund repair: ${rp.swapped} lines with units and price swapped back, ${rp.duplicatesSetAside} file lines a statement repeats set aside, ${rp.countsSet} unit counts set from the statement balances, ${rp.investedSet} amounts invested cut to the cost of the units still held${rp.errors.length ? `; errors: ${rp.errors.join('; ')}` : ''}`,
           );
         const fs = await refreshBankFundSales(db, h.id as string);
         if (fs.changed || fs.errors.length)
