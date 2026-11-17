@@ -623,6 +623,7 @@ async function readInvestmentView(
           ? sipSeenOf(cas, today, {
               sipMinInstalments: settings.config.estimates.sipMinInstalments,
               moneyTolerance: settings.config.funds.moneyTolerance,
+              stampDutyPct: settings.config.harvest.stampDutyPct,
             })
           : null,
       navReturns:

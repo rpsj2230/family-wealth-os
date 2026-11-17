@@ -173,6 +173,11 @@ export interface ImportRules {
   unitTolerance: number;
   /** rupees an amount may be out by (Settings: funds.moneyTolerance) */
   moneyTolerance: number;
+  /**
+   * stamp duty taken from every purchase before units are bought, as a fraction (Settings: harvest.stampDutyPct): a SIP of ₹75,000
+   * shows ₹74,996 invested. Instalments are read back at the amount paid, so they match the SIP as set up. Absent: none.
+   */
+  stampDutyPct?: number;
 }
 
 export interface FundImportInput {
@@ -503,14 +508,16 @@ const steps = (gap: number, cadence: number) => Math.max(1, Math.round(gap / cad
 export function readSip(
   lines: { date: string; kind: string; amount: number; units: number }[],
   stored: { date: string; kind: string; amount: number; source?: string }[],
-  rules: { sipMinInstalments: number; moneyTolerance: number },
+  rules: { sipMinInstalments: number; moneyTolerance: number; stampDutyPct?: number },
 ): SipRead {
+  // the amount paid for the instalment, before stamp duty was taken (₹74,996 invested is a ₹75,000 SIP)
+  const paid = (amount: number) => Math.round(amount / (1 - (rules.stampDutyPct ?? 0)));
   const byDate = new Map<string, number>();
   for (const t of stored)
     if (!isProvisionalSource(t.source) && t.kind === 'sip' && t.amount > 0)
-      byDate.set(t.date, Math.round(t.amount));
+      byDate.set(t.date, paid(t.amount));
   for (const t of lines)
-    if (t.kind === 'sip' && t.amount > 0 && t.units > 0) byDate.set(t.date, Math.round(t.amount));
+    if (t.kind === 'sip' && t.amount > 0 && t.units > 0) byDate.set(t.date, paid(t.amount));
   const all = [...byDate.entries()]
     .map(([date, amount]) => ({ date, amount }))
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -709,7 +716,7 @@ export function judgeSip(c: SipContext): SipChange | null {
       );
       return a > 0 ? a : sip;
     })();
-    if (pattern && Math.round(cur!) !== Math.round(inForce))
+    if (pattern && Math.abs(cur! - inForce) > rules.moneyTolerance)
       return sipOf('changed', c, {
         before: inForce,
         after: cur,

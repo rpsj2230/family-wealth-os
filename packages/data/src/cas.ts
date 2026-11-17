@@ -410,6 +410,7 @@ async function planRules(db: SupabaseClient, hh: string): Promise<Partial<PlanCo
     sipMinInstalments: c.estimates.sipMinInstalments,
     unitTolerance: c.funds.unitTolerance,
     moneyTolerance: c.funds.moneyTolerance,
+    stampDutyPct: c.harvest.stampDutyPct,
   };
 }
 
@@ -518,6 +519,8 @@ export async function importCasPdf(
     select?: Selection;
     /** the statement came by e-mail: a password that fits none of the saved ones is explained for that case */
     fromMail?: boolean;
+    /** leave the SIPs as they are on file (the person declined the statement's SIP verdicts) */
+    keepSips?: boolean;
   },
 ): Promise<CasPdfResult> {
   const done = async (
@@ -562,6 +565,7 @@ export async function importCasPdf(
     const report = await applyFundDiff(diff, io, opts.select ?? null, {
       statementRef: opts.sourceRef,
       today: opts.today,
+      ...(opts.keepSips ? { keepSips: true } : {}),
     });
     people.push({ ownerId: g.ownerId, report });
     notes.push(...diff.notes);
@@ -731,6 +735,7 @@ export async function importCasAttachments(
     attachments: { filename: string; content: Uint8Array }[];
   },
   today: string,
+  opts: { keepSips?: boolean } = {},
 ): Promise<CasMailResult> {
   const candidates = await loadStatementCandidates(db, hh);
   const results: CasPdfResult[] = [];
@@ -741,6 +746,7 @@ export async function importCasAttachments(
         today,
         receivedOn: m.receivedOn,
         fromMail: true,
+        ...(opts.keepSips ? { keepSips: true } : {}),
       }),
     );
   const ok = results.filter((r) => r.outcome !== 'failed');

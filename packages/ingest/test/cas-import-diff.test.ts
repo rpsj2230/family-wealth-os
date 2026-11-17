@@ -217,6 +217,33 @@ describe('only what is new or changed is written', () => {
     expect(b.saved[0]!.sip).toEqual([{ monthly: 0, effectiveOn: '2026-04-05' }]);
   });
 
+  it('keepSips applies the statement but leaves every SIP as it is on file, and remembers the declined verdict', async () => {
+    const sipStmt = parseCas(SIP_TEXT);
+    const active = fund({
+      sipStopped: false,
+      sipChanges: [],
+      units: 500,
+      invested: 50_000,
+      lines: [],
+    });
+    const a = fakeIo([active]);
+    const diff = await planCasImport('owner', sipStmt, a.io, { today: '2026-10-26' });
+    expect(diff.items[0]!.sip!.kind).toBe('stopped');
+    await applyFundDiff(diff, a.io, null, { keepSips: true });
+    // the transactions and units are written; the SIP is not touched
+    expect(a.saved.length).toBeGreaterThan(0);
+    expect(a.saved.every((x) => (x.sip ?? []).length === 0)).toBe(true);
+    expect(a.ignored).toContainEqual({
+      assetId: 'f1',
+      verdict: 'sip_stopped',
+      basis: '2026-03-05',
+    });
+    // without it, the stop is applied
+    const b = fakeIo([active]);
+    await applyFundDiff(await planCasImport('owner', sipStmt, b.io, { today: '2026-10-26' }), b.io);
+    expect(b.saved.some((x) => (x.sip ?? []).some((c) => c.monthly === 0))).toBe(true);
+  });
+
   it('a verdict remembered as overruled is not proposed again for the same statement', async () => {
     const sipStmt = parseCas(SIP_TEXT);
     const f = fund({

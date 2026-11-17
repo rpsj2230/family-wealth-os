@@ -209,7 +209,7 @@ export function sipSeenOf(
     source?: string | null | undefined;
   }[],
   today: string,
-  rules: { sipMinInstalments: number; moneyTolerance: number },
+  rules: { sipMinInstalments: number; moneyTolerance: number; stampDutyPct?: number },
 ): SipSeen | null {
   const buys = lines
     .filter((l) => (l.kind === 'sip' || l.kind === 'purchase') && !isProvisionalSource(l.source))

@@ -308,6 +308,8 @@ export interface PlanConfig {
   sipMinInstalments?: number;
   unitTolerance?: number;
   moneyTolerance?: number;
+  /** stamp duty on purchases, as a fraction (Settings: harvest.stampDutyPct) */
+  stampDutyPct?: number;
 }
 
 /** A person of the household, by the last four characters of the PAN saved for them. */
@@ -396,6 +398,7 @@ export async function planCasImport(
     sipMinInstalments: cfg.sipMinInstalments ?? d.estimates.sipMinInstalments,
     unitTolerance: cfg.unitTolerance ?? d.funds.unitTolerance,
     moneyTolerance: cfg.moneyTolerance ?? d.funds.moneyTolerance,
+    stampDutyPct: cfg.stampDutyPct ?? d.harvest.stampDutyPct,
   };
   const onFile = funds.map((f) => ({
     assetId: f.assetId,
@@ -531,7 +534,12 @@ export async function applyFundDiff(
   diff: FundImportDiff,
   io: CasIo,
   selection: Selection | null = null,
-  ctx: { statementRef?: string; today?: string } = {},
+  ctx: {
+    statementRef?: string;
+    today?: string;
+    /** leave every SIP as it is on file: the statement's SIP verdicts are not applied, and are remembered as declined */
+    keepSips?: boolean;
+  } = {},
 ): Promise<CasReport> {
   const r: CasReport = {
     matched: 0,
@@ -547,7 +555,9 @@ export async function applyFundDiff(
     statementFunds: diff.statementFunds,
   };
   const today = ctx.today ?? null;
-  const shown = (k: string) => !!selection && selection.seen.has(k);
+  const isSip = (k: string) => k.endsWith('#sip');
+  const shown = (k: string) =>
+    (!!ctx.keepSips && isSip(k)) || (!!selection && selection.seen.has(k));
   /** the person's answer to a question, only when it is one of the answers the question offered */
   const answerOf = (k: string, prompt: FundChangeItem['prompt']) => {
     const a = selection?.choices?.get(k) ?? null;
@@ -556,7 +566,11 @@ export async function applyFundDiff(
   /** a fund the statement does not list is only called sold without a selection when the suggestion is to call it sold */
   const askedKeep = (i: FundChangeItem) => i.prompt?.kind === 'absent' && i.prompt.start === 'keep';
   const taken = (i: FundChangeItem, k: string) =>
-    !selection ? !(k === i.key && askedKeep(i)) : selection.take.has(k);
+    ctx.keepSips && isSip(k)
+      ? false
+      : !selection
+        ? !(k === i.key && askedKeep(i))
+        : selection.take.has(k);
   const applied = {
     funds: new Set<string>(),
     sips: new Set<string>(),

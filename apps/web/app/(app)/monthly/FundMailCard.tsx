@@ -8,13 +8,14 @@ import type { FundMailState } from '@/lib/fund-mail-view';
 import { applyFundStatements, checkFundStatements } from './fund-mail-actions';
 
 const GROUPS: {
-  key: keyof Pick<FundStory, 'added' | 'sold' | 'transactions' | 'corrected' | 'review'>;
+  key: keyof Pick<FundStory, 'added' | 'sold' | 'transactions' | 'corrected' | 'sips' | 'review'>;
   title: string;
 }[] = [
   { key: 'added', title: 'New funds' },
   { key: 'sold', title: 'Sold' },
   { key: 'transactions', title: 'New transactions' },
   { key: 'corrected', title: 'Corrected' },
+  { key: 'sips', title: 'SIP changes' },
   { key: 'review', title: 'Needs your decision (Import > Fund statement)' },
 ];
 
@@ -44,6 +45,9 @@ export function StoryList({ story }: { story: FundStory }) {
 
 function Statement({ s }: { s: FoundStatement }) {
   const changes = s.people.some((p) => p.story.headline !== 'Nothing new');
+  const sipChanges = s.people.reduce((n, p) => n + p.story.sips.length, 0);
+  // a stop is asked about: it is kept as it is unless you untick this
+  const sipStops = s.people.reduce((n, p) => n + p.story.sipStops, 0);
   return (
     <li className="fm-statement" data-testid="fm-statement">
       <label className="fm-head">
@@ -64,14 +68,23 @@ function Statement({ s }: { s: FoundStatement }) {
           PAN under Settings &gt; People), then check again.
         </p>
       ) : (
-        s.people.map((p) => (
-          <div key={p.ownerId} className="fm-person">
-            <p>
-              <strong>{p.name}</strong>: {p.story.headline}
-            </p>
-            <StoryList story={p.story} />
-          </div>
-        ))
+        <>
+          {s.people.map((p) => (
+            <div key={p.ownerId} className="fm-person">
+              <p>
+                <strong>{p.name}</strong>: {p.story.headline}
+              </p>
+              <StoryList story={p.story} />
+            </div>
+          ))}
+          {sipChanges > 0 && (
+            <label className="fm-keep small" data-testid="fm-keepsips">
+              <input type="checkbox" name="keepsips" value={s.id} defaultChecked={sipStops > 0} />{' '}
+              Keep the SIPs as they are in the app (apply the transactions and units only). The SIP
+              changes above are then not proposed again for this statement.
+            </label>
+          )}
+        </>
       )}
     </li>
   );

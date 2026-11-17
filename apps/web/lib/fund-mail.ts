@@ -196,7 +196,7 @@ export async function applyFundMail(
   hh: string,
   gmail: { user: string; pass: string },
   ids: string[],
-  opts: { days: number; today: string },
+  opts: { days: number; today: string; keepSips?: ReadonlySet<string> },
 ): Promise<FundMailApplied[]> {
   const want = new Set(ids);
   const rules = await scanRules(db, hh);
@@ -227,6 +227,7 @@ export async function applyFundMail(
         hh,
         { messageId: c.id, receivedOn: date, attachments: got.pdfs },
         opts.today,
+        opts.keepSips?.has(c.id) ? { keepSips: true } : {},
       );
       await db.from('inbox_messages').upsert(
         {

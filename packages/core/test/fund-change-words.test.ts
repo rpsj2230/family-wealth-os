@@ -76,6 +76,46 @@ describe('a fund statement in plain words', () => {
     );
   });
 
+  it('a SIP change comes with its reason; a SIP already stopped or running as recorded says nothing', () => {
+    const sip = (kind: string, before: number | null, after: number | null, why: string) =>
+      ({
+        kind,
+        before,
+        after,
+        effectiveOn: '2026-12-04',
+        lastInstalmentOn: '2026-11-04',
+        why,
+        write: [],
+        verdict: null,
+        basis: null,
+      }) as unknown as StoryItem['sip'];
+    const s = fundChangeStory(
+      [
+        base({
+          name: 'Midcap 150',
+          sip: sip('stopped', 75_000, 0, 'The statement says the SIP was cancelled.'),
+        }),
+        base({
+          name: 'Axis',
+          sip: sip('unchanged', 0, null, 'Stopped on file, and no new instalments.'),
+        }),
+        base({
+          name: 'Flexi',
+          sip: sip('changed', 10_000, 15_000, 'Instalments are ₹15,000 since 5 Dec.'),
+        }),
+      ],
+      who,
+    );
+    expect(s.sips).toEqual([
+      'Midcap 150 (Ragini): SIP of ₹75,000 a month marked as stopped from 4 Dec 2026. Why: The statement says the SIP was cancelled.',
+      'Flexi (Ragini): SIP ₹10,000 a month → ₹15,000 a month from 4 Dec 2026. Why: Instalments are ₹15,000 since 5 Dec.',
+    ]);
+    expect(s.sipStops).toBe(1);
+    expect(s.corrected).toEqual([]);
+    expect(s.unchanged).toBe(1);
+    expect(s.headline).toBe('2 SIP changes');
+  });
+
   it('says plainly when nothing is new', () => {
     const s = fundChangeStory([base({}), base({ kind: 'unchanged' })], who);
     expect(s.headline).toBe('Nothing new');

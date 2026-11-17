@@ -3090,3 +3090,4 @@ a.pill.pill-link:focus-visible {
 .fm-group-title{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:4px 0}
 .fm-list{margin:0;padding-left:18px;display:grid;gap:3px}
 .fm-statement summary{cursor:pointer}
+.fm-keep{display:flex;gap:6px;align-items:flex-start;margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--surface-2, transparent);border:1px dashed var(--border)}

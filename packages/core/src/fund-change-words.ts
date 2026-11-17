@@ -24,6 +24,10 @@ export interface FundStory {
   sold: string[];
   transactions: string[];
   corrected: string[];
+  /** SIPs the statement shows as new, changed, started again or stopped, each with the reason */
+  sips: string[];
+  /** how many of those are stops (the page asks before applying them) */
+  sipStops: number;
   review: string[];
   /** funds the statement lists with nothing new */
   unchanged: number;
@@ -58,6 +62,29 @@ export function lineWords(l: { date: string; kind: string; amount: number }): st
   return `${label} of ${inrExact(Math.abs(l.amount))} on ${storyDate(l.date)}`;
 }
 
+/**
+ * A SIP the statement shows as changed, in words with the reason the importer gives; null when the SIP stays as it is (running as
+ * recorded, already stopped, cannot be told, or a verdict declined before).
+ */
+export function sipWords(sip: StoryItem['sip']): string | null {
+  if (!sip) return null;
+  const month = (n: number | null) => (n === null ? null : `${inrExact(n)} a month`);
+  const from = sip.effectiveOn ? ` from ${storyDate(sip.effectiveOn)}` : '';
+  const why = sip.why ? ` Why: ${sip.why}` : '';
+  switch (sip.kind) {
+    case 'stopped':
+      return `SIP${sip.before ? ` of ${month(sip.before)}` : ''} marked as stopped${from}.${why}`;
+    case 'changed':
+      return `SIP ${month(sip.before) ?? 'on file'} → ${month(sip.after)}${from}.${why}`;
+    case 'new':
+      return `a SIP of ${month(sip.after)}${from} is recorded.${why}`;
+    case 'resumed':
+      return `SIP started again: ${month(sip.after)}${from}.${why}`;
+    default:
+      return null;
+  }
+}
+
 /** The plain words for a statement's changes. `person` names the owner of an item. */
 export function fundChangeStory(
   items: readonly StoryItem[],
@@ -68,6 +95,8 @@ export function fundChangeStory(
     sold: [],
     transactions: [],
     corrected: [],
+    sips: [],
+    sipStops: 0,
     review: [],
     unchanged: 0,
     newTransactions: 0,
@@ -86,6 +115,13 @@ export function fundChangeStory(
       s.newTransactions += i.lines.newCount;
       fundsWithLines.add(`${i.ownerId}|${i.name}`);
     }
+    const sip = sipWords(i.sip);
+    if (sip) {
+      s.sips.push(`${who}: ${sip}`);
+      if (i.sip!.kind === 'stopped') s.sipStops++;
+    }
+    const unitsMoved =
+      !!i.units && i.units.before !== null && Math.abs(i.units.after - i.units.before) > 1e-6;
     switch (i.kind) {
       case 'new': {
         const first = i.startedOn?.after ?? lines[0]?.date ?? null;
@@ -111,28 +147,15 @@ export function fundChangeStory(
       case 'update': {
         if (i.lines.newCount > 0)
           s.transactions.push(`${who}: ${plural(i.lines.newCount, 'new transaction')}${lineText}.`);
-        if (i.units && i.units.before !== null && Math.abs(i.units.after - i.units.before) > 1e-6)
+        if (unitsMoved)
           s.corrected.push(
-            `${who}: units on file ${units(i.units.before)} → ${units(i.units.after)} as the statement shows.`,
+            `${who}: units on file ${units(i.units!.before!)} → ${units(i.units!.after)} as the statement shows.`,
           );
-        if (i.sip && i.sip.before !== i.sip.after)
-          s.corrected.push(
-            `${who}: SIP ${i.sip.before === null ? 'none' : inrExact(i.sip.before)} → ${i.sip.after === null || i.sip.after === 0 ? 'stopped' : inrExact(i.sip.after)} a month${i.sip.effectiveOn ? ` from ${storyDate(i.sip.effectiveOn)}` : ''}.`,
-          );
-        if (
-          i.lines.newCount === 0 &&
-          !(
-            i.units &&
-            i.units.before !== null &&
-            Math.abs(i.units.after - i.units.before) > 1e-6
-          ) &&
-          !(i.sip && i.sip.before !== i.sip.after)
-        )
-          s.unchanged++;
+        if (i.lines.newCount === 0 && !unitsMoved && !sip) s.unchanged++;
         break;
       }
       default:
-        s.unchanged++;
+        if (!sip) s.unchanged++;
     }
   }
   const parts = [
@@ -142,6 +165,7 @@ export function fundChangeStory(
       ? `${plural(s.newTransactions, 'new transaction')} in ${plural(fundsWithLines.size, 'fund')}`
       : null,
     s.corrected.length ? plural(s.corrected.length, 'correction') : null,
+    s.sips.length ? plural(s.sips.length, 'SIP change') : null,
     s.review.length ? `${s.review.length} to decide` : null,
   ].filter((x): x is string => x !== null);
   s.headline = parts.length ? parts.join(', ') : 'Nothing new';

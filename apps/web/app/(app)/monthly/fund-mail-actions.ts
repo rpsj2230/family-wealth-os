@@ -60,7 +60,11 @@ export async function applyFundStatements(
   const a = access();
   if ('error' in a) return { stage: 'error', message: a.error ?? 'Not available.' };
   try {
-    const results = await applyFundMail(a.db, householdId, a.gmail, ids, { days, today: today() });
+    const results = await applyFundMail(a.db, householdId, a.gmail, ids, {
+      days,
+      today: today(),
+      keepSips: new Set(idsFromForm(f, 'keepsips')),
+    });
     revalidatePath('/', 'layout');
     return { stage: 'applied', days, results };
   } catch (e) {

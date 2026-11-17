@@ -550,6 +550,24 @@ describe('reading a SIP from its own instalments', () => {
     expect(quarterly.cadence!.days).toBe(91);
   });
 
+  it('stamp duty: ₹74,996 invested each month is read as the ₹75,000 SIP that was paid', () => {
+    const r = readSip(lines('1', monthly('2026-07-04', 5, 74_996.25)), [], {
+      ...RULES,
+      stampDutyPct: 0.00005,
+    });
+    expect(r.amount).toBe(75_000);
+    expect(r.instalments.every((x) => x.amount === 75_000)).toBe(true);
+    // a small SIP too: ₹4,999.75 invested is ₹5,000
+    expect(
+      readSip(lines('1', monthly('2026-07-04', 4, 4999.75)), [], {
+        ...RULES,
+        stampDutyPct: 0.00005,
+      }).amount,
+    ).toBe(5000);
+    // without the setting the amounts are as invested
+    expect(readSip(lines('1', monthly('2026-07-04', 5, 74_996.25)), [], RULES).amount).toBe(74_996);
+  });
+
   it('one odd instalment does not change the amount', () => {
     const r = readSip(
       lines('1', [...monthly('2026-01-05', 4, 5000), raw('2026-05-05', 'sip', 9000)]),
