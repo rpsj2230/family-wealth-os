@@ -55,7 +55,7 @@ async function onlyHousehold(db: SupabaseClient): Promise<string> {
 }
 
 /** Your own addresses: the ones listed in Settings as forwarders and every household member's login address. */
-async function ownAddresses(
+export async function ownAddresses(
   db: SupabaseClient,
   hh: string,
   listed: readonly string[],
@@ -73,7 +73,7 @@ async function ownAddresses(
 }
 
 /** Does the message structure contain a PDF attachment? Only the structure is looked at: nothing is downloaded. */
-function hasPdf(node: MessageStructureObject | undefined): boolean {
+export function hasPdf(node: MessageStructureObject | undefined): boolean {
   if (!node) return false;
   const name = String(node.dispositionParameters?.filename ?? node.parameters?.name ?? '');
   if (node.type === 'application/pdf' || /\.pdf$/i.test(name)) return true;
@@ -81,13 +81,13 @@ function hasPdf(node: MessageStructureObject | undefined): boolean {
 }
 
 /** Gmail's "All Mail", found by its role (its name depends on the account's language), with the English name as a fallback. */
-async function allMailPath(client: ImapFlow): Promise<string> {
+export async function allMailPath(client: ImapFlow): Promise<string> {
   const boxes = await client.list();
   return boxes.find((b) => b.specialUse === '\\All')?.path ?? '[Gmail]/All Mail';
 }
 
 /** The mailbox as the scan sees it: search, headers, download. Nothing else exists on this object. */
-function readerOver(client: ImapFlow): MailboxReader {
+export function readerOver(client: ImapFlow): MailboxReader {
   return {
     async search(q) {
       const found = await client.search({ from: q.from, since: q.since }, { uid: true });
@@ -141,6 +141,35 @@ function readerOver(client: ImapFlow): MailboxReader {
       };
     },
   };
+}
+
+/**
+ * Opens the whole mailbox read-only (EXAMINE) for the fund-statement check on the Monthly update page, and hands over the same
+ * reader the scan uses: search, headers, download. Nothing else is reachable through it.
+ */
+export async function withStatementMailbox<T>(
+  gmail: { user: string; pass: string },
+  fn: (reader: MailboxReader) => Promise<T>,
+): Promise<T> {
+  const client = new ImapFlow({
+    host: 'imap.gmail.com',
+    port: 993,
+    secure: true,
+    auth: { user: gmail.user, pass: gmail.pass },
+    logger: false,
+  });
+  await client.connect();
+  try {
+    const path = await allMailPath(client);
+    const lock = await client.getMailboxLock(path, { readOnly: true });
+    try {
+      return await fn(readerOver(client));
+    } finally {
+      lock.release();
+    }
+  } finally {
+    await client.logout();
+  }
 }
 
 /** A request for a full statement that has waited longer than the Settings number of days leaves one task, once. */

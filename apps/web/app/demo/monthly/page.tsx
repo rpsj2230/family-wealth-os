@@ -5,6 +5,8 @@ import { BottomNav, Sidebar } from '@/components/AppNav';
 import { AutomationStrip } from '@/components/AutomationCards';
 import { PageHead } from '@/components/PageHead';
 import { Tabs } from '@/components/Tabs';
+import { RecentStatements } from '@/app/(app)/monthly/RecentStatements';
+import { DEMO_NAMES, DEMO_STATEMENTS } from '@/lib/demo-fund-mail';
 import { Why } from '@/components/Why';
 import { QuickEditProvider } from '@/components/QuickEdit';
 import { UpdateGrid } from '@/components/UpdateGrid';
@@ -71,7 +73,7 @@ export default async function DemoMonthly({
   searchParams: Promise<{ tab?: string }>;
 }) {
   const sp = await searchParams;
-  const tab = sp.tab === 'other' ? 'other' : 'banks';
+  const tab = sp.tab === 'other' ? 'other' : sp.tab === 'funds' ? 'funds' : 'banks';
   const { blocks, styles, assets, fds, people, institutionNames } = demoModel();
   const quick = quickModel({
     blocks,
@@ -92,6 +94,7 @@ export default async function DemoMonthly({
   });
   const tabs = [
     { key: 'banks', label: 'Banks and deposits', badge: waiting },
+    { key: 'funds', label: 'Mutual funds' },
     { key: 'other', label: 'Property, loans and other' },
   ];
   return (
@@ -125,7 +128,23 @@ export default async function DemoMonthly({
             Each balance shows how current it is and who recorded it.{' '}
             <Why explain={exM['monthly.freshness']} />
           </p>
-          {tab === 'other' ? (
+          {tab === 'funds' ? (
+            <>
+              <section className="card wide">
+                <div className="cardhead">
+                  <h2>Fund statements from your e-mail</h2>
+                </div>
+                <p className="muted small">
+                  Signed in, this button looks in your Gmail for fund statements, says what they
+                  would change and applies them when you press Apply.
+                </p>
+                <button className="btn primary" type="button" disabled data-testid="fm-check">
+                  Check e-mail for fund statements
+                </button>
+              </section>
+              <RecentStatements rows={DEMO_STATEMENTS} names={DEMO_NAMES} />
+            </>
+          ) : tab === 'other' ? (
             <MonthlyGrid rows={OTHER} today="2026-10-26" />
           ) : (
             <>

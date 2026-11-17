@@ -10,7 +10,6 @@ import type { Ctx } from '@/lib/data';
 import type { GridRow } from '@/lib/monthly';
 
 const GROUPS: Record<string, [number, string]> = {
-  mutual_fund: [3, 'Mutual funds (normally updated by their price)'],
   ulip: [4, 'ULIP / pension'],
   nps: [4, 'ULIP / pension'],
   stock: [5, 'Stocks'],
@@ -19,10 +18,13 @@ const GROUPS: Record<string, [number, string]> = {
   other: [9, 'Other'],
 };
 
-/** Bank balances, deposits and money held by others are updated in the bank sheet; everything else is updated here. */
-const IN_BANK_SHEET = new Set(['bank_account', 'fixed_deposit', 'third_party_held']);
+/**
+ * Bank balances, deposits and money held by others are updated in the bank sheet, and mutual funds on their own tab (their price
+ * moves them every day, statements bring the units); everything else is updated here.
+ */
+const IN_BANK_SHEET = new Set(['bank_account', 'fixed_deposit', 'third_party_held', 'mutual_fund']);
 
-/** The lines that are not on the bank sheet: property, ULIP, pension, shares, money lent, funds and anything else. */
+/** The lines that are not on the bank sheet: property, ULIP, pension, shares, money lent and anything else (not mutual funds). */
 export async function loadOtherRows(
   supabase: Ctx['supabase'],
 ): Promise<{ rows: GridRow[]; today: string }> {
@@ -33,7 +35,7 @@ export async function loadOtherRows(
       .select(
         'id, owner_id, type, status, nickname, currency, account_kind, expected_freshness_days, interest_rate, tds_rate',
       )
-      .not('type', 'in', '(bank_account,fixed_deposit,third_party_held)')
+      .not('type', 'in', '(bank_account,fixed_deposit,third_party_held,mutual_fund)')
       // a gift is not wealth; a deleted record (or one joined into another) is out of every list
       .not('status', 'in', '(gifted,merged)'),
     supabase

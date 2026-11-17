@@ -24,14 +24,17 @@ import { loadSheetSyncInfo } from '@/lib/sheet-sync-data';
 import { SheetSyncButton } from '@/components/SheetSync';
 import { loadNominees, loadSettings } from '@fwos/data';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { FundMailCard } from './FundMailCard';
 import { MonthlyGrid } from './MonthlyGrid';
+import { RecentStatements, type StoredChanges } from './RecentStatements';
+import { whenText } from '@/lib/ai-key-view';
 import { loadOtherRows } from './other-data';
 
 export const dynamic = 'force-dynamic';
 // the Google Sheet preview and sync wait for Google
 export const maxDuration = 60;
 
-const TABS = ['banks', 'other'] as const;
+const TABS = ['banks', 'funds', 'other'] as const;
 
 export default async function MonthlyPage({
   searchParams,
@@ -49,6 +52,59 @@ export default async function MonthlyPage({
     d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
   const sheet = await loadSheetSyncInfo(supabase);
+
+  if (tab === 'funds') {
+    const [scan, imports, owners] = await Promise.all([
+      supabase
+        .from('statement_scans')
+        .select('finished_at, ok, note')
+        .not('finished_at', 'is', null)
+        .order('finished_at', { ascending: false })
+        .limit(1),
+      supabase
+        .from('cas_imports')
+        .select('id, owner_id, received_on, created_at, outcome, changes')
+        .neq('outcome', 'failed')
+        .order('created_at', { ascending: false })
+        .limit(6),
+      supabase.from('owners').select('id, display_name'),
+    ]);
+    const last = scan.data?.[0];
+    const names = new Map(
+      (owners.data ?? []).map((o) => [o.id as string, o.display_name as string]),
+    );
+    return (
+      <>
+        <PageHead
+          title="Monthly update"
+          subtitle="Mutual funds: their prices update by themselves every day; statements bring the units, the purchases and the sales."
+        />
+        <Tabs base="/monthly" current="funds" tabs={tabList(0)} />
+        <FundMailCard
+          lastScan={
+            last
+              ? `Automatic check every 4 hours; last ${whenText(last.finished_at as string)}${last.ok === false ? ' (did not finish)' : ''}`
+              : 'Automatic check every 4 hours'
+          }
+        />
+        <RecentStatements
+          rows={(imports.data ?? []).map((r) => ({
+            id: r.id as string,
+            owner: names.get(r.owner_id as string) ?? 'someone',
+            receivedOn: r.received_on as string,
+            appliedAt: r.created_at as string,
+            changes: r.changes as StoredChanges | null,
+          }))}
+          names={names}
+        />
+        <p className="muted small">
+          To type units or a purchase yourself, use{' '}
+          <Link href="/investments?tab=update">Investments &gt; Update funds</Link>; to upload a
+          statement PDF, <Link href="/import?tab=cas">Import &gt; Fund statement</Link>.
+        </p>
+      </>
+    );
+  }
 
   if (tab === 'other') {
     const [{ rows, today }, settings] = await Promise.all([
@@ -74,8 +130,7 @@ export default async function MonthlyPage({
             <p className="muted small">
               Type the new value next to a line and press Save all. Leave a line empty to keep it as
               it is. Old values stay as history. You can paste a column from Excel into the first
-              box. Mutual funds follow their published price by themselves; the units and purchases
-              are on <Link href="/investments?tab=update">Update funds</Link>.
+              box. Mutual funds are on their own tab.
             </p>
             <MonthlyGrid rows={rows} today={today} assumedRate={assumedRate} />
           </>
@@ -206,6 +261,7 @@ export default async function MonthlyPage({
 function tabList(waiting: number) {
   return [
     { key: 'banks', label: 'Banks and deposits', badge: waiting },
+    { key: 'funds', label: 'Mutual funds' },
     { key: 'other', label: 'Property, loans and other' },
   ];
 }
