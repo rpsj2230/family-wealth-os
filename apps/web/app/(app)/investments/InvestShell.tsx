@@ -29,6 +29,8 @@ import {
 } from '@fwos/core';
 import { StackBar } from '@/components/FundViz';
 import { WhyHead } from '@/components/Why';
+import { rupees } from '@/components/InvestHeadline';
+import { niceDate } from '@/lib/dates';
 import { PageHead } from '@/components/PageHead';
 import { PersonFilter } from '@/components/Person';
 import { PlotChart } from '@/components/PlotChart';
@@ -720,7 +722,40 @@ function FundsBody({
         <Link href="/import">Import page</Link>, or press Add a fund.
       </p>
     );
-  const groups = groupLines(lines, group, xirrOf, view.goals);
+  // a fund sold in full (closed, or no units left after a sale) is listed apart, below, and kept out of the totals
+  const unitTol = view.config.unitTolerance;
+  const soldFunds = view.groups.flatMap((g) =>
+    g.funds
+      .filter(
+        (f) =>
+          f.status === 'closed' ||
+          (f.value < 1 &&
+            f.units !== null &&
+            f.units <= unitTol &&
+            f.txns.some((t) => t.units < 0)),
+      )
+      .map((f) => {
+        const sales = f.txns.filter((t) => t.units < 0);
+        return {
+          assetId: f.assetId,
+          name: f.name,
+          owner: g.name,
+          soldOn: sales.length ? sales[sales.length - 1]!.date : null,
+          takenOut: sales.reduce((a, t) => a + Math.abs(t.amount), 0),
+        };
+      }),
+  );
+  const soldIds = new Set(soldFunds.map((f) => f.assetId));
+  const held = lines.filter((l) => !soldIds.has(l.assetId));
+  const heldGrand =
+    soldIds.size === 0
+      ? grand
+      : totalsOfLines(
+          held,
+          held.reduce((a, l) => a + l.value, 0),
+          xirrOf,
+        );
+  const groups = groupLines(held, group, xirrOf, view.goals);
   const goalGroups = group === 'goal' ? groups : null;
   void who;
   return (
@@ -749,7 +784,7 @@ function FundsBody({
           </div>
           <GoalSummary
             groups={goalGroups}
-            grand={grand}
+            grand={heldGrand}
             groupHref={groupHref('goal')}
             goalsHref={demo ? '/demo/goals' : '/goals'}
           />
@@ -758,7 +793,7 @@ function FundsBody({
       <FundsTable
         why={ex['invest.fundsTable']}
         groups={groups}
-        grand={grand}
+        grand={heldGrand}
         by={group}
         styles={styles}
         goalName={goalName}
@@ -766,6 +801,46 @@ function FundsBody({
         matchHref={matchHref}
         checks={Object.fromEntries(view.groups.map((g) => [g.ownerId, g.ledger]))}
       />
+      {soldFunds.length > 0 && (
+        <details className="card sold-funds" data-testid="sold-funds">
+          <summary>
+            <strong>Sold funds ({soldFunds.length})</strong>{' '}
+            <span className="muted small">
+              nothing left in them; not counted in the totals above
+            </span>
+          </summary>
+          <table className="tbl responsive">
+            <thead>
+              <tr>
+                <th>Fund</th>
+                <th>Whose</th>
+                <th>Sold on</th>
+                <th className="num">Received from the sale</th>
+              </tr>
+            </thead>
+            <tbody>
+              {soldFunds
+                .sort((a, b) => (b.soldOn ?? '').localeCompare(a.soldOn ?? ''))
+                .map((f) => (
+                  <tr key={f.assetId}>
+                    <td>
+                      <Link
+                        href={
+                          demo ? `/demo/asset?kind=fund&id=${f.assetId}` : `/asset/${f.assetId}`
+                        }
+                      >
+                        {f.name}
+                      </Link>
+                    </td>
+                    <td>{f.owner}</td>
+                    <td>{f.soldOn ? niceDate(f.soldOn) : '–'}</td>
+                    <td className="num">{f.takenOut > 0 ? rupees(f.takenOut) : '–'}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </details>
+      )}
       {view.household.xirrEstimated && (
         <p className="muted small">
           A return marked ~ is estimated from each fund&apos;s start date and SIP until its fund

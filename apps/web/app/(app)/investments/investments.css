@@ -129,3 +129,8 @@ table.cmp td {
 .cmpwrap table.cmp {
   min-width: 620px;
 }
+
+/* Funds tab: funds sold in full, apart from the live ones */
+.sold-funds{margin-top:12px}
+.sold-funds summary{cursor:pointer;padding:4px 0}
+.sold-funds table{margin-top:8px;width:100%}
