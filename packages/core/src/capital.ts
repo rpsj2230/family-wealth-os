@@ -28,6 +28,7 @@
  *
  * Pure: no I/O.
  */
+import { pushTo } from './collections';
 import {
   accountsOf,
   coverageOn,
@@ -734,7 +735,7 @@ export function yearByYear(l: CapitalLedger, today: string): YearFigures[] {
   const by = new Map<number, SpanFigures[]>();
   for (const m of l.months) {
     const fy = fyStartYear(m.from);
-    by.set(fy, [...(by.get(fy) ?? []), m]);
+    pushTo(by, fy, m);
   }
   const current = fyStartYear(today);
   return [...by.entries()]

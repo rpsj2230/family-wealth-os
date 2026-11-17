@@ -21,6 +21,7 @@
  *
  * Pure: no I/O.
  */
+import { pushTo } from './collections';
 import type { Classified, LineClass } from './statement-classify';
 
 export type OriginKind =
@@ -262,7 +263,7 @@ export function moneyTrail(args: {
           });
       } else if (to && withLines.has(to)) {
         const k = flightKey(l.assetId, to, l.amount);
-        inFlight.set(k, [...(inFlight.get(k) ?? []), { parts, lineId: l.id, hop: out }]);
+        pushTo(inFlight, k, { parts, lineId: l.id, hop: out });
       } else if (!to && l.cls === 'fd_funding') {
         // a deposit not on file, booked from this account: its money waits for the deposit to be paid back here
         for (const part of parts) add(pool(`held:${l.assetId}`), part);

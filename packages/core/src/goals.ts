@@ -1,3 +1,4 @@
+import { pushTo } from './collections';
 /**
  * Goal allocation overlays. A holding can fund several goals, but its value is counted once.
  * Over-allocation is reported, never silently clamped.
@@ -40,7 +41,7 @@ export function allocateToGoals(
       invalid = true;
       continue;
     }
-    perAsset.set(a.assetId, [...(perAsset.get(a.assetId) ?? []), a]);
+    pushTo(perAsset, a.assetId, a);
   }
 
   let over = false;

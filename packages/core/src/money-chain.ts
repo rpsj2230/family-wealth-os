@@ -20,6 +20,7 @@
  *
  * Pure: no I/O.
  */
+import { pushTo } from './collections';
 import {
   ORIGIN_LABEL,
   originOf,
@@ -300,7 +301,7 @@ export function moneyChain(args: {
   for (const l of lines)
     if (l.amount > 0) {
       const k = `${l.assetId}|${cents(l.amount)}`;
-      byAmount.set(k, [...(byAmount.get(k) ?? []), l]);
+      pushTo(byAmount, k, l);
     }
   const byDate = [...lines].sort(
     (a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id),
@@ -352,9 +353,7 @@ export function moneyChain(args: {
     (l.cls === (l.amount > 0 ? 'ask_in' : 'ask_out') ||
       (l.cls === 'own_transfer' && (!l.counterpart || withLines.has(l.counterpart))));
   const looseIn = new Map<number, TrailLine[]>();
-  for (const l of byDate)
-    if (l.amount > 0 && loose(l))
-      looseIn.set(cents(l.amount), [...(looseIn.get(cents(l.amount)) ?? []), l]);
+  for (const l of byDate) if (l.amount > 0 && loose(l)) pushTo(looseIn, cents(l.amount), l);
   for (const d of byDate) {
     if (d.amount >= 0 || !loose(d)) continue;
     const c = nearest(
@@ -416,7 +415,7 @@ export function moneyChain(args: {
     const byDay = new Map<string, TrailLine[]>();
     for (const l of cands) {
       const k = `${l.assetId}|${l.date}`;
-      byDay.set(k, [...(byDay.get(k) ?? []), l]);
+      pushTo(byDay, k, l);
     }
     const whole = [...byDay.values()]
       .filter(
@@ -500,8 +499,7 @@ export function moneyChain(args: {
   const pool = (id: string) => pools.get(id) ?? pools.set(id, []).get(id)!;
   const into = new Map<string, ChainLink[]>();
   const outOf = new Map<string, ChainLink[]>();
-  const push = (m: Map<string, ChainLink[]>, k: string, l: ChainLink) =>
-    m.set(k, [...(m.get(k) ?? []), l]);
+  const push = (m: Map<string, ChainLink[]>, k: string, l: ChainLink) => pushTo(m, k, l);
   const firstDate = new Map<string, string>();
   for (const l of byDate) if (!firstDate.has(l.assetId)) firstDate.set(l.assetId, l.date);
   for (const [id, amt] of args.openings) {
@@ -567,7 +565,7 @@ export function moneyChain(args: {
   for (const l of byDate)
     if (l.amount > 0 && l.cls === 'fd_proceeds' && free(l)) {
       const k = `${l.assetId}|${l.date}`;
-      paybackDay.set(k, [...(paybackDay.get(k) ?? []), l]);
+      pushTo(paybackDay, k, l);
     }
   const groupMatch = new Map<string, ChainDeposit[] | null>();
   /** takes back a pay-back into an account with no statement: the deposit holds its money again */

@@ -16,6 +16,7 @@
  * be matched (the missing fund might be that one), for a depository-only statement, and for a fund started or counted after the
  * statement ended.
  */
+import { pushTo } from '@fwos/core';
 import {
   DEFAULT_CONFIG,
   diffFundImport,
@@ -210,7 +211,8 @@ function statementFund(
   fyStart: string,
 ): StatementFund {
   // a folio whose closing balance was not read: the unit balance printed on its last line is where it closed
-  const lastBalance = [...s.transactions].reverse().find((t) => t.balance !== null)?.balance ?? null;
+  const lastBalance =
+    [...s.transactions].reverse().find((t) => t.balance !== null)?.balance ?? null;
   const closingUnits = s.closingUnits ?? lastBalance;
   const known = closingUnits !== null;
   const held = known ? closingUnits > 0.0005 : false;
@@ -350,7 +352,7 @@ export function splitByOwner(
         ? hit[0]!.ownerId
         : null
       : fallbackOwner;
-    if (owner) by.set(owner, [...(by.get(owner) ?? []), sc]);
+    if (owner) pushTo(by, owner, sc);
     else {
       const k = last4 ?? 'none';
       const cur = skipped.get(k) ?? { panLast4: last4, holder: sc.holder ?? null, schemes: [] };

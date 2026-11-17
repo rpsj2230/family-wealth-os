@@ -12,6 +12,7 @@
  *
  * Pure: no I/O.
  */
+import { pushTo } from './collections';
 import type { CapitalLedger, SpanFigures } from './capital';
 import { valueDays } from './period-gains';
 import { positionAsOf, type PositionInput } from './position';
@@ -182,8 +183,7 @@ export function historyReview(args: {
   const currency = new Map(position.assets.map((a) => [a.assetId, a.currency]));
   // the days each account's statements cover, merged
   const covered = new Map<string, { from: string; to: string }[]>();
-  for (const c of args.coverage ?? [])
-    covered.set(c.assetId, [...(covered.get(c.assetId) ?? []), { from: c.from, to: c.to }]);
+  for (const c of args.coverage ?? []) pushTo(covered, c.assetId, { from: c.from, to: c.to });
   const coversMonth = (assetId: string, m: SpanFigures) => {
     const spans = (covered.get(assetId) ?? []).sort((x, y) => x.from.localeCompare(y.from));
     let reach = m.from;

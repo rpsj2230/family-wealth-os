@@ -11,6 +11,7 @@
  *  - an account the sheet does not have yet gets a new row under its group, or is listed for placing by hand
  *  - running the plan twice gives the same sheet: a row that already shows the app's figures produces no change
  */
+import { pushTo } from '@fwos/core';
 import { rowCode } from '@fwos/core';
 import {
   colLetters,
@@ -586,11 +587,11 @@ function pairUp<S, A>(
     const byA = new Map<string, A[]>();
     for (const s of leftS) {
       const k = p.s(s);
-      if (k) byS.set(k, [...(byS.get(k) ?? []), s]);
+      if (k) pushTo(byS, k, s);
     }
     for (const a of leftA) {
       const k = p.a(a);
-      if (k) byA.set(k, [...(byA.get(k) ?? []), a]);
+      if (k) pushTo(byA, k, a);
     }
     for (const [k, ss] of byS) {
       let aa = byA.get(k);
@@ -1248,7 +1249,7 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
   const shiftOf = (row: number) => addedRows.filter((x) => x.anchor < row).length;
   const finalRow = (row: number) => row + shiftOf(row);
   const perAnchor = new Map<number, typeof addedRows>();
-  for (const x of addedRows) perAnchor.set(x.anchor, [...(perAnchor.get(x.anchor) ?? []), x]);
+  for (const x of addedRows) pushTo(perAnchor, x.anchor, x);
 
   const writes: CellWrite[] = [];
   const dateFormats: DateFormatFix[] = [];

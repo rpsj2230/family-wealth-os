@@ -1,3 +1,4 @@
+import { pushTo } from './collections';
 /**
  * Money lent to people, as the bank statements show it. A payment to someone you lend to ("IMPS-…-SHELENDRA PRATAP SIN-HDFC") is
  * money lent; what comes back from them later, often in pieces over years, is them paying it back. Banks write a name their own
@@ -77,7 +78,7 @@ export function lendingFromLines(
   const byName = new Map<string, LendingLine[]>();
   for (const l of lines) {
     const p = personNamed(l.narration, people);
-    if (p) byName.set(p.name, [...(byName.get(p.name) ?? []), l]);
+    if (p) pushTo(byName, p.name, l);
   }
   const out: LendingPicture[] = [];
   for (const name of names) {

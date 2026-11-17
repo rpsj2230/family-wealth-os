@@ -5,6 +5,7 @@
  *
  * Nothing here talks to a database. A line that cannot be understood is reported in `warnings` and left out, never guessed.
  */
+import { pushTo } from '@fwos/core';
 import { fifoLots, type CasKind, type CasScheme, type CasStatement, type CasTxn } from './cas';
 
 export interface TxnCsvRow {
@@ -191,7 +192,7 @@ export function fundCsvToStatement(rows: TxnCsvRow[], today: string): FundCsvSta
       notes.push(`${r.fund}: left out (no folio number, so it is not a mutual fund scheme).`);
       continue;
     }
-    groups.set(fundKey(r.fund), [...(groups.get(fundKey(r.fund)) ?? []), r]);
+    pushTo(groups, fundKey(r.fund), r);
   }
   const schemes: CasScheme[] = [];
   for (const g of [...groups.values()].sort((a, b) => a[0]!.fund.localeCompare(b[0]!.fund))) {

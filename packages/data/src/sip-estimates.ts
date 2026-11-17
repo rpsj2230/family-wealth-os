@@ -1,3 +1,4 @@
+import { pushTo } from '@fwos/core';
 import { liveLinesFilter } from './columns';
 /**
  * Keeps the instalments a SIP is assumed to have made, since the units were last counted, in the transaction list as estimates
@@ -85,8 +86,7 @@ export async function syncSipEstimates(
   const lastReal = new Map<string, string>();
   const estimates = new Map<string, typeof txns>();
   for (const t of txns) {
-    if (t.source === 'estimate')
-      estimates.set(t.asset_id, [...(estimates.get(t.asset_id) ?? []), t]);
+    if (t.source === 'estimate') pushTo(estimates, t.asset_id, t);
     else if (t.txn_on > (lastReal.get(t.asset_id) ?? '')) lastReal.set(t.asset_id, t.txn_on);
   }
 

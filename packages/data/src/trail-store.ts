@@ -1,3 +1,4 @@
+import { pushTo } from '@fwos/core';
 import {
   classifyLines,
   LINE_CLASS_LABEL,
@@ -126,8 +127,7 @@ export async function loadMoneyTrail(
   // the bank's own order of each account's lines within a day, from the running balance
   const seq = new Map<string, number>();
   const byAccount = new Map<string, StoredLine[]>();
-  for (const l of stored.lines)
-    byAccount.set(l.asset_id, [...(byAccount.get(l.asset_id) ?? []), l]);
+  for (const l of stored.lines) pushTo(byAccount, l.asset_id, l);
   for (const rows of byAccount.values())
     for (const r of chainOrder(
       rows.map((l) => ({
@@ -253,7 +253,7 @@ export function accountChecks(
   t: Pick<MoneyTrailData, 'lines' | 'classified'>,
 ): Record<string, AccountCheck> {
   const byAsset = new Map<string, StoredLine[]>();
-  for (const l of t.lines) byAsset.set(l.asset_id, [...(byAsset.get(l.asset_id) ?? []), l]);
+  for (const l of t.lines) pushTo(byAsset, l.asset_id, l);
   const out: Record<string, AccountCheck> = {};
   for (const [id, ls] of byAsset) {
     const rows = chainOrder(
@@ -351,7 +351,7 @@ export function chainOrder<
   T extends { id: string; date: string; amount: number; balance: number | null },
 >(rows: T[]): (T & { seq: number })[] {
   const byDay = new Map<string, T[]>();
-  for (const r of rows) byDay.set(r.date, [...(byDay.get(r.date) ?? []), r]);
+  for (const r of rows) pushTo(byDay, r.date, r);
   const out: T[] = [];
   let bal: number | null = null;
   for (const day of [...byDay.keys()].sort()) {

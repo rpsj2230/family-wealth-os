@@ -4,6 +4,7 @@
  * of the harvest engine (harvest-lots, harvest-plan) and adds none of its own: every number comes from the tax rules and the Settings
  * it is given. Pure: no database, no React.
  */
+import { pushTo } from './collections';
 import { effectiveRules, type AppConfig } from './config';
 import type { FundTaxClass } from './fund-class';
 import { BEFORE_STATEMENT, type LotsBasis, type StatLot } from './fund-stats';
@@ -200,7 +201,7 @@ function buildRows(
   const unitValue = nav ?? fallbackUnitValue;
   const byDate = new Map<string, StatLot[]>();
   for (const l of [...lots].sort((a, b) => a.acquiredOn.localeCompare(b.acquiredOn)))
-    byDate.set(l.acquiredOn, [...(byDate.get(l.acquiredOn) ?? []), l]);
+    pushTo(byDate, l.acquiredOn, l);
   const lr: LotRules = {
     holdingMonths: months ?? 0,
     ...(rule ? { exitLoadDays: rule.days, exitLoadPct: rule.pct } : {}),

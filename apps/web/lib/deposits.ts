@@ -1,3 +1,4 @@
+import { pushTo } from '@fwos/core';
 import {
   capacityKeyFor,
   DEFAULT_CONFIG,
@@ -193,7 +194,7 @@ export function buildDeposits(
   for (const l of lines) {
     if (l.status !== 'active' || l.daysLeft < 0) continue;
     const key = l.maturityOn.slice(0, 7);
-    byMonthMap.set(key, [...(byMonthMap.get(key) ?? []), l]);
+    pushTo(byMonthMap, key, l);
   }
   const byMonth = [...byMonthMap.entries()].map(([month, items]) => ({
     month,

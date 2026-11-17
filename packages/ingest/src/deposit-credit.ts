@@ -10,6 +10,7 @@
  * Trust rules (the same as for balances): a payout is settled automatically only when the sender is the bank, exactly one running
  * deposit of that bank fits, and the money arrived on or after its maturity date (a deposit closed early waits for you).
  */
+import { pushTo } from '@fwos/core';
 import {
   bankNamesMatch,
   buildAiChat,
@@ -496,7 +497,7 @@ export function matchPayoutGroups(
   const keyed = new Map<string, PendingPayout[]>();
   for (const p of list) {
     const k = `${bankNameOf(p.credit.bank)}|${p.credit.accountLast4 ?? ''}`;
-    keyed.set(k, [...(keyed.get(k) ?? []), p]);
+    pushTo(keyed, k, p);
   }
   const groups: PendingPayout[][] = [];
   for (const g of keyed.values()) {

@@ -1,3 +1,4 @@
+import { pushTo } from '@fwos/core';
 import { addDaysIso } from '@fwos/core';
 import { cleanNarration, type BankStatement } from '@fwos/ingest';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -242,7 +243,7 @@ export async function saveBankStatement(
     const free = new Map<string, string[]>();
     for (const l of stored) {
       const k = `${l.txn_on}|${Number(l.amount).toFixed(2)}`;
-      free.set(k, [...(free.get(k) ?? []), l.id]);
+      pushTo(free, k, l.id);
     }
     // a line this statement already has (by its own key) takes no other one
     for (const r of rows.filter((r) => keys.has(r.line_key))) {

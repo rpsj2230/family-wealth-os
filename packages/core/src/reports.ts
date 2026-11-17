@@ -3,6 +3,7 @@
  * the way a pivot table in a workbook shows them. Pure: every figure comes from the rows passed in. A report is a plain table
  * (`ReportTable`), so one screen can show any of them and one function can export any of them.
  */
+import { pushTo } from './collections';
 import type { Compounding } from './fd';
 import { depositPeriod, spanBetween } from './period-gains';
 import { returnsFor } from './performance';
@@ -193,7 +194,7 @@ export function fdBreakdown(fds: ReportFd[], by: FdBy): ReportTable {
             ? `${(f.rate * 100).toFixed(2)}%`
             : `${termYears(f) === 1 ? '1 year' : `${termYears(f)} years`}`;
   const groups = new Map<string, ReportFd[]>();
-  for (const f of fds) groups.set(label(f), [...(groups.get(label(f)) ?? []), f]);
+  for (const f of fds) pushTo(groups, label(f), f);
   const totalPrincipal = sum(fds.map((f) => f.principal));
   const avgRate = (list: ReportFd[]) => {
     const p = sum(list.map((f) => f.principal));

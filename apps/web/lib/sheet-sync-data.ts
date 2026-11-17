@@ -1,3 +1,4 @@
+import { pushTo } from '@fwos/core';
 import { buildBankBlocks } from '@fwos/core';
 import { loadSettings } from '@fwos/data';
 import type { SyncApp, SyncConfig } from '@fwos/ingest';
@@ -47,7 +48,7 @@ export async function loadSyncApp(
   type Alloc = { goal_id: string; asset_id: string; value: number | string };
   const byFund = new Map<string, Alloc[]>();
   for (const x of (allocRows.data ?? []) as Alloc[])
-    if (goalName.has(x.goal_id)) byFund.set(x.asset_id, [...(byFund.get(x.asset_id) ?? []), x]);
+    if (goalName.has(x.goal_id)) pushTo(byFund, x.asset_id, x);
   const goalsOf = new Map<string, string[]>();
   // the largest share first (a percentage or an amount, as set), then by name
   for (const [assetId, list] of byFund)

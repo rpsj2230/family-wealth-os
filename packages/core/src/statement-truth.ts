@@ -11,6 +11,7 @@
  *
  * Pure: no I/O.
  */
+import { pushTo } from './collections';
 
 export interface TruthLine {
   assetId: string;
@@ -51,7 +52,7 @@ export function dayEndBalances(lines: readonly TruthLine[]): Map<string, BankPoi
   const byAcct = new Map<string, Map<string, TruthLine[]>>();
   for (const l of lines) {
     const days = byAcct.get(l.assetId) ?? new Map<string, TruthLine[]>();
-    days.set(l.date, [...(days.get(l.date) ?? []), l]);
+    pushTo(days, l.date, l);
     byAcct.set(l.assetId, days);
   }
   const out = new Map<string, BankPoint[]>();
@@ -121,8 +122,7 @@ export function bankTruth(
 ): BankTruth {
   const ends = dayEndBalances(lines);
   const spansBy = new Map<string, { from: string; to: string }[]>();
-  for (const s of statements)
-    spansBy.set(s.assetId, [...(spansBy.get(s.assetId) ?? []), { from: s.from, to: s.to }]);
+  for (const s of statements) pushTo(spansBy, s.assetId, { from: s.from, to: s.to });
   const points: Record<string, BankPoint[]> = {};
   const spans: Record<string, { from: string; to: string }[]> = {};
   const dayEnds: Record<string, BankPoint[]> = {};

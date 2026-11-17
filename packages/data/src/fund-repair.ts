@@ -12,6 +12,7 @@
  * Nothing is changed on a guess: a fund whose figures do not prove the change is left as it is. Pure planning (`planFundRepair`)
  * and the writes (`repairFunds`) are separate.
  */
+import { pushTo } from '@fwos/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { pageAll } from './paging';
 
@@ -59,7 +60,7 @@ function folioOf(l: RepairLine): string {
 /** The holding the folios' last printed unit balances add up to, when every folio's last line prints one. */
 function provenTotal(live: readonly RepairLine[]): number | null {
   const groups = new Map<string, RepairLine[]>();
-  for (const l of live) groups.set(folioOf(l), [...(groups.get(folioOf(l)) ?? []), l]);
+  for (const l of live) pushTo(groups, folioOf(l), l);
   let total = 0;
   for (const g of groups.values()) {
     const last = [...g].sort((a, b) => a.date.localeCompare(b.date)).at(-1)!;
@@ -73,7 +74,7 @@ function provenTotal(live: readonly RepairLine[]): number | null {
 function heldCost(lines: readonly RepairLine[]): number {
   let held = 0;
   const groups = new Map<string, RepairLine[]>();
-  for (const l of lines) groups.set(folioOf(l), [...(groups.get(folioOf(l)) ?? []), l]);
+  for (const l of lines) pushTo(groups, folioOf(l), l);
   for (const g of groups.values()) {
     const lots: { units: number; cost: number }[] = [];
     for (const l of [...g].sort((a, b) => a.date.localeCompare(b.date))) {
@@ -101,12 +102,12 @@ export function planFundRepair(
 ): FundRepairPlan {
   const plan: FundRepairPlan = { swaps: [], duplicates: [], counts: [], invested: [] };
   const byAsset = new Map<string, RepairLine[]>();
-  for (const l of lines) byAsset.set(l.assetId, [...(byAsset.get(l.assetId) ?? []), { ...l }]);
+  for (const l of lines) pushTo(byAsset, l.assetId, { ...l });
 
   for (const [assetId, all] of byAsset) {
     // 1. units read as the price
     const folios = new Map<string, RepairLine[]>();
-    for (const l of all) folios.set(folioOf(l), [...(folios.get(folioOf(l)) ?? []), l]);
+    for (const l of all) pushTo(folios, folioOf(l), l);
     for (const [folio, fl] of folios) {
       if (!folio.startsWith('cas:')) continue;
       fl.sort((a, b) => a.date.localeCompare(b.date));

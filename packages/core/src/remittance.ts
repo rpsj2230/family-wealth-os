@@ -1,3 +1,4 @@
+import { pushTo } from './collections';
 /**
  * Which Indian account a transfer from Singapore reached, when the transfer record does not say (a Wise history lists the amount and
  * the day, not always the account). The candidates are the accounts the money is sent to; the evidence is what the records show:
@@ -62,8 +63,7 @@ export function remittanceDestinations(args: {
   const days = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86400000;
   const recs = new Map<string, { date: string; amount: number }[]>();
   for (const b of args.balances)
-    if (args.accounts.some((a) => a.assetId === b.assetId))
-      recs.set(b.assetId, [...(recs.get(b.assetId) ?? []), b]);
+    if (args.accounts.some((a) => a.assetId === b.assetId)) pushTo(recs, b.assetId, b);
   for (const list of recs.values()) list.sort((x, y) => x.date.localeCompare(y.date));
 
   /** the two records around a day, and what the account (with deposits booked at its bank) took in between them */

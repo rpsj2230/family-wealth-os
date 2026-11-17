@@ -142,3 +142,4 @@ export * from './abroad-income';
 export * from './line-name';
 export * from './market-day';
 export * from './fund-change-words';
+export * from './collections';

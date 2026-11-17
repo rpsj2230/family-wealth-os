@@ -1,3 +1,4 @@
+import { pushTo } from '@fwos/core';
 import { statementAnchors, statementPeriods, workedBalances } from '@/lib/worked-balance';
 import { redirect } from 'next/navigation';
 import {
@@ -418,7 +419,7 @@ function coverageOf(
   const recs = new Map<string, string[]>();
   // the account's first record: a balance a statement proved (its opening, on the day before it starts) is not one
   for (const o of loaded.obsRows.filter((x) => x.source !== 'statement'))
-    recs.set(o.asset_id, [...(recs.get(o.asset_id) ?? []), o.as_of]);
+    pushTo(recs, o.asset_id, o.as_of);
   const accounts = loaded.assetRows
     .filter(
       (a) =>

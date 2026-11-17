@@ -10,6 +10,7 @@
  *
  * Pure: no I/O.
  */
+import { pushTo } from './collections';
 import { addDaysIso } from './harvest-lots';
 import { fyRange } from './interest-check';
 import { savingsPeriod, spanBetween } from './period-gains';
@@ -48,7 +49,7 @@ export function statementInterest(args: {
   const cls = new Map(args.classified.map((c) => [c.id, c.cls]));
   const accounts = new Map(accountsOf(args.position).map((a) => [a.assetId, a]));
   const covered = new Map<string, { from: string; to: string }[]>();
-  for (const c of args.coverage) covered.set(c.assetId, [...(covered.get(c.assetId) ?? []), c]);
+  for (const c of args.coverage) pushTo(covered, c.assetId, c);
   // whether the spans of one account reach from `from` to `to` with no hole longer than the slack
   const spans = (assetId: string, from: string, to: string) => {
     const list = [...(covered.get(assetId) ?? [])].sort((a, b) => a.from.localeCompare(b.from));

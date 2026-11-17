@@ -2,6 +2,7 @@
  * What the detail pages show, worked out from plain rows. Pure: the loaders fetch the rows, the pages and the public sample
  * only draw what this returns, so the same figures appear everywhere and are tested without a database.
  */
+import { pushTo } from '@fwos/core';
 import {
   TERMS,
   DEFAULT_CONFIG,
@@ -1077,8 +1078,7 @@ export function bankHistory(i: BankHistoryInput): { date: string; value: number 
   if (dates.length === 0) return [];
   const pts = monthPoints(dates[0]!, i.today, 120);
   const byAsset = new Map<string, { as_of: string; value: number }[]>();
-  for (const c of i.cash)
-    byAsset.set(c.assetId, [...(byAsset.get(c.assetId) ?? []), { as_of: c.as_of, value: c.value }]);
+  for (const c of i.cash) pushTo(byAsset, c.assetId, { as_of: c.as_of, value: c.value });
   for (const v of byAsset.values()) v.sort((a, b) => a.as_of.localeCompare(b.as_of));
   return pts
     .map((d) => {

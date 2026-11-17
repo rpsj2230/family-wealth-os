@@ -1,3 +1,4 @@
+import { pushTo } from '@fwos/core';
 import {
   cashYearly,
   coverCounts,
@@ -647,8 +648,7 @@ export function buildHome(i: HomeInput): HomeModel {
   );
 
   const maturingByDay = new Map<string, typeof runningDeposits>();
-  for (const r of runningDeposits)
-    maturingByDay.set(r.fd!.maturityOn, [...(maturingByDay.get(r.fd!.maturityOn) ?? []), r]);
+  for (const r of runningDeposits) pushTo(maturingByDay, r.fd!.maturityOn, r);
   const events = upcomingEvents(
     [
       ...[...maturingByDay.entries()].map(([date, list]): UpcomingEvent => {

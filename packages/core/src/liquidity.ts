@@ -8,6 +8,7 @@
  * Honest limits, shown with each plan: costs are estimates from what is recorded (a fund's invested amount and first
  * purchase, a deposit's terms), bank and fund-house rules differ, and the app never moves money.
  */
+import { pushTo } from './collections';
 import { maturityAmountOf } from './deposit-contract';
 import { rowCode, type AccountKind } from './accounts-view';
 import { DEFAULT_CONFIG, effectiveRules, type AppConfig } from './config';
@@ -701,7 +702,7 @@ export function answerHard(
           deadlineMissed ? 'Quickest possible' : by ? `By ${by}` : 'As soon as possible',
         );
   const groups = new Map<string, RaisePick[]>();
-  for (const p of plan.picks) groups.set(p.availableOn, [...(groups.get(p.availableOn) ?? []), p]);
+  for (const p of plan.picks) pushTo(groups, p.availableOn, p);
   let running = 0;
   const tranches: Tranche[] = [...groups.entries()]
     .sort(([a], [b]) => a.localeCompare(b))

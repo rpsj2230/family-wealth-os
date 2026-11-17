@@ -22,6 +22,7 @@
  *
  * Pure: no I/O.
  */
+import { pushTo } from './collections';
 import { addDaysIso } from './harvest-lots';
 import { lineNameGuess } from './line-name';
 import { personNamed } from './statement-lending';
@@ -402,7 +403,7 @@ export function classifyLines(lines: StmtLine[], ctx: ClassifyContext): Classifi
         const k = linePattern(l.narration);
         if (!k) continue;
         const key = `${k}|${l.amount < 0 ? 'out' : 'in'}|${owner.get(l.assetId) ?? l.ownerId}`;
-        byKey.set(key, [...(byKey.get(key) ?? []), l]);
+        pushTo(byKey, key, l);
       }
       for (const l of sorted) {
         if (!open(l)) continue;
@@ -621,7 +622,7 @@ export function classifyLines(lines: StmtLine[], ctx: ClassifyContext): Classifi
   for (const m of sorted)
     if (m.amount > 0) {
       const k = Math.round(m.amount * 100);
-      credits.set(k, [...(credits.get(k) ?? []), m]);
+      pushTo(credits, k, m);
     }
   const bankAt = new Map(ctx.accounts.map((a) => [a.assetId, bankWord(a.bank ?? '')]));
   // the household's banks as a narration writes them in words ("…/RAGINI SINGH/INDUSIND BANK", "IDFC FIRST B"): a name of four
@@ -713,7 +714,7 @@ export function classifyLines(lines: StmtLine[], ctx: ClassifyContext): Classifi
       if (there && a.bank && bankWord(a.bank) !== there) continue;
       if (daysApart(l.date, d.bookedOn) > ctx.pairDays) continue;
       const k = `${l.assetId}|${l.date}`;
-      groups.set(k, [...(groups.get(k) ?? []), l]);
+      pushTo(groups, k, l);
     }
     const g = [...groups.values()].find(
       (ls) => ls.length > 1 && near(d.principal, -ls.reduce((t, l) => t + l.amount, 0)),
@@ -733,7 +734,7 @@ export function classifyLines(lines: StmtLine[], ctx: ClassifyContext): Classifi
   const fundsBy = new Map<string, number[]>();
   ctx.fundTxns.forEach((t, k) => {
     const key = `${t.ownerId}|${Math.round(t.amount)}`;
-    fundsBy.set(key, [...(fundsBy.get(key) ?? []), k]);
+    pushTo(fundsBy, key, k);
   });
   const usedFund = new Set<number>();
   for (const l of sorted) {
@@ -779,7 +780,7 @@ export function classifyLines(lines: StmtLine[], ctx: ClassifyContext): Classifi
     const fits = (target: number, sum: number) =>
       sum <= target + 1 && target - sum <= charge(target);
     const byDay = new Map<string, StmtLine[]>();
-    for (const l of sorted) byDay.set(l.date, [...(byDay.get(l.date) ?? []), l]);
+    for (const l of sorted) pushTo(byDay, l.date, l);
     const around = (date: string, days: number) => {
       const out2: StmtLine[] = [];
       for (let k = -days; k <= days; k++) out2.push(...(byDay.get(addDaysIso(date, k)) ?? []));
@@ -1042,8 +1043,7 @@ export function classifyLines(lines: StmtLine[], ctx: ClassifyContext): Classifi
 
   // 9. a transfer naming another of your accounts by its last four digits
   const byLast4 = new Map<string, string[]>();
-  for (const a of ctx.accounts)
-    if (a.last4) byLast4.set(a.last4, [...(byLast4.get(a.last4) ?? []), a.assetId]);
+  for (const a of ctx.accounts) if (a.last4) pushTo(byLast4, a.last4, a.assetId);
   for (const l of sorted) {
     if (!open(l) || !TRANSFER_WORDS.test(l.narration)) continue;
     const digits = [...l.narration.matchAll(/…(\d{4})|x{2,}(\d{4})\b/gi)].map((m) => m[1] ?? m[2]!);

@@ -11,6 +11,7 @@
  *
  * Each need goes away by itself once what it asks for arrives. Pure: no I/O.
  */
+import { pushTo } from './collections';
 import type { Need, NeedAccount } from './needed-from-you';
 
 /** One thing the bank said about an account: a line (with or without the balance after it), or a balance alone. */
@@ -64,7 +65,7 @@ export function missedMovements(
   let run: number | null = null;
   let since: { date: string; fromAlert: boolean } | null = null;
   const byDay = new Map<string, FeedPoint[]>();
-  for (const p of points) byDay.set(p.date, [...(byDay.get(p.date) ?? []), p]);
+  for (const p of points) pushTo(byDay, p.date, p);
   for (const [date, ps] of [...byDay].sort((a, b) => a[0].localeCompare(b[0]))) {
     const moves = ps.filter((p) => !p.balanceOnly);
     const net = moves.reduce((s, p) => s + p.amount, 0);

@@ -14,6 +14,7 @@
  * measures how the funds did; XIRR is money-weighted and measures what the person earned, given when they put money in.
  * A figure that the history cannot support is null; nothing is invented.
  */
+import { pushTo } from './collections';
 import { addDaysIso, addMonthsIso } from './harvest-lots';
 import { fyStartOn } from './period-gains';
 import { fyOf } from './tax';
@@ -339,7 +340,7 @@ export function yearlyReturns(series: IndexPoint[], today: string, kind: YearKin
   const years = new Map<string, MonthEnd[]>();
   for (const m of ends) {
     const k = yearKeyOf(m.month, kind);
-    years.set(k, [...(years.get(k) ?? []), m]);
+    pushTo(years, k, m);
   }
   const first = ends[0]!;
   const out: YearReturn[] = [];

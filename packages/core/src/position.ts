@@ -28,6 +28,7 @@
  *
  * Pure: no I/O. The loaders (packages/data) build the input; period figures are worked out in `positionGains`.
  */
+import { pushTo } from './collections';
 import { plannedInstalments, type SipPlan } from './estimate';
 import { planLedger, planUnitsOn, type PlanLedger } from './fund-plan';
 import { exDate } from './explain';
@@ -1264,7 +1265,7 @@ export function positionAsOf(input: PositionInput, on: string): DayPosition {
   const sum = (list: ValuedHolding[]) => sumExact(list.map((h) => h.value!));
   const group = <K extends string>(key: (h: ValuedHolding) => K) => {
     const m = new Map<K, ValuedHolding[]>();
-    for (const h of counted) m.set(key(h), [...(m.get(key(h)) ?? []), h]);
+    for (const h of counted) pushTo(m, key(h), h);
     return Object.fromEntries([...m].map(([k, v]) => [k, sum(v)])) as Record<K, number>;
   };
   const byLiquidity: Record<Liquidity, number> = Object.assign(

@@ -29,6 +29,7 @@
  * A statement older than the one already applied replaces and changes nothing in the period the newer one covers, and a later app
  * export does not overwrite what a statement dated on or after it decided.
  */
+import { pushTo } from './collections';
 import { sipAmountOn } from './estimate';
 import {
   fromInception,
@@ -393,7 +394,7 @@ export function matchLines(
   const taken = new Set<number>();
   const settled = new Set<number>();
   const byKey = new Map<string, number[]>();
-  real.forEach((l, i) => byKey.set(l.key, [...(byKey.get(l.key) ?? []), i]));
+  real.forEach((l, i) => pushTo(byKey, l.key, i));
   statement.forEach((s, si) => {
     const hit = (byKey.get(s.key) ?? []).find((i) => !taken.has(i));
     if (hit !== undefined) {

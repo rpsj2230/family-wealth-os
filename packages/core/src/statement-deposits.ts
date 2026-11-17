@@ -7,6 +7,7 @@
  * of the pay-back lines (principal and interest are sometimes two lines), and its yearly rate is what makes the one grow into the
  * other. Pure: the lines and how the rules classed them are passed in.
  */
+import { pushTo } from './collections';
 import { addDaysIso } from './harvest-lots';
 
 export interface DepositLine {
@@ -259,7 +260,7 @@ export function matchDepositRecords<D extends StatementDeposit & { key: string }
       const groups = new Map<string, D[]>();
       for (const d of cands) {
         const k = `${d.bookedOn}|${d.endedOn}`;
-        groups.set(k, [...(groups.get(k) ?? []), d]);
+        pushTo(groups, k, d);
       }
       const total = (ds: D[]) => ds.reduce((s, d) => s + d.principal, 0);
       const pick =

@@ -17,6 +17,7 @@
  *
  * Pure: no I/O.
  */
+import { pushTo } from './collections';
 import type { OriginKind } from './money-trail';
 import {
   REAL_STARTS,
@@ -770,7 +771,7 @@ function stepHolding(s: TraceStep): string {
 /** Columns for a graph that runs forward in time: each node one column after the furthest node that leads to it. */
 function layerByPath(g: FlowGraph) {
   const into = new Map<string, string[]>();
-  for (const l of g.links) into.set(l.target, [...(into.get(l.target) ?? []), l.source]);
+  for (const l of g.links) pushTo(into, l.target, l.source);
   const col = new Map<string, number>();
   const visit = (id: string, seen: Set<string>): number => {
     if (col.has(id)) return col.get(id)!;
@@ -789,7 +790,7 @@ function layerByPath(g: FlowGraph) {
 /** Folds the smallest nodes of each column into one "other" node when a column has more than `most`. */
 export function foldColumns(g: FlowGraph, most: number): FlowGraph {
   const byCol = new Map<number, FlowNode[]>();
-  for (const n of g.nodes) byCol.set(n.column, [...(byCol.get(n.column) ?? []), n]);
+  for (const n of g.nodes) pushTo(byCol, n.column, n);
   const rename = new Map<string, string>();
   const nodes: FlowNode[] = [];
   for (const [c, ns] of byCol) {

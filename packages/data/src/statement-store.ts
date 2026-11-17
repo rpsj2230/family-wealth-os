@@ -1,3 +1,4 @@
+import { pushTo } from '@fwos/core';
 import {
   addDaysIso,
   classifyLines,
@@ -88,7 +89,7 @@ export function balanceLessTwins<A extends TwinLine, B extends TwinLine>(
     const m = new Map<string, T[]>();
     for (const l of ls) {
       const k = `${l.txn_on}|${cents(l.amount)}`;
-      m.set(k, [...(m.get(k) ?? []), l]);
+      pushTo(m, k, l);
     }
     return m;
   };

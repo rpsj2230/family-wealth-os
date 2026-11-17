@@ -15,6 +15,7 @@
  *  - nothing is invented: a deposit whose tab gives no start date keeps an empty start; a deposit that left is closed on the first
  *    month it is missing from, flagged as estimated; lines two accounts could be are listed, not written.
  */
+import { pushTo } from '@fwos/core';
 import ExcelJS from 'exceljs';
 import { DEFAULT_CONFIG } from '@fwos/core';
 import { addDaysIso, daysBetween } from './history-dates';
@@ -1247,8 +1248,7 @@ export function planHistoryFrom(wb: ExcelJS.Workbook, opts: HistoryOptions): His
 
   // ---- assemble each month -----------------------------------------------------------------
   const obsByAsset = new Map<string, HistoryExistingObs[]>();
-  for (const o of existing.observations)
-    obsByAsset.set(o.assetId, [...(obsByAsset.get(o.assetId) ?? []), o]);
+  for (const o of existing.observations) pushTo(obsByAsset, o.assetId, o);
   const labelOf = new Map(existing.assets.map((a) => [a.id, a.label ?? a.nickname]));
   const existingById = new Map(existing.assets.map((a) => [a.id, a]));
   const choiceOf = (id: string): AccountChoice => {
@@ -1275,7 +1275,7 @@ export function planHistoryFrom(wb: ExcelJS.Workbook, opts: HistoryOptions): His
       const at = posOf.get(id);
       if (!at) continue;
       const k = `${at.group}|${plainLabel(p.row.label)}|${at.pos}`;
-      sameIndex.set(k, [...(sameIndex.get(k) ?? []), id]);
+      pushTo(sameIndex, k, id);
     }
   const basisWords: Record<string, string> = {
     position: 'same position in the group on both sides',

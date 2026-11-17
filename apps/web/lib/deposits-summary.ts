@@ -1,3 +1,4 @@
+import { pushTo } from '@fwos/core';
 import { fdValueOn } from '@fwos/core';
 import type { FdLine } from './deposits';
 
@@ -52,7 +53,7 @@ export function groupByMonth(fds: FdLine[]): MonthGroup[] {
   for (const f of [...fds].sort((a, b) => a.maturityOn.localeCompare(b.maturityOn))) {
     if (f.status !== 'active' || f.daysLeft < 0) continue;
     const key = f.maturityOn.slice(0, 7);
-    map.set(key, [...(map.get(key) ?? []), f]);
+    pushTo(map, key, f);
   }
   return [...map.entries()].map(([month, items]) => ({
     month,

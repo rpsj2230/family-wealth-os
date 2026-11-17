@@ -1,3 +1,4 @@
+import { pushTo } from '@fwos/core';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import {
@@ -313,7 +314,7 @@ function Starts({ points, c }: { points: StartPoint[]; c: ChainContext }) {
   const total = points.reduce((s, p) => s + p.amount, 0);
   if (total <= 0.5) return null;
   const groups = new Map<string, StartPoint[]>();
-  for (const p of points) groups.set(p.kind, [...(groups.get(p.kind) ?? []), p]);
+  for (const p of points) pushTo(groups, p.kind, p);
   const kinds = [...groups].sort(
     (a, b) => b[1].reduce((s, p) => s + p.amount, 0) - a[1].reduce((s, p) => s + p.amount, 0),
   );

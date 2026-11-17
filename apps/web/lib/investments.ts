@@ -49,8 +49,18 @@ import {
   type SeriesPoint,
   type TaxRuleSet,
   benchmarkLabel,
+  addDaysIso,
+  addMonthsIso,
+  PERF_PERIODS,
+  pushTo,
 } from '@fwos/core';
-import { liveLinesFilter, loadSettings, pageAll, type LoadedPortfolio } from '@fwos/data';
+import {
+  liveLinesFilter,
+  loadNavWindow,
+  loadSettings,
+  pageAll,
+  type LoadedPortfolio,
+} from '@fwos/data';
 import type { GoalShare } from './fund-goals';
 import type { CasTxn } from '@fwos/ingest';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -228,6 +238,22 @@ export function loadInvestmentView(
   );
 }
 
+/**
+ * The first day of prices the Investments figures can look at: the oldest of the start of the longest trailing period (5 years) and
+ * the funds' first records (a purchase, a recorded value, a snapshot, a start date), less the longest a price may be out of date and
+ * a margin. Prices before it change no figure, so they are not read (see loadNavWindow, which still adds each scheme's first price
+ * for "All").
+ */
+export function navWindowStart(
+  today: string,
+  firsts: readonly (string | null | undefined)[],
+  navGapDays: number,
+): string {
+  const longest = Math.max(...PERF_PERIODS.map((p) => p.months ?? 0));
+  const days = [addMonthsIso(today, -longest), ...firsts.filter((d): d is string => !!d)].sort();
+  return addDaysIso(days[0]!, -(Math.max(navGapDays, 12) + 40));
+}
+
 async function readInvestmentView(
   supabase: Supabase,
   loaded?: LoadedPortfolio,
@@ -236,73 +262,71 @@ async function readInvestmentView(
 ): Promise<InvestmentView> {
   const l = loaded ?? (await loadPortfolio(supabase));
   const codes = [...new Set(l.assetRows.map((a) => a.amfi_code).filter((c): c is string => !!c))];
-  const live = await liveLinesFilter(supabase as unknown as SupabaseClient);
-  const [pos, tx, obsAll, snaps, navAll, goals, allocs, owners, schemes, settings] =
-    await Promise.all([
+  const [live, pos] = await Promise.all([
+    liveLinesFilter(supabase as unknown as SupabaseClient),
+    supabase
+      .from('mf_positions')
+      .select(
+        'asset_id, fund_name, invested, started_on, sip_monthly, sip_stopped, folio_last4, plan_type, exit_load_pct, exit_load_days',
+      ),
+  ]);
+  // only the funds' own records: the bank accounts' years of balances are not needed here
+  const fundIds = [
+    ...new Set(((pos.data ?? []) as unknown as { asset_id: string }[]).map((p) => p.asset_id)),
+  ];
+  const [tx, obsAll, snaps, goals, allocs, owners, schemes, settings] = await Promise.all([
+    pageAll<{
+      id: string;
+      asset_id: string;
+      txn_on: string;
+      kind: CasTxn['kind'];
+      units: number;
+      amount: number;
+      nav: number | null;
+      balance_units: number | null;
+      description: string | null;
+      source: string | null;
+      source_ref: string | null;
+    }>((from, to) =>
       supabase
-        .from('mf_positions')
+        .from('mf_transactions')
         .select(
-          'asset_id, fund_name, invested, started_on, sip_monthly, sip_stopped, folio_last4, plan_type, exit_load_pct, exit_load_days',
-        ),
-      pageAll<{
-        id: string;
-        asset_id: string;
-        txn_on: string;
-        kind: CasTxn['kind'];
-        units: number;
-        amount: number;
-        nav: number | null;
-        balance_units: number | null;
-        description: string | null;
-        source: string | null;
-        source_ref: string | null;
-      }>((from, to) =>
-        supabase
-          .from('mf_transactions')
-          .select(
-            'id, asset_id, txn_on, kind, units, amount, nav, balance_units, description, source, source_ref',
-          )
-          .or(live)
-          .order('txn_on')
-          .order('id')
-          .range(from, to),
-      ),
-      pageAll<{ asset_id: string; as_of: string; amount: number }>((from, to) =>
-        supabase
-          .from('observations')
-          .select('asset_id, as_of, amount')
-          .is('superseded_by', null)
-          .in('kind', ['valuation', 'balance'])
-          .order('as_of')
-          .order('id')
-          .range(from, to),
-      ),
-      pageAll<{ asset_id: string; as_of: string; value: number; invested: number | null }>(
-        (from, to) =>
+          'id, asset_id, txn_on, kind, units, amount, nav, balance_units, description, source, source_ref',
+        )
+        .or(live)
+        .order('txn_on')
+        .order('id')
+        .range(from, to),
+    ),
+    fundIds.length === 0
+      ? Promise.resolve([] as { asset_id: string; as_of: string; amount: number }[])
+      : pageAll<{ asset_id: string; as_of: string; amount: number }>((from, to) =>
           supabase
-            .from('mf_snapshots')
-            .select('asset_id, as_of, value, invested')
+            .from('observations')
+            .select('asset_id, as_of, amount')
+            .is('superseded_by', null)
+            .in('kind', ['valuation', 'balance'])
+            .in('asset_id', fundIds)
             .order('as_of')
+            .order('id')
             .range(from, to),
-      ),
-      codes.length === 0
-        ? Promise.resolve([] as { amfi_code: string; nav_date: string; nav: number }[])
-        : pageAll<{ amfi_code: string; nav_date: string; nav: number }>((from, to) =>
-            supabase
-              .from('mf_navs')
-              .select('amfi_code, nav_date, nav')
-              .in('amfi_code', codes)
-              .order('nav_date')
-              .range(from, to),
-          ),
-      supabase.from('goals').select('id, name').order('name'),
-      supabase.from('goal_allocations').select('goal_id, asset_id, method, value'),
-      supabase.from('owners').select('id, display_name, pan_last4').order('created_at'),
-      codes.length === 0
-        ? Promise.resolve({ data: [] as unknown[] })
-        : supabase.from('amfi_schemes').select('code, name, plan, category, amc').in('code', codes),
-      loadSettings(supabase as unknown as SupabaseClient),
-    ]);
+        ),
+    pageAll<{ asset_id: string; as_of: string; value: number; invested: number | null }>(
+      (from, to) =>
+        supabase
+          .from('mf_snapshots')
+          .select('asset_id, as_of, value, invested')
+          .order('as_of')
+          .range(from, to),
+    ),
+    supabase.from('goals').select('id, name').order('name'),
+    supabase.from('goal_allocations').select('goal_id, asset_id, method, value'),
+    supabase.from('owners').select('id, display_name, pan_last4').order('created_at'),
+    codes.length === 0
+      ? Promise.resolve({ data: [] as unknown[] })
+      : supabase.from('amfi_schemes').select('code, name, plan, category, amc').in('code', codes),
+    loadSettings(supabase as unknown as SupabaseClient),
+  ]);
   const today = l.today.toISOString().slice(0, 10);
   const ownerOf = new Map(l.assetRows.map((a) => [a.id, a.owner_id]));
   const assetOf = new Map(l.assetRows.map((a) => [a.id, a]));
@@ -315,21 +339,18 @@ async function readInvestmentView(
   type Stored = CasTxn & { source: string | null; id: string; folio: string | null };
   const casBy = new Map<string, Stored[]>();
   for (const t of tx) {
-    casBy.set(t.asset_id, [
-      ...(casBy.get(t.asset_id) ?? []),
-      {
-        date: t.txn_on,
-        kind: t.kind,
-        description: t.description ?? '',
-        amount: Number(t.amount),
-        units: Number(t.units),
-        nav: t.nav === null ? null : Number(t.nav),
-        balance: t.balance_units === null ? null : Number(t.balance_units),
-        source: t.source,
-        id: t.id,
-        folio: folioOfRef(t.source, t.source_ref),
-      },
-    ]);
+    pushTo(casBy, t.asset_id, {
+      date: t.txn_on,
+      kind: t.kind,
+      description: t.description ?? '',
+      amount: Number(t.amount),
+      units: Number(t.units),
+      nav: t.nav === null ? null : Number(t.nav),
+      balance: t.balance_units === null ? null : Number(t.balance_units),
+      source: t.source,
+      id: t.id,
+      folio: folioOfRef(t.source, t.source_ref),
+    });
   }
   // lines of one day have no time on them: the running balance puts them in the order they happened
   for (const [id, list] of casBy) {
@@ -362,16 +383,13 @@ async function readInvestmentView(
     method: 'percent' | 'amount';
     value: number | string;
   }[]) {
-    goalsBy.set(a.asset_id, [...(goalsBy.get(a.asset_id) ?? []), a.goal_id]);
-    sharesBy.set(a.asset_id, [
-      ...(sharesBy.get(a.asset_id) ?? []),
-      {
-        goalId: a.goal_id,
-        method: a.method,
-        value: Number(a.value),
-        sip: goalSips[a.asset_id]?.[a.goal_id] ?? null,
-      },
-    ]);
+    pushTo(goalsBy, a.asset_id, a.goal_id);
+    pushTo(sharesBy, a.asset_id, {
+      goalId: a.goal_id,
+      method: a.method,
+      value: Number(a.value),
+      sip: goalSips[a.asset_id]?.[a.goal_id] ?? null,
+    });
   }
 
   // the latest recorded value of each fund: its date and who or what recorded it
@@ -383,53 +401,49 @@ async function readInvestmentView(
         lastObs.set(o.asset_id, { as_of: o.as_of, source: o.source });
     }
   const obsBy = new Map<string, { date: string; value: number }[]>();
-  for (const o of obsAll)
-    obsBy.set(o.asset_id, [
-      ...(obsBy.get(o.asset_id) ?? []),
-      { date: o.as_of, value: Number(o.amount) },
-    ]);
+  for (const o of obsAll) pushTo(obsBy, o.asset_id, { date: o.as_of, value: Number(o.amount) });
   const snapBy = new Map<string, { date: string; value: number; invested: number | null }[]>();
   for (const x of snaps)
-    snapBy.set(x.asset_id, [
-      ...(snapBy.get(x.asset_id) ?? []),
-      {
-        date: x.as_of,
-        value: Number(x.value),
-        invested: x.invested === null ? null : Number(x.invested),
-      },
-    ]);
-  const navBy = new Map<string, { date: string; nav: number }[]>();
-  for (const n of navAll)
-    navBy.set(n.amfi_code, [
-      ...(navBy.get(n.amfi_code) ?? []),
-      { date: n.nav_date, nav: Number(n.nav) },
-    ]);
-  // the benchmark proxy: the daily job fetches its prices like those of a held fund; until then there is none to show
+    pushTo(snapBy, x.asset_id, {
+      date: x.as_of,
+      value: Number(x.value),
+      invested: x.invested === null ? null : Number(x.invested),
+    });
+  // the prices of every held scheme and of the benchmark, from the day the oldest figure looks at (see navWindowStart)
   const benchCode = settings.config.funds.portfolioBenchmark;
+  const navFrom = navWindowStart(
+    today,
+    [
+      tx[0]?.txn_on,
+      obsAll[0]?.as_of,
+      snaps[0]?.as_of,
+      ...((pos.data ?? []) as unknown as { started_on: string | null }[]).map((p) => p.started_on),
+    ],
+    settings.config.funds.navGapDays,
+  );
+  const navCodes = [...new Set([...codes, ...(benchCode ? [benchCode] : [])])];
+  const [navBy, benchScheme] = await Promise.all([
+    navCodes.length === 0
+      ? Promise.resolve(new Map<string, { date: string; nav: number }[]>())
+      : loadNavWindow(
+          supabase as unknown as SupabaseClient,
+          navCodes.map((code) => ({ code, from: navFrom })),
+        ),
+    benchCode
+      ? supabase.from('amfi_schemes').select('name').eq('code', benchCode).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+  // the benchmark proxy: the daily job fetches its prices like those of a held fund; until then there is none to show
   let benchmark: InvestmentView['benchmark'] = null;
   if (benchCode) {
-    const rows = codes.includes(benchCode)
-      ? (navBy.get(benchCode) ?? []).map((n) => ({ nav_date: n.date, nav: n.nav }))
-      : await pageAll<{ nav_date: string; nav: number }>((from, to) =>
-          supabase
-            .from('mf_navs')
-            .select('nav_date, nav')
-            .eq('amfi_code', benchCode)
-            .order('nav_date')
-            .range(from, to),
-        );
+    const rows = navBy.get(benchCode) ?? [];
     if (rows.length >= 2) {
-      const one = await supabase
-        .from('amfi_schemes')
-        .select('name')
-        .eq('code', benchCode)
-        .maybeSingle();
-      const named = benchmarkLabel((one.data as { name?: string } | null)?.name ?? null);
+      const named = benchmarkLabel((benchScheme.data as { name?: string } | null)?.name ?? null);
       benchmark = {
         code: benchCode,
         name: named.label,
         fund: named.fund,
-        navs: rows.map((n) => ({ date: n.nav_date, value: Number(n.nav) })),
+        navs: rows.map((n) => ({ date: n.date, value: n.nav })),
       };
     }
   }

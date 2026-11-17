@@ -59,10 +59,24 @@ export default async function InvestmentsPage({
   // the person filter narrows the reading tabs; updating and matching always cover every fund
   const who = PERSON_TABS.includes(tab) && sp.p && styles[sp.p] ? sp.p : null;
   const range = tab === 'performance' ? parseRange(sp.range) : 'all';
-  const view = await loadInvestmentView(supabase, loaded, who, range);
-  // funds waiting for a match (the ones marked "not a listed fund" are not waiting), counted the way Home counts them
-  const noPrice = (await unpricedFunds(supabase as unknown as SupabaseClient, loaded.assetRows))
-    .waiting.length;
+  const db = supabase as unknown as SupabaseClient;
+  // the reads below do not depend on one another, so they run side by side; only the tax-free allowance needs the view first
+  const [view, unpriced, match, earnedFy, position, nominees] = await Promise.all([
+    loadInvestmentView(supabase, loaded, who, range),
+    // funds waiting for a match (the ones marked "not a listed fund" are not waiting), counted the way Home counts them
+    unpricedFunds(db, loaded.assetRows),
+    tab === 'match' ? loadMatchView(supabase) : null,
+    // "Earned this FY" for the whole family is Home's own figure (the capital ledger), read from the same position as Home
+    tab === 'overview' && !who ? loadFundsEarnedFy(db, loaded) : undefined,
+    // the Value by period tab values the funds on every period end: the units on each day times the price, from the position engine
+    tab === 'valuation'
+      ? loadSettings(db).then((st) =>
+          loadPositionInput(db, loaded, { config: st.config, allPrices: true }),
+        )
+      : undefined,
+    loadNominees(db),
+  ]);
+  const noPrice = unpriced.waiting.length;
 
   const updateFunds: FundInput[] = view.groups.flatMap((g) =>
     g.funds.map((f) => ({
@@ -78,23 +92,8 @@ export default async function InvestmentsPage({
       sipStopped: f.sipStopped,
     })),
   );
-  const match = tab === 'match' ? await loadMatchView(supabase) : null;
   // "Tax-free gain left this FY" on the overview: the yearly allowance less what each person has used, as the Tax page works it out
-  const taxFree =
-    tab === 'overview' ? await loadTaxFree(supabase as unknown as SupabaseClient, view) : null;
-  // "Earned this FY" for the whole family is Home's own figure (the capital ledger), read from the same position as Home
-  const earnedFy =
-    tab === 'overview' && !who
-      ? await loadFundsEarnedFy(supabase as unknown as SupabaseClient, loaded)
-      : undefined;
-  // the Value by period tab values the funds on every period end: the units on each day times the price, from the position engine
-  const position =
-    tab === 'valuation'
-      ? await loadPositionInput(supabase as unknown as SupabaseClient, loaded, {
-          config: (await loadSettings(supabase as unknown as SupabaseClient)).config,
-          allPrices: true,
-        })
-      : undefined;
+  const taxFree = tab === 'overview' ? await loadTaxFree(db, view) : null;
 
   return (
     <InvestShell
@@ -108,7 +107,7 @@ export default async function InvestmentsPage({
       position={position}
       taxFree={taxFree}
       earnedFy={earnedFy}
-      nominees={await loadNominees(supabase as unknown as SupabaseClient)}
+      nominees={nominees}
       actions={{ save: saveFundEdit, addFund, addTxn: addFundTxn }}
     >
       {tab === 'update' && (

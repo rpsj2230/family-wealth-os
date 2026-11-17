@@ -5,6 +5,7 @@
  * SIP instalment) count only after the bank's last reported line, so nothing is counted twice. The bank's interest credits are left out:
  * the estimate earns the account's interest itself. Pure.
  */
+import { pushTo } from './collections';
 import type { SavingsTxn } from './savings-accrual';
 
 export interface BankLineAmount {
@@ -25,7 +26,7 @@ export function withBankLines(
   for (const l of lines) {
     const from = lastBalanceOn[l.assetId];
     if (!from || l.date <= from) continue;
-    after.set(l.assetId, [...(after.get(l.assetId) ?? []), l]);
+    pushTo(after, l.assetId, l);
   }
   const out: Record<string, SavingsTxn[]> = { ...txns };
   for (const [asset, ls] of after) {

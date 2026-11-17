@@ -1,3 +1,4 @@
+import { pushTo } from './collections';
 /**
  * Account notes copied from a sheet mix two kinds of facts: things about the account (an address change is due, KYC is done) and
  * things about the whole bank (minimum balance, lounge cards, no debit card). The second kind belongs on the bank, once. These
@@ -97,7 +98,7 @@ export function tidyPlan(rows: NoteRow[], bankNotes: Map<string, string | null>)
         continue;
       }
       bankNow.set(inst, next);
-      added.set(inst, [...(added.get(inst) ?? []), text]);
+      pushTo(added, inst, text);
       moved.push(clause);
     }
     if (moved.length > 0)

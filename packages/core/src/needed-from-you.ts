@@ -11,6 +11,7 @@
  *
  * Pure: no I/O.
  */
+import { pushTo } from './collections';
 import { addDaysIso } from './harvest-lots';
 
 export interface NeedAccount {
@@ -70,7 +71,7 @@ export function neededFromYou(input: {
     `${a.owner}’s ${a.bank}${a.kind ? ` ${a.kind}` : ''}${a.last4 ? ` (…${a.last4})` : ''}`;
   const byAsset = new Map<string, NeedStatement[]>();
   for (const s of [...input.statements].sort((a, b) => a.from.localeCompare(b.from)))
-    byAsset.set(s.assetId, [...(byAsset.get(s.assetId) ?? []), s]);
+    pushTo(byAsset, s.assetId, s);
 
   for (const a of input.accounts) {
     const sts = byAsset.get(a.id) ?? [];

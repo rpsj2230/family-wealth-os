@@ -1,3 +1,4 @@
+import { pushTo } from '@fwos/core';
 import {
   classifyLines,
   feedNeeds,
@@ -231,7 +232,7 @@ async function feedInputs(
     .toISOString()
     .slice(0, 10);
   const points = new Map<string, FeedPoint[]>();
-  const add = (id: string, p: FeedPoint) => points.set(id, [...(points.get(id) ?? []), p]);
+  const add = (id: string, p: FeedPoint) => pushTo(points, id, p);
   // the bank's own order of lines (loadStatements keeps date, then id), and the balances alone from the bank's e-mails
   for (const l of stored.lines)
     if (l.txn_on >= from)

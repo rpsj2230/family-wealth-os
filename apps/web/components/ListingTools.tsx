@@ -1,5 +1,6 @@
 'use client';
 
+import { pushTo } from '@fwos/core';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatInr } from '@fwos/core';
 import {
@@ -286,7 +287,7 @@ export function ListingTools({
     const groups = new Map<HTMLElement, HTMLElement[]>();
     el.querySelectorAll<HTMLElement>('[data-item]').forEach((item) => {
       const p = item.parentElement!;
-      groups.set(p, [...(groups.get(p) ?? []), item]);
+      pushTo(groups, p, item);
     });
     for (const [parent, items] of groups) {
       const base = [...items].sort(

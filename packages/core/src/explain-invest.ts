@@ -4,6 +4,7 @@
  * under them. Pure: the page passes the numbers and flags it already holds (the hero, the statistics block, the ledger verdicts,
  * lots basis, flows estimated); this file only puts them into words and never decides a figure differently.
  */
+import { pushTo } from './collections';
 import { TERMS } from './terms';
 import {
   explain,
@@ -206,7 +207,7 @@ function valueExplain(i: InvestExplainInput, c: Coverage): Explain {
   const onLatest = live.filter((f) => f.navDate === latest).length;
   const older = live.filter((f) => f.navDate && f.navDate !== latest);
   const byMethod = new Map<string, InvestFundFact[]>();
-  for (const f of i.funds) byMethod.set(f.valueBasis, [...(byMethod.get(f.valueBasis) ?? []), f]);
+  for (const f of i.funds) pushTo(byMethod, f.valueBasis, f);
   const inputs: ExplainInput[] = [...byMethod.entries()]
     .sort((a, b) => b[1].reduce((x, f) => x + f.value, 0) - a[1].reduce((x, f) => x + f.value, 0))
     .map(([method, list]) => {

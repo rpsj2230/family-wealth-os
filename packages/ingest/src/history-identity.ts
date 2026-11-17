@@ -1,3 +1,4 @@
+import { pushTo } from '@fwos/core';
 /**
  * Which account is a savings or cash line when its tab does not say? Older tabs write a plain "Cash" under "Yes Bank - Rupash"; the
  * newer ones write "Cash-NRE JO-0279" or "Cash-NRO-7031". The accounts are the same ones, so the older line can be identified from the
@@ -126,7 +127,7 @@ export function inferIdentities(lines: IdentLine[], opts: IdentityOptions): Map<
   const byGroup = new Map<string, Map<string, IdentLine[]>>();
   for (const l of lines) {
     const tabs = byGroup.get(l.group) ?? new Map<string, IdentLine[]>();
-    tabs.set(l.tab, [...(tabs.get(l.tab) ?? []), l]);
+    pushTo(tabs, l.tab, l);
     byGroup.set(l.group, tabs);
   }
   for (const tabs of byGroup.values()) {

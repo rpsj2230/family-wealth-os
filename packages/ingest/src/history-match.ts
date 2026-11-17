@@ -6,6 +6,7 @@
  * matures, how much was put in); a savings balance by its last four digits or its label when the tab has them, else by bank, person
  * and NRE/NRO when only one account fits; a fund by the words of its name.
  */
+import { pushTo } from '@fwos/core';
 import { coreTokens } from './amfi';
 
 export type RowKind = 'fd' | 'cash' | 'cash_sg' | 'held' | 'fund' | 'ulip' | 'loan' | 'third_party';
@@ -136,7 +137,7 @@ export function matchDeposits(
   for (const r of rows) {
     if (r.kind !== 'fd' || !r.fd) continue;
     const k = fdKey({ ownerName: r.ownerName, bank: r.bank, ...r.fd });
-    byKey.set(k, [...(byKey.get(k) ?? []), r]);
+    pushTo(byKey, k, r);
   }
   const deposits = existing.filter((a) => a.fd);
   const used = new Set<string>();

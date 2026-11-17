@@ -11,6 +11,7 @@
  * Lines assumed from a SIP plan (source "estimate") are never evidence: they are counted and named, not trusted.
  * The tolerances come from Settings (AppConfig.funds), never from this file.
  */
+import { pushTo } from './collections';
 import { isEstimatedTxn } from './estimate';
 import type { FundTxn } from './performance';
 
@@ -279,7 +280,7 @@ export function ledgerEnds(
 ): { opening: number | null; closing: number | null; breaks: number } {
   const real = orderLines(lines, unitTolerance).filter((l) => !isEstimateLine(l));
   const byFolio = new Map<string, LedgerLine[]>();
-  for (const l of real) byFolio.set(l.folio ?? '', [...(byFolio.get(l.folio ?? '') ?? []), l]);
+  for (const l of real) pushTo(byFolio, l.folio ?? '', l);
   const chains = [...byFolio.values()].map((ls) =>
     chainOf({ folio: null, lines: ls }, unitTolerance),
   );
@@ -419,7 +420,7 @@ export function ledgerCheck(input: LedgerCheckInput): LedgerVerdict {
 
   // one running balance per folio
   const byFolio = new Map<string, LedgerLine[]>();
-  for (const l of real) byFolio.set(l.folio ?? '', [...(byFolio.get(l.folio ?? '') ?? []), l]);
+  for (const l of real) pushTo(byFolio, l.folio ?? '', l);
   const runs: FolioRun[] = [...byFolio.entries()].map(([f, lines]) => ({
     folio: f === '' ? null : f,
     lines,
