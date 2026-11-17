@@ -1100,3 +1100,36 @@ describe('questions with a suggested answer', () => {
     expect(d.notes.join(' ')).not.toContain('could not be judged');
   });
 });
+
+describe('two statements of different periods', () => {
+  it('dates the units at the end of the period, not at the later NAV date the statement values them at', () => {
+    // a statement to 31 Oct, sent and valued on 17 Nov, showing units that differ from those on file
+    const d = diffFundImport(
+      input({
+        periodTo: '2026-10-31',
+        today: '2026-11-17',
+        funds: [
+          stFund({ closingUnits: 90, value: { amount: 10_800, asOf: '2026-11-17', nav: 120 } }),
+        ],
+        onFile: [onFile({ unitsAsOf: '2026-10-20' })],
+      }),
+    );
+    expect(item(d).write?.position?.unitsAsOf).toBe('2026-10-31');
+  });
+
+  it('keeps a newer count when a statement whose period ended earlier arrives the same day', () => {
+    // units counted on 17 Nov (after a sale on 3 Nov); a detailed statement to 2 Nov arrives later the same day
+    const d = diffFundImport(
+      input({
+        periodTo: '2026-11-02',
+        today: '2026-11-17',
+        funds: [
+          stFund({ closingUnits: 150, value: { amount: 18_000, asOf: '2026-11-17', nav: 120 } }),
+        ],
+        onFile: [onFile({ unitsAsOf: '2026-11-17', state: state({ units: 100 }) })],
+      }),
+    );
+    expect(item(d).write?.position?.units).toBeUndefined();
+    expect(item(d).units).toBeNull();
+  });
+});

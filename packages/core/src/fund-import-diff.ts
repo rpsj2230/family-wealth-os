@@ -1063,7 +1063,11 @@ function newFundItem(input: FundImportInput, s: StatementFund, end: string): Fun
   if (s.startedOn) position.startedOn = s.startedOn;
   if (s.closingUnits !== null && asOf) {
     position.units = s.held ? s.closingUnits : 0;
-    position.unitsAsOf = asOf;
+    // the closing balance is at the end of the statement's period, even when its value is at a later NAV date
+    position.unitsAsOf =
+      input.source === 'statement' && input.periodTo && input.periodTo < asOf
+        ? input.periodTo
+        : asOf;
   }
   if (asOf) position.casAsOf = asOf;
   position.folioLast4 = s.folioLast4;
@@ -1262,7 +1266,10 @@ function existingFundItem(
     (s.openingUnits ?? 0) <= rules.unitTolerance &&
     earliestOnFile < first &&
     !(isStatement && fromInception(input.periodFrom));
-  const countNewer = !!f.unitsAsOf && !!asOf && f.unitsAsOf > asOf;
+  // the units a statement prints are its closing balance, as at the end of its period; its value may be at a later NAV date
+  const unitsDay =
+    isStatement && input.periodTo && asOf && input.periodTo < asOf ? input.periodTo : asOf;
+  const countNewer = !!f.unitsAsOf && !!unitsDay && f.unitsAsOf > unitsDay;
   const frozen = countNewer || keepValues;
 
   const position: FundWrite['position'] = {};
@@ -1307,13 +1314,13 @@ function existingFundItem(
         );
       else {
         position.units = after;
-        position.unitsAsOf = asOf;
+        position.unitsAsOf = unitsDay ?? asOf;
         units = { before: st?.units ?? null, after };
       }
     }
   } else if (countNewer && !keepValues && after !== null)
     notes.push(
-      `Your unit count dated ${longDate(f.unitsAsOf!)} is newer than this statement (${longDate(asOf!)}), so units and amount invested are left as they are.`,
+      `Your unit count dated ${longDate(f.unitsAsOf!)} is newer than this statement (${longDate(unitsDay!)}), so units and amount invested are left as they are.`,
     );
 
   if (s.invested !== null && !frozen) {
