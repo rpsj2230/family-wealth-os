@@ -20,6 +20,8 @@ export interface RepairLine {
   assetId: string;
   date: string;
   units: number;
+  /** the money the line moved, when known */
+  amount?: number | null;
   nav: number | null;
   balance: number | null;
   source: string | null;
@@ -80,6 +82,26 @@ export function planFundRepair(
         }
         prev = x.balance;
       });
+    }
+
+    // 1b. the same, told by a file's line of the same day: the statement line's "units" times the file line's units is its amount,
+    // so its "units" are the price (needs no folio)
+    const swapped = new Set(plan.swaps.map((x) => x.id));
+    for (const s of all.filter((l) => l.source === 'cas' && !swapped.has(l.id))) {
+      const amount = Math.abs(s.amount ?? 0);
+      if (!(amount > 0)) continue;
+      const twin = all.find(
+        (f) =>
+          f.source === 'csv' &&
+          f.date === s.date &&
+          Math.abs(Math.abs(f.units) - Math.abs(s.units)) > TOL &&
+          Math.abs(Math.abs(f.units) * Math.abs(s.units) - amount) <= Math.max(1, amount * 0.01),
+      );
+      if (!twin) continue;
+      const units = Math.sign(twin.units) * Math.abs(twin.units);
+      plan.swaps.push({ id: s.id, assetId, units, nav: Math.abs(s.units) });
+      s.nav = Math.abs(s.units);
+      s.units = units;
     }
 
     // 2. a file's line repeated by a statement's
@@ -151,6 +173,7 @@ export async function repairFunds(
       asset_id: string;
       txn_on: string;
       units: number | string;
+      amount: number | string | null;
       nav: number | string | null;
       balance_units: number | string | null;
       source: string | null;
@@ -158,7 +181,7 @@ export async function repairFunds(
     }>((from, to) =>
       db
         .from('mf_transactions')
-        .select('id, asset_id, txn_on, units, nav, balance_units, source, source_ref')
+        .select('id, asset_id, txn_on, units, amount, nav, balance_units, source, source_ref')
         .eq('household_id', householdId)
         .is('superseded_on', null)
         .order('txn_on')
@@ -181,6 +204,7 @@ export async function repairFunds(
       assetId: r.asset_id,
       date: r.txn_on,
       units: Number(r.units),
+      amount: num(r.amount),
       nav: num(r.nav),
       balance: num(r.balance_units),
       source: r.source,

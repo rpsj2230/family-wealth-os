@@ -86,4 +86,76 @@ describe('fund repair', () => {
     );
     expect(plan.counts).toEqual([]);
   });
+
+  it('swaps back units read as the price by the same-day file line when the folio is not known', () => {
+    const plan = planFundRepair(
+      [
+        {
+          id: 'c1',
+          assetId: 'K',
+          date: '2026-09-05',
+          units: 17.322,
+          nav: 577,
+          balance: 434.421,
+          source: 'csv',
+          ref: 'k1',
+        },
+        {
+          id: 'c2',
+          assetId: 'K',
+          date: '2026-10-05',
+          units: 18.245,
+          nav: 548.058,
+          balance: 452.666,
+          source: 'csv',
+          ref: 'k2',
+        },
+        // a statement line with a reference in another shape (no folio) and its price read as units
+        {
+          id: 's1',
+          assetId: 'K',
+          date: '2026-10-05',
+          units: 548.058,
+          amount: 9999.5,
+          nav: null,
+          balance: 18.245,
+          source: 'cas',
+          ref: 'other-shape',
+        },
+      ],
+      [{ assetId: 'K', units: 452.666, detailTo: '2026-10-27' }],
+    );
+    expect(plan.swaps).toEqual([{ id: 's1', assetId: 'K', units: 18.245, nav: 548.058 }]);
+    expect(plan.duplicates).toEqual([{ assetId: 'K', ref: 'k2', date: '2026-10-05' }]);
+  });
+
+  it('does not touch a statement line that agrees with the file line', () => {
+    const plan = planFundRepair(
+      [
+        {
+          id: 'c1',
+          assetId: 'L',
+          date: '2026-10-05',
+          units: 18.245,
+          nav: 548.058,
+          balance: 18.245,
+          source: 'csv',
+          ref: 'k1',
+        },
+        {
+          id: 's1',
+          assetId: 'L',
+          date: '2026-10-05',
+          units: 18.245,
+          amount: 9999.5,
+          nav: 548.058,
+          balance: 18.245,
+          source: 'cas',
+          ref: 'x',
+        },
+      ],
+      [{ assetId: 'L', units: 18.245, detailTo: null }],
+    );
+    expect(plan.swaps).toEqual([]);
+  });
 });
