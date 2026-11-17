@@ -1117,6 +1117,15 @@ export const CONFIG_GROUPS: GroupSpec[] = [
         unit: 'one rule per line',
       },
       {
+        name: 'portfolioBenchmark',
+        label: 'The benchmark for all your funds together (Investments > Performance)',
+        hint: 'The scheme code of an index fund or ETF that follows the index to compare with; 0 for none. 146271 = Nifty Midcap 150 (the default), 147623 = Nifty Smallcap 250, 147625 = Nifty 500, 120716 = Nifty 50. Its prices are fetched by the morning job.',
+        kind: 'int',
+        path: ['funds', 'portfolioBenchmark'],
+        min: 0,
+        max: 9999999,
+      },
+      {
         name: 'benchmarks',
         label: 'Each fund’s benchmark (on its page, Returns)',
         hint: 'One rule a line: words in the fund’s name = the index = the scheme code of an index fund or ETF that follows it (code*0.5 + code*0.5 for a mix of two). “kind:small = …” covers a kind of fund (small, mid, large, flexi, elss, hybrid…) that no name rule fits, and “* = …” every other fund. The built-in list has each of your funds’ official benchmarks from their scheme documents.',

@@ -1,5 +1,5 @@
 /**
- * Comparing a portfolio with a benchmark. The benchmark is a proxy: the price (NAV) of an index fund that tracks the Nifty 50, fetched
+ * Comparing a portfolio with a benchmark. The benchmark is a proxy: the price (NAV) of an index fund or ETF that tracks the chosen index (Nifty Midcap 150 by default), fetched
  * free from AMFI and mfapi like any other fund. It is not the index itself (it carries the fund's small expenses and tracking
  * difference), and the page says so wherever it is shown.
  *

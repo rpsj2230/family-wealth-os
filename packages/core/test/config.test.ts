@@ -138,7 +138,7 @@ describe('saved order of sources', () => {
         ageBucketsMonths: [36, 3, 12],
         projectionYears: [],
         riskFreeRate: 0.07,
-        benchmarkCode: ' 119063 ',
+        portfolioBenchmark: ' 119063 ',
         weeksShown: 2,
         plRows: 36,
       },
@@ -147,13 +147,22 @@ describe('saved order of sources', () => {
     expect(f.ageBucketsMonths).toEqual([3, 12, 36]);
     expect(f.projectionYears).toEqual(DEFAULT_CONFIG.funds.projectionYears);
     expect(f.riskFreeRate).toBe(0.07);
-    expect(f.benchmarkCode).toBe('119063');
+    expect(f.portfolioBenchmark).toBe('119063');
     expect(f.weeksShown).toBe(DEFAULT_CONFIG.funds.weeksShown);
     expect(f.plRows).toBe(36);
-    expect(configFromJson({ funds: { benchmarkCode: 'abc' } }).funds.benchmarkCode).toBe(
-      DEFAULT_CONFIG.funds.benchmarkCode,
+    expect(configFromJson({ funds: { portfolioBenchmark: 'abc' } }).funds.portfolioBenchmark).toBe(
+      DEFAULT_CONFIG.funds.portfolioBenchmark,
     );
-    expect(configFromJson({ funds: { benchmarkCode: '' } }).funds.benchmarkCode).toBe('');
+    expect(configFromJson({ funds: { portfolioBenchmark: '' } }).funds.portfolioBenchmark).toBe('');
+    // saved from Settings as a number; 0 means none
+    expect(configFromJson({ funds: { portfolioBenchmark: 147625 } }).funds.portfolioBenchmark).toBe(
+      '147625',
+    );
+    expect(configFromJson({ funds: { portfolioBenchmark: 0 } }).funds.portfolioBenchmark).toBe('');
+    // the old Nifty 50 setting an earlier configuration saved is not read: Nifty Midcap 150 applies
+    expect(configFromJson({ funds: { benchmarkCode: '120716' } }).funds.portfolioBenchmark).toBe(
+      '146271',
+    );
   });
 
   it('reads how many schemes are listed for a fund and how many a search returns, within limits', () => {

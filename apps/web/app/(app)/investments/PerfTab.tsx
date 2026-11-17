@@ -272,7 +272,7 @@ export function PerformanceTab({
           empty="This line appears once there are two months of history."
           note={
             hasBench
-              ? `Both lines start at 100 on ${niceDate(from)}. The benchmark is the price of an index fund that follows the Nifty 50: a proxy for the index.`
+              ? `Both lines start at 100 on ${niceDate(from)}. The benchmark is the price of ${bench?.name ?? 'an index fund'}, which follows the index: a proxy for it.`
               : 'No benchmark is loaded yet.'
           }
         />

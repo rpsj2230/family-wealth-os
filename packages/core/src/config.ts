@@ -330,8 +330,12 @@ export interface AppConfig {
     /** holding windows, in years, for rolling returns, and the fewest windows worth summarising */
     rollingYears: number[];
     rollingMinWindows: number;
-    /** the AMFI scheme code of the index fund used as the benchmark proxy ('' = none) */
-    benchmarkCode: string;
+    /**
+     * The AMFI scheme code of the index fund or ETF the whole portfolio is compared with on Investments > Performance ('' = none).
+     * Nifty Midcap 150 by default (most of the money is in mid and small cap funds). It replaced `benchmarkCode` (the Nifty 50 fund),
+     * which an older saved configuration still carries and which is no longer read.
+     */
+    portfolioBenchmark: string;
     /** the horizons of "if you carry on like this", the highest yearly return it may assume and the band around it */
     projectionYears: number[];
     projectionCap: number;
@@ -579,7 +583,7 @@ export const DEFAULT_CONFIG: AppConfig = {
     riskMinMonths: 24,
     rollingYears: [1, 3],
     rollingMinWindows: 12,
-    benchmarkCode: '120716',
+    portfolioBenchmark: '146271',
     projectionYears: [1, 3, 5, 10],
     projectionCap: 0.2,
     projectionSpread: 0.03,
@@ -1093,10 +1097,20 @@ export function configFromJson(raw: unknown): AppConfig {
       riskMinMonths: Math.round(num(fun.riskMinMonths, d.funds.riskMinMonths, 6, 120)),
       rollingYears: ints(fun.rollingYears, d.funds.rollingYears, 1, 20, 4),
       rollingMinWindows: Math.round(num(fun.rollingMinWindows, d.funds.rollingMinWindows, 1, 600)),
-      benchmarkCode:
-        typeof fun.benchmarkCode === 'string' && /^\d{0,10}$/.test(fun.benchmarkCode.trim())
-          ? fun.benchmarkCode.trim()
-          : d.funds.benchmarkCode,
+      portfolioBenchmark: (() => {
+        // saved from Settings as a whole number, or as text by older code
+        const v =
+          typeof fun.portfolioBenchmark === 'number' && Number.isInteger(fun.portfolioBenchmark)
+            ? String(fun.portfolioBenchmark)
+            : typeof fun.portfolioBenchmark === 'string'
+              ? fun.portfolioBenchmark.trim()
+              : null;
+        return v !== null && /^\d{0,10}$/.test(v)
+          ? v === '0'
+            ? ''
+            : v
+          : d.funds.portfolioBenchmark;
+      })(),
       projectionYears: ints(fun.projectionYears, d.funds.projectionYears, 1, 40, 6),
       projectionCap: num(fun.projectionCap, d.funds.projectionCap, 0, 0.4),
       projectionSpread: num(fun.projectionSpread, d.funds.projectionSpread, 0, 0.2),

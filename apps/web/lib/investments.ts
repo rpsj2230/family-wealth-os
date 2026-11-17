@@ -380,7 +380,7 @@ async function readInvestmentView(
       { date: n.nav_date, nav: Number(n.nav) },
     ]);
   // the benchmark proxy: the daily job fetches its prices like those of a held fund; until then there is none to show
-  const benchCode = settings.config.funds.benchmarkCode;
+  const benchCode = settings.config.funds.portfolioBenchmark;
   let benchmark: InvestmentView['benchmark'] = null;
   if (benchCode) {
     const rows = codes.includes(benchCode)

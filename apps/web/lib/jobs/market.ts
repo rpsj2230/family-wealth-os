@@ -52,7 +52,7 @@ function marketStore(db: SupabaseClient): MarketStore {
       // the general benchmark and every index fund or ETF that follows a fund's own benchmark (Settings > Funds)
       const configs = rows.map((r) => configFromJson((r as { config: unknown }).config).funds);
       const codes = (configs.length > 0 ? configs : [DEFAULT_CONFIG.funds]).flatMap((f) => [
-        f.benchmarkCode,
+        f.portfolioBenchmark,
         ...benchmarkCodes(f.benchmarks),
       ]);
       return [...new Set(codes.filter(Boolean))];

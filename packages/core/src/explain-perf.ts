@@ -207,7 +207,7 @@ export function buildPerfExplain(i: PerfExplainInput, c: PerfContext): PerfExpla
     notes: [
       'This is not the annual return in the headline (XIRR), which depends on when you paid in; this table shows how the funds did.',
       hasBench
-        ? 'The benchmark is the price of an index fund that follows the Nifty 50, a stand-in for the index itself; it carries the fund’s small costs.'
+        ? 'The benchmark is the price of an index fund or ETF that follows the index (Nifty Midcap 150 unless changed in Settings > Funds), a stand-in for the index itself; it carries the fund’s small costs.'
         : 'No benchmark is loaded yet; set the benchmark fund code in Settings and the daily job fetches its prices.',
       `A price older than ${i.cfg.gapDays} days is not used to start a period.`,
     ],

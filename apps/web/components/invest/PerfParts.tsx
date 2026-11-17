@@ -224,8 +224,8 @@ export function ReturnsByPeriod({
         Under a year the plain change is shown; from a year, the rate per year. A dash means the
         history does not reach back that far.
         {hasBench
-          ? ' The benchmark is the price of an index fund that follows the Nifty 50, a stand-in for the index itself (it carries the fund’s small costs).'
-          : ' No benchmark is loaded yet: the daily market-data job fetches an index fund’s prices once it is set (Settings, benchmark fund code).'}
+          ? ` The benchmark is the price of ${benchName ?? 'an index fund'}, which follows the index: a stand-in for the index itself (it carries the fund’s small costs). Settings > Funds chooses it.`
+          : ' No benchmark is loaded yet: the morning job fetches its prices once it is set (Settings > Funds, the benchmark for all your funds).'}
       </p>
     </>
   );
@@ -933,8 +933,8 @@ export function WhatIfCard({
   if (!w)
     return (
       <p className="empty">
-        This compares your actual purchases with the same money invested in a Nifty 50 index fund on
-        the same days. It appears once the benchmark&apos;s prices are loaded.
+        This compares your actual purchases with the same money invested in the benchmark index fund
+        on the same days. It appears once the benchmark&apos;s prices are loaded.
       </p>
     );
   return (
