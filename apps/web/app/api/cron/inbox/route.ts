@@ -1,5 +1,6 @@
 /* eslint-disable no-console */
 import { after } from 'next/server';
+import { refreshBankFundSales } from '@fwos/data';
 import { runInboxJob } from '@/lib/jobs/inbox';
 import { runStatementsJob } from '@/lib/jobs/statements';
 import { logBankCheck, logLedgerCheck } from '@/lib/jobs/ledger-log';
@@ -47,6 +48,19 @@ export async function GET(request: Request) {
       await runStatementsJob({ db, gmail: { user, pass }, log: (line) => console.log(line) });
     } catch (e) {
       console.error(`fund statements: the job failed: ${(e as Error).message}`);
+    }
+    // fund sales estimated from bank credits: set aside once a fund statement has the exact sale (else it counts twice)
+    try {
+      const hh = await db.from('households').select('id');
+      for (const h of hh.data ?? []) {
+        const fs = await refreshBankFundSales(db, h.id as string);
+        if (fs.changed || fs.errors.length)
+          console.log(
+            `fund sales from bank credits: ${fs.recorded} recorded, ${fs.setAside} set aside, ${fs.undone} undone${fs.errors.length ? `, ${fs.errors.length} errors` : ''}`,
+          );
+      }
+    } catch (e) {
+      console.error(`fund sales from bank credits failed: ${(e as Error).message}`);
     }
     // a short-lived check of the funds whose history does not match (no names, no amounts)
     try {

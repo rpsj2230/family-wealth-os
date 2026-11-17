@@ -19,6 +19,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadFundStates, type FundPosition } from './fund-state';
 import { loadSettings } from './settings';
 import { syncSipEstimates } from './sip-estimates';
+import { refreshBankFundSales } from './fund-bank-sale';
 
 const must = <T>(r: { data: T | null; error: { message: string } | null }, what: string): T => {
   if (r.error) throw new Error(`${what}: ${r.error.message}`);
@@ -571,6 +572,9 @@ export async function importCasPdf(
     notes.push(...diff.notes);
   }
   await syncSipEstimates(db, { householdId: hh, today: new Date(`${opts.today}T00:00:00Z`) });
+  // a sale estimated from a bank credit is set aside now that the statement has the exact sale: left in, the sale counts twice
+  // until the next bank import or the daily job (a failure here leaves that to them)
+  await refreshBankFundSales(db, hh).catch(() => null);
   const report = mergeReports(people.map((p) => p.report));
   const skippedLines = o.skipped.map(skippedLine);
   const partial = report.needsReview.length > 0;
