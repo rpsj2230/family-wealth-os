@@ -51,6 +51,7 @@ import {
   benchmarkLabel,
 } from '@fwos/core';
 import { liveLinesFilter, loadSettings, pageAll, type LoadedPortfolio } from '@fwos/data';
+import type { GoalShare } from './fund-goals';
 import type { CasTxn } from '@fwos/ingest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fundLedger } from './fund-ledger';
@@ -77,6 +78,8 @@ export interface FundRow {
   dayFrom: string | null;
   dayTo: string | null;
   goalIds: string[];
+  /** each goal's share of the fund and of its SIP */
+  goalShares?: GoalShare[];
   /** how today's value was worked out */
   valueBasis: string;
   units: number | null;
@@ -293,7 +296,7 @@ async function readInvestmentView(
               .range(from, to),
           ),
       supabase.from('goals').select('id, name').order('name'),
-      supabase.from('goal_allocations').select('goal_id, asset_id'),
+      supabase.from('goal_allocations').select('goal_id, asset_id, method, value'),
       supabase.from('owners').select('id, display_name, pan_last4').order('created_at'),
       codes.length === 0
         ? Promise.resolve({ data: [] as unknown[] })
@@ -351,8 +354,25 @@ async function readInvestmentView(
   const holdingMonths =
     effectiveRules(today, settings.rules)?.rules.equity.holdingMonthsLong ?? null;
   const goalsBy = new Map<string, string[]>();
-  for (const a of (allocs.data ?? []) as unknown as { goal_id: string; asset_id: string }[])
+  const sharesBy = new Map<string, GoalShare[]>();
+  const goalSips = settings.config.goalSips;
+  for (const a of (allocs.data ?? []) as unknown as {
+    goal_id: string;
+    asset_id: string;
+    method: 'percent' | 'amount';
+    value: number | string;
+  }[]) {
     goalsBy.set(a.asset_id, [...(goalsBy.get(a.asset_id) ?? []), a.goal_id]);
+    sharesBy.set(a.asset_id, [
+      ...(sharesBy.get(a.asset_id) ?? []),
+      {
+        goalId: a.goal_id,
+        method: a.method,
+        value: Number(a.value),
+        sip: goalSips[a.asset_id]?.[a.goal_id] ?? null,
+      },
+    ]);
+  }
 
   // the latest recorded value of each fund: its date and who or what recorded it
   const lastObs = new Map<string, { as_of: string; source: string }>();
@@ -588,6 +608,7 @@ async function readInvestmentView(
       dayFrom: move?.from ?? null,
       dayTo: move?.to ?? null,
       goalIds: goalsBy.get(p.asset_id) ?? [],
+      goalShares: sharesBy.get(p.asset_id) ?? [],
       valueBasis: basisText(
         value.get(p.asset_id) !== undefined ? methodOf.get(p.asset_id) : undefined,
       ),

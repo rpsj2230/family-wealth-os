@@ -312,7 +312,7 @@ test.describe('Investments (public sample)', () => {
     await panel.getByLabel('Units held').fill('11000');
     await expect(panel.getByText(/Worth ₹/)).toBeVisible();
     await panel.getByLabel(/SIP a month/).fill('30000');
-    await panel.getByLabel('Goal').selectOption({ label: 'No goal' });
+    await panel.getByRole('button', { name: 'Remove this goal' }).click();
     await expect(panel.getByRole('status')).toContainText('Changed: units, SIP, goal.');
     // a wrong value is explained, and nothing can be saved until it is fixed
     await panel.getByLabel(/Amount invested/).fill('lots');
@@ -323,6 +323,28 @@ test.describe('Investments (public sample)', () => {
     await expect(panel.getByRole('status')).toContainText('nothing is saved');
     await panel.getByRole('button', { name: 'Done' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('a fund can be split between goals, with a part of its SIP for each', async ({ page }) => {
+    await page.goto('/demo/investments?tab=funds');
+    await page.getByRole('button', { name: 'Edit Sample Flexi Cap Fund' }).click();
+    const panel = page.getByRole('dialog');
+    await panel.getByLabel('SIP a month (₹)').fill('30000');
+    const split = panel.getByTestId('goal-split');
+    await split.getByTestId('goal-split-add').click();
+    const rows = split.getByTestId('goal-split-row');
+    await expect(rows).toHaveCount(2);
+    // more than the whole fund is refused, and says why
+    await rows.nth(0).getByLabel('Share of the fund').fill('70');
+    await rows.nth(1).getByLabel('Goal', { exact: true }).selectOption({ index: 2 });
+    await rows.nth(1).getByLabel('Share of the fund').fill('40');
+    await expect(panel.getByRole('alert')).toContainText('110%');
+    await rows.nth(1).getByLabel('Share of the fund').fill('30');
+    await rows.nth(0).getByLabel("This goal's part of the SIP").fill('20000');
+    await rows.nth(1).getByLabel("This goal's part of the SIP").fill('15000');
+    await expect(panel.getByRole('alert')).toContainText('SIP split adds up to ₹35,000');
+    await rows.nth(1).getByLabel("This goal's part of the SIP").fill('10000');
+    await expect(panel.getByRole('status')).toContainText('goals and their shares');
   });
 
   test('add a fund and add a transaction open as side panels and check what was typed', async ({

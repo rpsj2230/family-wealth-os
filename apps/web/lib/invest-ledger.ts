@@ -46,6 +46,9 @@ export function fundEditRow(f: FundRow, ownerName: string): FundEditRow {
     startedOn: f.startedOn ?? '',
     plan: f.plan,
     goalIds: f.goalIds,
+    goalShares:
+      f.goalShares ??
+      f.goalIds.map((g) => ({ goalId: g, method: 'percent' as const, value: 100, sip: null })),
     closed: f.status === 'closed',
     exitLoadPct: f.exitLoadPct,
     exitLoadDays: f.exitLoadDays,

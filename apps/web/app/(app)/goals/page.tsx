@@ -1,4 +1,6 @@
-import { isCounted, goalPace, projectGoal } from '@fwos/core';
+import { isCounted, goalPace, projectGoal, sipToGoal } from '@fwos/core';
+import { loadSettings } from '@fwos/data';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadContext } from '@/lib/data';
 import { DEFAULT_INFLATION, returnFor } from '@/lib/goals-view';
 import { loadPortfolio } from '@/lib/portfolio-data';
@@ -17,7 +19,7 @@ export default async function GoalsPage({
   const { e, tab } = await searchParams;
   const { supabase, householdId } = await loadContext();
   if (!householdId) return <p>Create your household on the dashboard first.</p>;
-  const [{ today, portfolio, assetRows }, goals, allocs, sips] = await Promise.all([
+  const [{ today, portfolio, assetRows }, goals, allocs, sips, settings] = await Promise.all([
     loadPortfolio(supabase),
     supabase
       .from('goals')
@@ -25,7 +27,9 @@ export default async function GoalsPage({
       .order('name'),
     supabase.from('goal_allocations').select('goal_id, asset_id, method, value'),
     supabase.from('mf_positions').select('asset_id, sip_monthly, sip_stopped'),
+    loadSettings(supabase as unknown as SupabaseClient),
   ]);
+  const splits = settings.config.goalSips;
   // a deposit past its date is worth nothing to a goal: its money is in the account or deposit it went to
   const value = new Map(
     portfolio.valued.map((v) => [
@@ -52,8 +56,16 @@ export default async function GoalsPage({
       const share =
         a.method === 'percent' ? (v * Number(a.value)) / 100 : Math.min(v, Number(a.value));
       allocated += share;
-      if (a.method === 'percent')
-        monthly += ((sip.get(a.asset_id as string) ?? 0) * Number(a.value)) / 100;
+      monthly += sipToGoal(
+        {
+          goalId: g.id as string,
+          assetId: a.asset_id as string,
+          method: a.method as 'percent' | 'amount',
+          value: Number(a.value),
+        },
+        sip.get(a.asset_id as string) ?? 0,
+        splits,
+      );
       return {
         assetId: a.asset_id as string,
         name: nick.get(a.asset_id as string) ?? 'Holding',

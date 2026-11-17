@@ -30,6 +30,7 @@ import {
   type TxnDraft,
 } from '@/lib/fund-edit';
 import { Sheet } from '@/components/Sheet';
+import { GoalSplit } from './GoalSplit';
 import { niceMonth } from '@/lib/dates';
 import '@/components/quickedit.css';
 import './invest.css';
@@ -390,7 +391,12 @@ function EditPanel({
         sipMonthly: p.sipMonthly !== undefined ? p.sipMonthly : was.sipMonthly,
         sipStopped: p.sipStopped ?? (p.sipMonthly === null ? false : was.sipStopped),
         startedOn: p.startedOn !== undefined ? (p.startedOn ?? '') : was.startedOn,
-        goalIds: p.goalId !== undefined ? (p.goalId ? [p.goalId] : []) : was.goalIds,
+        goalIds: p.goals !== undefined ? p.goals.map((g) => g.goalId) : was.goalIds,
+        ...(p.goals !== undefined
+          ? { goalShares: p.goals }
+          : was.goalShares
+            ? { goalShares: was.goalShares }
+            : {}),
         closed: p.status ? p.status === 'closed' : was.closed,
         plan: p.planType
           ? p.planType === 'regular_or_unknown'
@@ -528,24 +534,12 @@ function EditPanel({
                 onChange={(e) => set({ startedOn: e.target.value })}
               />
             </label>
-            <label className="qe-f">
-              <span>Goal</span>
-              {was.goalIds.length > 1 ? (
-                <small className="muted">
-                  Split between {was.goalIds.length} goals. Change the split on the{' '}
-                  <Link href="/goals">Goals page</Link>.
-                </small>
-              ) : (
-                <select value={d.goalId} onChange={(e) => set({ goalId: e.target.value })}>
-                  <option value="">No goal</option>
-                  {goals.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </label>
+            <GoalSplit
+              rows={d.goals}
+              goals={goals}
+              onChange={(goals) => set({ goals })}
+              hasSip={!d.sipStopped && (typed(d.sip) ?? 0) > 0}
+            />
             {d.nominee !== undefined && (
               <label className="qe-f qe-wide">
                 <span>Nominee</span>
@@ -787,17 +781,12 @@ function AddFundPanel({
                 autoComplete="off"
               />
             </label>
-            <label className="qe-f">
-              <span>Goal (optional)</span>
-              <select value={d.goalId} onChange={(e) => set({ goalId: e.target.value })}>
-                <option value="">No goal</option>
-                {goals.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <GoalSplit
+              rows={d.goals}
+              goals={goals}
+              onChange={(goals) => set({ goals })}
+              hasSip={(typed(d.sip) ?? 0) > 0}
+            />
           </div>
           <p className="small muted qe-links">
             Afterwards, <Link href={matchHref}>match the fund</Link> to its official scheme so the

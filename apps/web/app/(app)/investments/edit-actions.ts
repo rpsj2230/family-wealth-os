@@ -5,7 +5,7 @@ import { loadContext } from '@/lib/data';
 import type { AddFundPayload, FundSavePayload } from '@/lib/fund-edit';
 import { saveAccountDetails } from '../accounts/edit/actions';
 import { saveNominee } from '../accounts/actions';
-import { tagFundGoal } from './actions';
+import { saveFundGoals } from './actions';
 import { addFundTransaction } from './update/actions';
 
 export interface EditResult {
@@ -52,8 +52,7 @@ export async function saveFundEdit(p: FundSavePayload): Promise<EditResult> {
   if (p.startedOn !== undefined && p.startedOn !== null && !ISO.test(p.startedOn))
     return bad('The start date is not valid.');
   if (p.asOf !== undefined && !ISO.test(p.asOf)) return bad('The date is not valid.');
-  if (p.goalId !== undefined && p.goalId !== '' && !UUID.test(p.goalId))
-    return bad('The goal is not valid.');
+  if (p.goals !== undefined && !Array.isArray(p.goals)) return bad('The goals are not valid.');
   if (p.status !== undefined && p.status !== 'active' && p.status !== 'closed')
     return bad('The status is not valid.');
   if (p.planType !== undefined && !['direct', 'regular', 'regular_or_unknown'].includes(p.planType))
@@ -109,11 +108,11 @@ export async function saveFundEdit(p: FundSavePayload): Promise<EditResult> {
     if (!r.ok) return bad(done.length > 0 ? `Saved, but not the nominee: ${r.message}` : r.message);
     done.push('nominee');
   }
-  if (p.goalId !== undefined) {
-    const r = await tagFundGoal(p.assetId, p.goalId);
+  if (p.goals !== undefined) {
+    const r = await saveFundGoals(p.assetId, p.goals);
     if (!r.ok)
-      return bad(done.length > 0 ? `Saved, but the goal was not: ${r.message}` : r.message);
-    done.push('goal');
+      return bad(done.length > 0 ? `Saved, but the goals were not: ${r.message}` : r.message);
+    done.push('goals');
   }
   refresh(p.assetId);
   return { ok: true, message: 'Saved.' };
@@ -127,8 +126,7 @@ export async function addFund(p: AddFundPayload): Promise<EditResult & { assetId
     return { ok: false, message: 'Choose whose fund it is and give it a name.' };
   if (!num(p.invested) || !num(p.value))
     return { ok: false, message: 'The amounts are not valid.' };
-  if (p.goalId !== '' && !UUID.test(String(p.goalId ?? '')))
-    return { ok: false, message: 'The goal is not valid.' };
+  if (!Array.isArray(p.goals)) return { ok: false, message: 'The goals are not valid.' };
   const r = await supabase.rpc('add_mutual_fund', {
     p_household: householdId,
     p: {
@@ -144,7 +142,7 @@ export async function addFund(p: AddFundPayload): Promise<EditResult & { assetId
   });
   if (r.error) return { ok: false, message: clean(r.error.message) };
   const id = String(r.data);
-  if (p.goalId) await tagFundGoal(id, p.goalId);
+  if (p.goals.length) await saveFundGoals(id, p.goals);
   refresh(id);
   return {
     ok: true,

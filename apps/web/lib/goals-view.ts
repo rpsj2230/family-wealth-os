@@ -1,5 +1,6 @@
 import { DEFAULT_INFLATION, returnFor, summariseGoals, type GoalSummary } from '@fwos/core';
-import type { LoadedPortfolio } from '@fwos/data';
+import { loadSettings, type LoadedPortfolio } from '@fwos/data';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Ctx } from './data';
 
 // the arithmetic lives in core (goal-summary.ts), shared with the daily summary
@@ -11,13 +12,14 @@ export async function loadGoalSummaries(
   supabase: Ctx['supabase'],
   l: LoadedPortfolio,
 ): Promise<GoalSummary[]> {
-  const [goals, allocs, sips] = await Promise.all([
+  const [goals, allocs, sips, settings] = await Promise.all([
     supabase
       .from('goals')
       .select('id, name, kind, target_amount, target_date, inflation_rate')
       .order('name'),
     supabase.from('goal_allocations').select('goal_id, asset_id, method, value'),
     supabase.from('mf_positions').select('asset_id, sip_monthly, sip_stopped'),
+    loadSettings(supabase as unknown as SupabaseClient),
   ]);
   return summariseGoals({
     goals: (goals.data ?? []).map((g) => ({
@@ -44,6 +46,7 @@ export async function loadGoalSummaries(
         s.sip_stopped ? 0 : Number(s.sip_monthly ?? 0),
       ]),
     ),
+    sipSplits: settings.config.goalSips,
     today: l.today.toISOString().slice(0, 10),
   });
 }

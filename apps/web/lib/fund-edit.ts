@@ -1,4 +1,11 @@
 import type { SipSeen } from '@fwos/core';
+import {
+  checkGoalShares,
+  goalDrafts,
+  sameShares,
+  type GoalShare,
+  type GoalShareDraft,
+} from './fund-goals';
 import { parseExitLoad } from './match-funds';
 
 /**
@@ -27,6 +34,8 @@ export interface FundEditRow {
   startedOn: string;
   plan: 'direct' | 'regular' | 'unknown';
   goalIds: string[];
+  /** each goal's share of the fund and of its SIP (absent: each goal in goalIds takes all of it) */
+  goalShares?: GoalShare[];
   /** sold or closed */
   closed: boolean;
   exitLoadPct: number | null;
@@ -47,7 +56,8 @@ export interface FundDraft {
   sip: string;
   sipStopped: boolean;
   startedOn: string;
-  goalId: string;
+  /** the goals the fund is for, each with its share and SIP */
+  goals: GoalShareDraft[];
   closed: boolean;
   plan: string;
   exitPct: string;
@@ -58,6 +68,11 @@ export interface FundDraft {
 
 const plain = (n: number, digits = 4) => String(Number(n.toFixed(digits)));
 
+/** The fund's goals with their shares; a fund tagged the old way (goal ids only) gives each goal all of it. */
+export const sharesOf = (r: Pick<FundEditRow, 'goalIds' | 'goalShares'>): GoalShare[] =>
+  r.goalShares ??
+  r.goalIds.map((g) => ({ goalId: g, method: 'percent' as const, value: 100, sip: null }));
+
 export function draftOf(r: FundEditRow): FundDraft {
   return {
     label: r.label,
@@ -67,7 +82,7 @@ export function draftOf(r: FundEditRow): FundDraft {
     sip: r.sipMonthly === null ? '' : plain(r.sipMonthly, 2),
     sipStopped: r.sipStopped,
     startedOn: r.startedOn,
-    goalId: r.goalIds[0] ?? '',
+    goals: goalDrafts(sharesOf(r)),
     closed: r.closed,
     plan: r.plan,
     exitPct: r.exitLoadPct === null ? '' : plain(r.exitLoadPct * 100, 3),
@@ -92,7 +107,8 @@ export interface FundSavePayload {
   planType?: 'direct' | 'regular' | 'regular_or_unknown';
   exitLoadPct?: number | null;
   exitLoadDays?: number | null;
-  goalId?: string;
+  /** the goals the fund is for, replacing any split before */
+  goals?: GoalShare[];
   /** who is registered as nominee (null clears it) */
   nominee?: string | null;
 }
@@ -178,9 +194,18 @@ export function buildFundSave(was: FundEditRow, d: FundDraft, today: string): Fu
     }
   }
 
-  if (was.goalIds.length <= 1 && d.goalId !== (was.goalIds[0] ?? '')) {
-    p.goalId = d.goalId;
-    changes.push('goal');
+  {
+    const sipNow = typed(d.sip);
+    const g = checkGoalShares(d.goals, {
+      value: was.value,
+      sipMonthly: sipNow === null || Number.isNaN(sipNow) ? was.sipMonthly : sipNow,
+      sipStopped: d.sipStopped,
+    });
+    if (g.problems.length) problems.push(...g.problems.map((x) => `goals: ${x}`));
+    else if (!sameShares(g.shares, sharesOf(was))) {
+      p.goals = g.shares;
+      changes.push(g.shares.length > 1 ? 'goals and their shares' : 'goal');
+    }
   }
 
   if (d.closed !== was.closed) {
@@ -232,7 +257,7 @@ export interface AddFundDraft {
   startedOn: string;
   sip: string;
   plan: string;
-  goalId: string;
+  goals: GoalShareDraft[];
 }
 
 export const EMPTY_FUND: AddFundDraft = {
@@ -244,7 +269,7 @@ export const EMPTY_FUND: AddFundDraft = {
   startedOn: '',
   sip: '',
   plan: 'unknown',
-  goalId: '',
+  goals: [],
 };
 
 export interface AddFundPayload {
@@ -256,7 +281,7 @@ export interface AddFundPayload {
   startedOn: string | null;
   sipMonthly: number | null;
   planType: 'direct' | 'regular' | 'regular_or_unknown';
-  goalId: string;
+  goals: GoalShare[];
 }
 
 export function buildAddFund(
@@ -278,6 +303,12 @@ export function buildAddFund(
   if (Number.isNaN(sip) || (sip !== null && sip <= 0)) problems.push('SIP amount');
   if (d.startedOn !== '' && (!ISO.test(d.startedOn) || d.startedOn > today))
     problems.push('start date (today or earlier)');
+  const g = checkGoalShares(d.goals, {
+    value: value !== null && !Number.isNaN(value) ? value : 0,
+    sipMonthly: sip !== null && !Number.isNaN(sip) ? sip : null,
+    sipStopped: false,
+  });
+  problems.push(...g.problems.map((x) => `goals: ${x}`));
   if (problems.length > 0) return { problems, payload: null };
   return {
     problems,
@@ -291,7 +322,7 @@ export function buildAddFund(
       sipMonthly: sip,
       planType:
         d.plan === 'direct' ? 'direct' : d.plan === 'regular' ? 'regular' : 'regular_or_unknown',
-      goalId: d.goalId,
+      goals: g.shares,
     },
   };
 }

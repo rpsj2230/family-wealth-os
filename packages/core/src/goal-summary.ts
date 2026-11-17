@@ -48,6 +48,22 @@ export interface GoalAllocIn {
   value: number;
 }
 
+/**
+ * The part of a fund's monthly SIP that goes to one goal. A fund with a SIP split saved on it (config goalSips) sends each goal
+ * exactly its amount, and nothing to a goal not in the split; otherwise a goal with a percentage share gets that share of the SIP
+ * and one with a fixed amount gets none. A stopped SIP (0) sends nothing either way.
+ */
+export function sipToGoal(
+  a: Pick<GoalAllocIn, 'goalId' | 'assetId' | 'method' | 'value'>,
+  sipOfFund: number,
+  splits?: Readonly<Record<string, Readonly<Record<string, number>>>>,
+): number {
+  if (!(sipOfFund > 0)) return 0;
+  const split = splits?.[a.assetId];
+  if (split) return split[a.goalId] ?? 0;
+  return a.method === 'percent' ? (sipOfFund * a.value) / 100 : 0;
+}
+
 export function summariseGoals(i: {
   goals: GoalRowIn[];
   allocations: GoalAllocIn[];
@@ -55,6 +71,8 @@ export function summariseGoals(i: {
   values: ReadonlyMap<string, number>;
   /** monthly SIP of each holding (0 when stopped), by asset */
   sips: ReadonlyMap<string, number>;
+  /** the SIP split saved on funds (config goalSips) */
+  sipSplits?: Readonly<Record<string, Readonly<Record<string, number>>>>;
   today: string;
 }): GoalSummary[] {
   return i.goals.map((g) => {
@@ -63,7 +81,7 @@ export function summariseGoals(i: {
     for (const a of i.allocations.filter((x) => x.goalId === g.id)) {
       const v = i.values.get(a.assetId) ?? 0;
       allocated += a.method === 'percent' ? (v * a.value) / 100 : Math.min(v, a.value);
-      if (a.method === 'percent') monthly += ((i.sips.get(a.assetId) ?? 0) * a.value) / 100;
+      monthly += sipToGoal(a, i.sips.get(a.assetId) ?? 0, i.sipSplits);
     }
     const years = g.targetDate
       ? (Date.parse(g.targetDate) - Date.parse(i.today)) / (365.25 * 86_400_000)

@@ -562,7 +562,10 @@ function totalsOf(rows: FundRow[]): Totals {
   };
 }
 
-export const DEMO_GOALS = [{ id: 'g1', name: 'Education fund' }];
+export const DEMO_GOALS = [
+  { id: 'g1', name: 'Education fund' },
+  { id: 'g2', name: 'Retirement' },
+];
 
 /** The sample as the Investments page sees it, for one person or everyone, over a range. */
 export function demoView(who: string | null, range: FundRangeKey): InvestmentView {

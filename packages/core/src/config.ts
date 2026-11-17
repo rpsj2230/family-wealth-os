@@ -137,6 +137,12 @@ export interface AppConfig {
   setup: { off: string[] };
   /** the Report Centre: reports saved by name (the template, period and filters, rerun against today's data), favourites first */
   reports: { saved: SavedReport[] };
+  /**
+   * how a fund's monthly SIP is split between the goals it serves, set on the fund: fund → goal → rupees a month. A fund listed here
+   * sends each goal exactly that much of its SIP (and nothing to a goal not listed); a fund not listed shares its SIP by the goals'
+   * percentage shares.
+   */
+  goalSips: Record<string, Record<string, number>>;
   /** Money at work: which money grows slowly, and the corpus it grows to */
   growth: {
     /** years the corpus is projected for, year by year */
@@ -481,6 +487,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   },
   setup: { off: [] },
   reports: { saved: [] },
+  goalSips: {},
   growth: { years: 20, goodMargin: 0.03, steps: [0.01, 0.02] },
   inbox: { trustedForwarders: [], forwardUtcOffsetHours: 8, findBankMailAnywhere: true },
   rates: {
@@ -783,6 +790,25 @@ export function savedReportsFrom(raw: unknown): SavedReport[] {
     .sort((a, b) => Number(b.favourite) - Number(a.favourite) || a.name.localeCompare(b.name));
 }
 
+const ID = /^[0-9a-f-]{36}$/i;
+
+/** The SIP split saved on funds: only ids and rupee amounts (0 to ₹1 crore a month); anything else is left out. */
+export function goalSipsFrom(raw: unknown): Record<string, Record<string, number>> {
+  const out: Record<string, Record<string, number>> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [asset, split] of Object.entries(raw as Record<string, unknown>)) {
+    if (!ID.test(asset) || !split || typeof split !== 'object' || Array.isArray(split)) continue;
+    const goals: Record<string, number> = {};
+    for (const [goal, v] of Object.entries(split as Record<string, unknown>)) {
+      const n = typeof v === 'number' ? v : Number(v);
+      if (ID.test(goal) && Number.isFinite(n) && n >= 0 && n <= 1e7)
+        goals[goal] = Math.round(n * 100) / 100;
+    }
+    if (Object.keys(goals).length) out[asset] = goals;
+  }
+  return out;
+}
+
 export function configFromJson(raw: unknown): AppConfig {
   const d = DEFAULT_CONFIG;
   const r = obj(raw);
@@ -914,6 +940,7 @@ export function configFromJson(raw: unknown): AppConfig {
       })(),
     },
     reports: { saved: savedReportsFrom(obj(r.reports).saved) },
+    goalSips: goalSipsFrom(r.goalSips),
     growth: (() => {
       const g = obj(r.growth);
       const steps = Array.isArray(g.steps)

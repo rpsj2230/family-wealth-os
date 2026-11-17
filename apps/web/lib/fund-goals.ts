@@ -1,0 +1,114 @@
+/**
+ * A fund's split between goals, as the fund's edit panel shows it: each goal with its share of the fund (a percentage, or a fixed
+ * amount in rupees) and, optionally, how much of the fund's monthly SIP goes to it. The shares are stored as goal allocations (the
+ * same rows the Goals page edits); the SIP amounts are kept in Settings (config goalSips). Pure: checks and comparisons only.
+ */
+/** A number typed with commas, rupee signs or spaces; null when empty, NaN when it is not a number. */
+function typed(v: string): number | null {
+  const t = v.replace(/[,\s₹%]/g, '');
+  if (t === '') return null;
+  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+}
+
+export interface GoalShare {
+  goalId: string;
+  method: 'percent' | 'amount';
+  value: number;
+  /** rupees a month of the fund's SIP for this goal; null when not set */
+  sip: number | null;
+}
+
+/** One goal row as typed. */
+export interface GoalShareDraft {
+  goalId: string;
+  method: 'percent' | 'amount';
+  value: string;
+  sip: string;
+}
+
+const plain = (n: number) => String(Number(n.toFixed(2)));
+
+export function goalDrafts(shares: readonly GoalShare[]): GoalShareDraft[] {
+  return shares.map((s) => ({
+    goalId: s.goalId,
+    method: s.method,
+    value: plain(s.value),
+    sip: s.sip === null ? '' : plain(s.sip),
+  }));
+}
+
+const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
+
+/**
+ * The rows as they will be saved, and what stops them. A single goal with no share given takes all of the fund (100%). Shares may
+ * not exceed the fund (100%, or its value for amounts); the SIP split may not exceed the fund's SIP.
+ */
+export function checkGoalShares(
+  rows: readonly GoalShareDraft[],
+  fund: { value: number; sipMonthly: number | null; sipStopped: boolean },
+): { shares: GoalShare[]; problems: string[] } {
+  const problems: string[] = [];
+  const used = rows.filter((r) => r.goalId !== '' || r.value.trim() !== '' || r.sip.trim() !== '');
+  const shares: GoalShare[] = [];
+  const seen = new Set<string>();
+  for (const r of used) {
+    if (r.goalId === '') {
+      problems.push('choose the goal on every row (or clear the row)');
+      continue;
+    }
+    if (seen.has(r.goalId)) {
+      problems.push('a goal is listed twice');
+      continue;
+    }
+    seen.add(r.goalId);
+    let value = typed(r.value);
+    if (value === null && used.length === 1) value = r.method === 'percent' ? 100 : fund.value;
+    if (value === null || Number.isNaN(value) || value <= 0) {
+      problems.push('give each goal its share of the fund (more than 0)');
+      continue;
+    }
+    if (r.method === 'percent' && value > 100) {
+      problems.push('a percentage share cannot be more than 100%');
+      continue;
+    }
+    const sip = typed(r.sip);
+    if (sip !== null && (Number.isNaN(sip) || sip < 0)) {
+      problems.push('the SIP for a goal must be an amount of 0 or more');
+      continue;
+    }
+    shares.push({
+      goalId: r.goalId,
+      method: r.method,
+      value,
+      sip: sip === null || sip === 0 ? null : sip,
+    });
+  }
+  const pct = shares.filter((s) => s.method === 'percent').reduce((a, s) => a + s.value, 0);
+  const amt = shares.filter((s) => s.method === 'amount').reduce((a, s) => a + s.value, 0);
+  if (pct > 100.0001)
+    problems.push(`the percentages add up to ${Number(pct.toFixed(2))}%, more than 100%`);
+  else if (fund.value > 0 && (fund.value * pct) / 100 + amt > fund.value + 1)
+    problems.push(
+      `the shares add up to ${inr((fund.value * pct) / 100 + amt)}, more than the fund's ${inr(fund.value)}`,
+    );
+  const sipTotal = shares.reduce((a, s) => a + (s.sip ?? 0), 0);
+  if (sipTotal > 0) {
+    const sip = fund.sipStopped ? 0 : (fund.sipMonthly ?? 0);
+    if (sip <= 0) problems.push('this fund has no running SIP to split between goals');
+    else if (sipTotal > sip + 0.5)
+      problems.push(
+        `the SIP split adds up to ${inr(sipTotal)}, more than the fund's SIP of ${inr(sip)} a month`,
+      );
+  }
+  return { shares, problems: [...new Set(problems)] };
+}
+
+/** Whether two splits say the same (order does not matter). */
+export function sameShares(a: readonly GoalShare[], b: readonly GoalShare[]): boolean {
+  if (a.length !== b.length) return false;
+  const key = (s: GoalShare) =>
+    `${s.goalId}|${s.method}|${s.value.toFixed(2)}|${(s.sip ?? 0).toFixed(2)}`;
+  const A = a.map(key).sort();
+  const B = b.map(key).sort();
+  return A.every((k, i) => k === B[i]);
+}

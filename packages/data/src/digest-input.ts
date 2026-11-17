@@ -222,6 +222,7 @@ export async function buildDigestInput(
           ),
           values: value,
           sips,
+          sipSplits: cfg.goalSips,
           today: opts.date,
         });
 

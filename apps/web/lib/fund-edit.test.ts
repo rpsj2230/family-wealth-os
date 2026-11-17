@@ -93,7 +93,7 @@ describe('buildFundSave', () => {
       invested: '4500',
       sip: '1500',
       startedOn: '2022-08-05',
-      goalId: '',
+      goals: [],
       plan: 'regular',
       exitPct: '0.5',
       exitDays: '180',
@@ -113,7 +113,7 @@ describe('buildFundSave', () => {
       invested: 4500,
       sipMonthly: 1500,
       startedOn: '2022-08-05',
-      goalId: '',
+      goals: [],
       planType: 'regular',
       exitLoadPct: 0.005,
       exitLoadDays: 180,
@@ -156,9 +156,58 @@ describe('buildFundSave', () => {
     });
   });
 
-  it('leaves the goal alone for a fund split between several goals', () => {
-    const split = { ...row, goalIds: ['g1', 'g2'] };
-    expect(buildFundSave(split, { ...draftOf(split), goalId: 'g3' }, TODAY).payload).toBeNull();
+  it('saves a split between goals, with the SIP for each', () => {
+    const G1 = '11111111-1111-1111-1111-111111111111';
+    const G2 = '22222222-2222-2222-2222-222222222222';
+    const withSip = { ...row, sipMonthly: 75_000, sipStopped: false };
+    const r = buildFundSave(
+      withSip,
+      {
+        ...draftOf(withSip),
+        goals: [
+          { goalId: G1, method: 'percent', value: '60', sip: '45000' },
+          { goalId: G2, method: 'percent', value: '40', sip: '30000' },
+        ],
+      },
+      TODAY,
+    );
+    expect(r.problems).toEqual([]);
+    expect(r.payload?.goals).toEqual([
+      { goalId: G1, method: 'percent', value: 60, sip: 45_000 },
+      { goalId: G2, method: 'percent', value: 40, sip: 30_000 },
+    ]);
+  });
+
+  it('refuses a split over 100% or a SIP split over the SIP', () => {
+    const G1 = '11111111-1111-1111-1111-111111111111';
+    const G2 = '22222222-2222-2222-2222-222222222222';
+    const withSip = { ...row, sipMonthly: 10_000, sipStopped: false };
+    const r = buildFundSave(
+      withSip,
+      {
+        ...draftOf(withSip),
+        goals: [
+          { goalId: G1, method: 'percent', value: '70', sip: '8000' },
+          { goalId: G2, method: 'percent', value: '40', sip: '5000' },
+        ],
+      },
+      TODAY,
+    );
+    expect(r.payload).toBeNull();
+    expect(r.problems.join(' ')).toMatch(/110%/);
+    expect(r.problems.join(' ')).toMatch(/SIP split adds up to ₹13,000/);
+  });
+
+  it('leaves an unchanged split alone', () => {
+    const split = {
+      ...row,
+      goalIds: ['g1', 'g2'],
+      goalShares: [
+        { goalId: 'g1', method: 'percent' as const, value: 50, sip: null },
+        { goalId: 'g2', method: 'amount' as const, value: 1_000, sip: null },
+      ],
+    };
+    expect(buildFundSave(split, draftOf(split), TODAY).payload).toBeNull();
   });
 
   it('refuses what cannot be saved, and says which box to look at', () => {
@@ -231,7 +280,7 @@ describe('buildAddFund', () => {
       startedOn: '2024-01-05',
       sipMonthly: 5000,
       planType: 'direct',
-      goalId: '',
+      goals: [],
     });
   });
 });
