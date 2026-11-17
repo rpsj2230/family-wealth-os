@@ -59,7 +59,10 @@ function Statement({ s }: { s: FoundStatement }) {
         </span>
       </label>
       {s.problem ? (
-        <p className="notice warn small">{s.problem}</p>
+        <p className="notice warn small">
+          {s.problem} <Link href="/settings/statement-passwords">Save its password</Link> (or the
+          PAN under Settings &gt; People), then check again.
+        </p>
       ) : (
         s.people.map((p) => (
           <div key={p.ownerId} className="fm-person">
@@ -95,7 +98,9 @@ export function FundMailCard({ lastScan }: { lastScan: string }) {
       <p className="muted small">
         Looks in your Gmail for the statements CAMS, KFintech, NSDL and CDSL sent, opens them with
         the saved PAN and says what they would change: new funds and when they were bought, funds
-        sold, new transactions and corrected units. Nothing changes until you press Apply.
+        sold, new transactions and corrected units. Nothing changes until you press Apply. A
+        statement is opened with the person’s PAN or with a password saved on{' '}
+        <Link href="/settings/statement-passwords">Statement passwords</Link>.
       </p>
       <form action={check} className="fm-check">
         <button

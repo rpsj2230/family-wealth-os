@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AssetRow } from '@fwos/core';
 import { demoModel } from './demo-fixture';
-import { buildSyncAssets, type SyncSource } from './sheet-sync-assets';
+import { buildSyncAssets, otherHoldings, type SyncSource } from './sheet-sync-assets';
 import type { ForeignLine } from './accounts-summary';
 import type { LoanLine } from './others-summary';
 
@@ -175,5 +175,74 @@ describe('the accounts handed to the sheet sync', () => {
       }),
     );
     expect(out).toEqual([]);
+  });
+});
+
+describe('other holdings for the bottom of the sheet', () => {
+  it('lists property, pension, shares and other, live ones only, with their value, date and a note', () => {
+    const list = otherHoldings({
+      assets: [
+        {
+          id: 'p',
+          owner_id: 'o1',
+          type: 'property',
+          status: 'active',
+          nickname: 'Flat',
+          label: 'Flat in Pune',
+        },
+        {
+          id: 'n',
+          owner_id: 'o2',
+          type: 'nps',
+          status: 'active',
+          nickname: 'NPS Tier 1',
+          label: null,
+        },
+        {
+          id: 's',
+          owner_id: 'o1',
+          type: 'stock',
+          status: 'closed',
+          nickname: 'Old demat',
+          label: null,
+        },
+        {
+          id: 'b',
+          owner_id: 'o1',
+          type: 'bank_account',
+          status: 'active',
+          nickname: 'HDFC',
+          label: null,
+        },
+      ],
+      valueOf: new Map([['n', 612_000]]),
+      latest: new Map([
+        ['p', { amount: 8_500_000, asOf: '2026-04-01' }],
+        ['n', { amount: 600_000, asOf: '2026-10-31' }],
+      ]),
+      ownerName: new Map([
+        ['o1', 'Ravi'],
+        ['o2', 'Asha'],
+      ]),
+      propertyLeftOut: true,
+    });
+    expect(list).toEqual([
+      {
+        kind: 'Property',
+        name: 'Flat in Pune',
+        owner: 'Ravi',
+        value: 8_500_000,
+        asOf: '2026-04-01',
+        note: 'Not counted in net worth (Settings)',
+      },
+      {
+        kind: 'Pension / NPS',
+        name: 'NPS Tier 1',
+        owner: 'Asha',
+        value: 612_000,
+        asOf: '2026-10-31',
+        note: 'Estimated today; last recorded ₹6,00,000',
+      },
+    ]);
   });
 });

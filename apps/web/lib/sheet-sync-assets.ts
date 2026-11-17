@@ -4,7 +4,7 @@
  * still owes), so the sheet always gets what the screen shows.
  */
 import type { AssetRow, BankBlock, BankRow } from '@fwos/core';
-import type { SyncAsset } from '@fwos/ingest';
+import type { OtherHolding, SyncAsset } from '@fwos/ingest';
 import type { ForeignLine } from './accounts-summary';
 import type { LoanLine } from './others-summary';
 
@@ -201,4 +201,49 @@ export function mergedFundAssets(
       loan: null,
     };
   });
+}
+
+/** The kinds of holding the register has no line for, and the word the sheet's block at the bottom uses for each. */
+const OTHER_KIND: Record<string, string> = {
+  property: 'Property',
+  nps: 'Pension / NPS',
+  stock: 'Shares',
+  other: 'Other',
+};
+/** Ended holdings are not listed. */
+const ENDED = new Set(['closed', 'matured', 'renewed', 'gifted', 'merged', 'sold']);
+
+/**
+ * Property, pension and NPS, shares and other holdings for the block at the bottom of the Google Sheet: what the app counts each at
+ * today, the day of its last recorded value, and a note when it is left out of net worth (property, by the Settings switch).
+ */
+export function otherHoldings(src: {
+  assets: Pick<AssetRow, 'id' | 'owner_id' | 'type' | 'status' | 'nickname' | 'label'>[];
+  /** the app's figure for today (the estimate rolled forward from the last value) */
+  valueOf: Map<string, number | null>;
+  /** the last recorded value of each asset, and its day */
+  latest: Map<string, { amount: number; asOf: string }>;
+  ownerName: Map<string, string>;
+  /** property is not counted in net worth (Settings > Money rules) */
+  propertyLeftOut: boolean;
+}): OtherHolding[] {
+  return src.assets
+    .filter((a) => a.type in OTHER_KIND && !ENDED.has(a.status))
+    .map((a) => {
+      const last = src.latest.get(a.id) ?? null;
+      const value = src.valueOf.get(a.id) ?? last?.amount ?? null;
+      return {
+        kind: OTHER_KIND[a.type]!,
+        name: (a.label ?? '').trim() || a.nickname,
+        owner: src.ownerName.get(a.owner_id) ?? '',
+        value,
+        asOf: last?.asOf ?? null,
+        note:
+          a.type === 'property' && src.propertyLeftOut
+            ? 'Not counted in net worth (Settings)'
+            : value !== null && last && Math.abs(value - last.amount) >= 1
+              ? `Estimated today; last recorded ₹${Math.round(last.amount).toLocaleString('en-IN')}`
+              : null,
+      };
+    });
 }

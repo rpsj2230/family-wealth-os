@@ -20,6 +20,7 @@ import {
   type GridCell,
   type SheetGrid,
 } from './sheet-grid';
+import { planOtherHoldings, type OtherHolding } from './sheet-others';
 import {
   classifyRegisterRow,
   fdNumberIn,
@@ -96,6 +97,8 @@ export interface SyncOptions {
    * is removed. Absent: there are none (a plan made from a grid alone).
    */
   merges?: string[] | null;
+  /** what the register has no line for (property, pension, shares, other): written to the app's block at the bottom of the tab */
+  others?: readonly OtherHolding[];
 }
 
 // ----------------------------------------------------------------------------------------------
@@ -172,6 +175,8 @@ export interface SyncPlan {
   removals: number[];
   /** in the app but not in the sheet, and not added */
   placeByHand: NeedsPlacing[];
+  /** the block at the bottom with property, pension, shares and other holdings; null when there is nothing to show */
+  others: { start: number; lines: number; total: number; changed: number } | null;
   counts: {
     updated: number;
     unchanged: number;
@@ -1315,10 +1320,16 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
   inserts.sort((x, y) => x.anchor - y.anchor);
   rowPlans.sort((x, y) => x.row - y.row);
 
+  // the block below everything with what the register has no line for; counted apart from the register's lines
+  const others = opts.others
+    ? planOtherHoldings(grid, opts.others, { firstRow: end + 1, toFinal: finalRow })
+    : null;
+  if (others) writes.push(...others.writes);
+
   const count = (s: RowStatus) => rowPlans.filter((p) => p.status === s).length;
   return {
     registerEnd: finalRow(end) + 0,
-    rows: rowPlans,
+    rows: [...rowPlans, ...(others?.rows ?? [])],
     writes,
     inserts,
     dateFormats,
@@ -1328,6 +1339,14 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
       .map((p) => p.row)
       .sort((a, b) => b - a),
     placeByHand,
+    others: others
+      ? {
+          start: others.start,
+          lines: others.lines,
+          total: others.total,
+          changed: others.rows.filter((r) => r.status !== 'same').length,
+        }
+      : null,
     counts: {
       updated: count('update'),
       unchanged: count('same'),
@@ -1450,6 +1469,10 @@ export function describePlan(p: SyncPlan): string {
   if (p.counts.closed) bits.push(`${p.counts.closed} closed in the app, still in the sheet`);
   if (p.counts.unmatched) bits.push(`${p.counts.unmatched} not matched`);
   if (p.placeByHand.length) bits.push(`${p.placeByHand.length} to place by hand`);
+  if (p.others)
+    bits.push(
+      `other holdings at the bottom (row ${p.others.start}): ${p.others.lines} line${p.others.lines === 1 ? '' : 's'}, ${p.others.changed === 0 ? 'already right' : `${p.others.changed} to write`}`,
+    );
   return bits.join(', ');
 }
 

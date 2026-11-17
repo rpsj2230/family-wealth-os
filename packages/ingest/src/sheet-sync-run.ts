@@ -31,6 +31,7 @@ import {
   type SyncOptions,
   type SyncPlan,
 } from './sheet-sync';
+import type { OtherHolding } from './sheet-others';
 
 /** The columns of the sheet that are read: the register and the summary blocks to its right end at AB. */
 const LAST_COLUMN = 'AD';
@@ -46,6 +47,8 @@ export interface SyncApp {
   assets: SyncAsset[];
   owners: string[];
   defaultOwner: string;
+  /** property, pension, shares and other holdings: the app's block at the bottom of the tab */
+  others?: OtherHolding[];
 }
 
 export interface SyncRunInput {
@@ -159,9 +162,11 @@ const optionsOf = (app: SyncApp, config: SyncConfig): SyncOptions => ({
   defaultOwner: app.defaultOwner,
   firstRow: config.firstRow,
   lastRow: config.lastRow,
+  ...(app.others ? { others: app.others } : {}),
 });
 
-const readRows = (tab: TabInfo, config: SyncConfig) => Math.min(tab.rows, config.lastRow * 2);
+// the register and well below it, so the app's block at the bottom (and whatever is under the register) is read too
+const readRows = (tab: TabInfo, config: SyncConfig) => Math.min(tab.rows, config.lastRow * 2 + 200);
 
 const NOT_THE_LAYOUT = (title: string) =>
   `The tab “${title}” does not look like the usual layout: none of its lines between the first and last row could be read as a deposit, balance, fund or loan. Open it, check that column E holds dates, Cash-NRE/Cash-NRO, Cash SG or SIP goals as before, and try again.`;
@@ -330,7 +335,15 @@ async function sync(input: SyncRunInput): Promise<SyncView> {
   }
   if (structure.length > 0) await api.batchUpdate(spreadsheetId, structure);
 
-  // 4. the values
+  // 4. the values; the tab is first made long enough for the block at the bottom
+  const lowest = plan.writes.reduce((m, w) => Math.max(m, Number(/\d+$/.exec(w.ref)?.[0] ?? 0)), 0);
+  const rowsNow = tab.rows + plan.inserts.reduce((n, i) => n + i.count, 0);
+  if (lowest > rowsNow)
+    await api.batchUpdate(spreadsheetId, [
+      {
+        appendDimension: { sheetId: tab.sheetId, dimension: 'ROWS', length: lowest - rowsNow + 5 },
+      },
+    ]);
   if (plan.writes.length > 0)
     await api.writeValues(
       spreadsheetId,

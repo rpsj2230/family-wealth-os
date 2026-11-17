@@ -40,6 +40,13 @@ export {
   type SheetSyncErrorCode,
 } from './gsheet-client';
 export { EMPTY_CELL, SheetGrid, type GridCell } from './sheet-grid';
+export {
+  OTHERS_MARK,
+  OTHERS_TITLE,
+  orderHoldings,
+  planOtherHoldings,
+  type OtherHolding,
+} from './sheet-others';
 export { formatMonthTitle, monthIn, parseMonthTitle, type YearMonth } from './sheet-months';
 export {
   describePlan,

@@ -6,7 +6,13 @@ import { foreignLines } from './accounts-summary';
 import type { Ctx } from './data';
 import { loanLines } from './others-summary';
 import { loadPortfolio } from './portfolio-data';
-import { buildSyncAssets, mergedFundAssets, type MergedFundRow } from './sheet-sync-assets';
+import { latestObservations } from '@fwos/core';
+import {
+  buildSyncAssets,
+  mergedFundAssets,
+  otherHoldings,
+  type MergedFundRow,
+} from './sheet-sync-assets';
 import type { SheetSyncInfo } from './sheet-sync-status';
 
 type Supabase = Ctx['supabase'];
@@ -113,6 +119,19 @@ export async function loadSyncApp(
       ],
       owners: names.length > 0 ? names : [...ownerName.values()],
       defaultOwner: names[0] ?? [...ownerName.values()][0] ?? '',
+      // property, pension, shares and other holdings: the app's block at the bottom of the tab
+      others: otherHoldings({
+        assets: assetRows,
+        valueOf,
+        latest: new Map(
+          [...latestObservations(obsRows)].map(([id, o]) => [
+            id,
+            { amount: Number(o.amount), asOf: o.as_of },
+          ]),
+        ),
+        ownerName,
+        propertyLeftOut: !settings.config.capital.countProperty,
+      }),
     },
     config: settings.config.sheetSync,
   };
