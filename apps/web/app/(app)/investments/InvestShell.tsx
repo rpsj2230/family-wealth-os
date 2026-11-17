@@ -287,10 +287,10 @@ export function InvestShell({
         keep={who ? { p: who } : {}}
         tabs={[
           { key: 'overview', label: 'Overview' },
-          { key: 'performance', label: 'Performance' },
-          { key: 'valuation', label: 'Value by period' },
           { key: 'funds', label: 'Funds' },
           { key: 'transactions', label: 'Transactions' },
+          { key: 'performance', label: 'Performance' },
+          { key: 'valuation', label: 'Value by period' },
           { key: 'breakdown', label: 'Breakdown' },
           { key: 'update', label: 'Update funds' },
           { key: 'match', label: 'Match funds', badge: noPrice },

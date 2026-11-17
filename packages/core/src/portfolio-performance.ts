@@ -84,7 +84,9 @@ export function fundsPeriods(funds: PerfFundIn[]): {
   periods: PerfPeriod[];
   estimatedSince: string | null;
 } {
-  const value: IndexPoint[] = combineSeries(funds.map((f) => f.perf)).map((p) => ({
+  // a fund with no valued day is left out altogether, its money included: counting only its money would read as a loss
+  const shown = funds.filter((f) => f.perf.length > 0);
+  const value: IndexPoint[] = combineSeries(shown.map(fromFirstFlow)).map((p) => ({
     date: p.date,
     value: p.value,
   }));
@@ -101,10 +103,35 @@ export function fundsPeriods(funds: PerfFundIn[]): {
   return {
     periods: chainPeriods(
       value,
-      funds.flatMap((f) => f.flows),
+      shown.flatMap((f) => f.flows),
     ),
     estimatedSince: est ?? null,
   };
+}
+
+/**
+ * A fund's values from the day money first went in. Its valued days can start later than its first purchase (a fund bought on 4 Nov
+ * first valued on the next Sunday, or only once a statement brings its units): between the two it is worth, as far as is known, the
+ * money put in so far. Without these days the purchase would count in the periods before its value appears, as a loss as large as
+ * the purchase, and in the period where it appears as a gain as large: a week of "+37%" after a month of "−29%". So the money put in
+ * stands for the value until the first real valuation, and only the price move from there on is a gain.
+ */
+export function fromFirstFlow(f: Pick<PerfFundIn, 'perf' | 'flows'>): SeriesPoint[] {
+  const first = f.perf[0]?.date;
+  if (!first) return f.perf;
+  const before = f.flows
+    .filter((x) => x.date < first && x.amount !== 0 && Number.isFinite(x.amount))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (before.length === 0) return f.perf;
+  const points: SeriesPoint[] = [];
+  let net = 0;
+  for (const x of before) {
+    net += x.amount;
+    const p: SeriesPoint = { date: x.date, value: Math.max(0, net), invested: Math.max(0, net) };
+    if (points.at(-1)?.date === x.date) points[points.length - 1] = p;
+    else points.push(p);
+  }
+  return [...points, ...f.perf];
 }
 
 const sumGain = (periods: PerfPeriod[], from: string, to: string): PeriodGain => {

@@ -80,3 +80,52 @@ describe('portfolioPerformance', () => {
     expect(p.whatIf!.coverage).toBe(1);
   });
 });
+
+describe('a fund valued only some days after it was bought', () => {
+  // one fund held all along, flat at 50 lakh; a second bought for 11 lakh on 4 Nov and first valued on 17 Nov at 11.1 lakh
+  const days = ['2026-09-30', '2026-10-31', '2026-11-08', '2026-11-10', '2026-11-15', '2026-11-17'];
+  const held: PerfFundIn = {
+    assetId: 'held',
+    perf: days.map((date) => ({ date, value: 5_000_000, invested: 5_000_000 })),
+    flows: [{ date: '2026-01-02', amount: 5_000_000 }],
+    flowsEstimated: false,
+    value: 5_000_000,
+  };
+  const late: PerfFundIn = {
+    assetId: 'late',
+    perf: [{ date: '2026-11-17', value: 1_110_000, invested: 1_100_000 }],
+    flows: [{ date: '2026-11-04', amount: 1_100_000 }],
+    flowsEstimated: false,
+    value: 1_110_000,
+  };
+
+  it('counts the purchase as money in, not as a loss and then a gain: the return and the rupees agree', () => {
+    const p = portfolioPerformance({
+      funds: [held, late],
+      today: '2026-11-17',
+      cfg: CFG,
+      benchmark: [],
+    });
+    const row = (k: string) => p.profile.trailing.find((t) => t.def.key === k)!.r!;
+    // the only real gain is the 10,000 the new fund rose after it was bought
+    expect(p.periodGains['1w']!.gain).toBeCloseTo(10_000, 0);
+    expect(p.periodGains['all']!.gain).toBeCloseTo(10_000, 0);
+    // and the time-weighted return is small and of the same sign, not +37% or −29%
+    for (const k of ['1w', 'all']) {
+      expect(Math.abs(row(k).absolute)).toBeLessThan(0.01);
+      expect(row(k).absolute).toBeGreaterThan(0);
+    }
+    // no period reads as a loss
+    expect(p.periods.every((x) => x.gain >= -1)).toBe(true);
+  });
+
+  it('leaves out a fund that has no valued day at all, its money included', () => {
+    const p = portfolioPerformance({
+      funds: [held, { ...late, perf: [] }],
+      today: '2026-11-17',
+      cfg: CFG,
+      benchmark: [],
+    });
+    expect(p.periods.every((x) => Math.abs(x.gain) < 1)).toBe(true);
+  });
+});

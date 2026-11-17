@@ -2,6 +2,7 @@
 import { after } from 'next/server';
 import { runInboxJob } from '@/lib/jobs/inbox';
 import { runStatementsJob } from '@/lib/jobs/statements';
+import { logPerfCheck } from '@/lib/jobs/perf-check';
 import { claimJob, jobCaller, jobDb, releaseJob } from '@/lib/jobs/caller';
 
 /**
@@ -46,6 +47,12 @@ export async function GET(request: Request) {
       await runStatementsJob({ db, gmail: { user, pass }, log: (line) => console.log(line) });
     } catch (e) {
       console.error(`fund statements: the job failed: ${(e as Error).message}`);
+    }
+    // a short-lived check of the Performance tab's figures (totals and counts only)
+    try {
+      await logPerfCheck(db, (line) => console.log(line));
+    } catch (e) {
+      console.error(`perf check failed: ${(e as Error).message}`);
     } finally {
       await releaseJob(db, 'inbox');
     }
