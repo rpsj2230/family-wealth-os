@@ -128,6 +128,78 @@ export function describeRead(
 }
 
 /** Searches the mailbox, reads the new statements oldest first and records each. A failure on one message never stops the others. */
+/** A message whose envelope says it may be a statement: from an allowed sender, or forwarded by you. */
+export interface StatementCandidate {
+  head: MailHead;
+  /** its Message-ID (or a stand-in made from its number) */
+  id: string;
+  via: 'registrar' | 'forward';
+  registrar: string;
+}
+
+export interface StatementSearch {
+  /** oldest first */
+  candidates: StatementCandidate[];
+  /** statement mail that is not read and whose reason is to be noted (too large, failed the sender check) */
+  ignored: { head: MailHead; id: string; reason: string }[];
+}
+
+/**
+ * The statement mail since `cfg.since`: one server-side search per allowed sender and per forwarding address of yours, then each
+ * message judged from its envelope alone (nothing is downloaded). The one place that decides which e-mails are statements: the
+ * automatic scan (below) and the check on the Monthly update page both use it.
+ */
+export async function findStatementMail(
+  mail: MailboxReader,
+  cfg: Pick<ScanConfig, 'senders' | 'ownAddresses' | 'since' | 'maxBytes'>,
+): Promise<StatementSearch> {
+  const uids = new Set<number>();
+  for (const q of searchPlan(cfg.senders, cfg.ownAddresses, cfg.since))
+    for (const uid of await mail.search(q)) uids.add(uid);
+  const heads = await mail.heads([...uids]);
+  const rules = { senders: cfg.senders, ownAddresses: cfg.ownAddresses, maxBytes: cfg.maxBytes };
+  const out: StatementSearch = { candidates: [], ignored: [] };
+  for (const head of oldestFirst(heads)) {
+    const d = judgeHead(head, rules);
+    const id = head.messageId ?? `uid-${head.uid}@all-mail`;
+    if (d.kind === 'ignore') {
+      if (d.record) out.ignored.push({ head, id, reason: d.reason });
+      continue;
+    }
+    out.candidates.push({ head, id, via: d.via, registrar: d.registrar });
+  }
+  return out;
+}
+
+/**
+ * The PDFs of a downloaded statement message and who really sent it: a forward is judged by the original sender written inside it.
+ * A problem in one line when there is nothing to read.
+ */
+export function statementPdfs(
+  c: StatementCandidate,
+  msg: FullMessage,
+  cfg: Pick<ScanConfig, 'senders' | 'maxBytes'>,
+):
+  | { registrar: string; from: string; pdfs: FullMessage['attachments'] }
+  | { problem: string; forward: boolean } {
+  let registrar = c.registrar;
+  let from = msg.from;
+  if (c.via === 'forward') {
+    const fw = forwardedRegistrar(msg.subject, msg.text, cfg.senders);
+    if (!fw)
+      return {
+        problem: 'A forwarded PDF, but the original sender is not an allowed one.',
+        forward: true,
+      };
+    registrar = fw.registrar;
+    from = fw.address;
+  }
+  const pdfs = msg.attachments.filter((a) => a.content.length <= cfg.maxBytes);
+  if (pdfs.length === 0)
+    return { problem: 'No PDF within the size limit was found in the message.', forward: false };
+  return { registrar, from, pdfs };
+}
+
 export async function runStatementScan(
   mail: MailboxReader,
   io: StatementIo,
@@ -144,55 +216,43 @@ export async function runStatementScan(
     lines: [],
   };
 
-  // 1. the server does the filtering: one search per sender and per forwarding address, always limited by date
-  const uids = new Set<number>();
-  for (const q of searchPlan(cfg.senders, cfg.ownAddresses, cfg.since))
-    for (const uid of await mail.search(q)) uids.add(uid);
-  const heads = await mail.heads([...uids]);
-
-  // 2. from the envelopes alone: which are candidates, which are to be noted, which are not statement mail at all
-  const rules = { senders: cfg.senders, ownAddresses: cfg.ownAddresses, maxBytes: cfg.maxBytes };
-  type Candidate = { head: MailHead; id: string; via: 'registrar' | 'forward'; registrar: string };
-  const candidates: Candidate[] = [];
-  for (const head of oldestFirst(heads)) {
-    const d = judgeHead(head, rules);
-    const id = head.messageId ?? `uid-${head.uid}@all-mail`;
-    if (d.kind === 'ignore') {
-      if (!d.record) continue;
-      report.considered++;
-      const seen = await io.seen(id);
-      if (seen) {
-        report.skipped++;
-        continue;
-      }
-      await io.record({
-        messageId: id,
-        receivedOn: isoDay(head.date),
-        fromDomain: senderDomain(head.from),
-        subject: head.subject.slice(0, 300),
-        outcome: 'ignored',
-        reason: d.reason,
-        reading: null,
-        assetId: null,
-        bodyText: '',
-      });
-      report.problems++;
-      report.found++;
-      report.items.push({
-        date: isoDay(head.date),
-        registrar: 'Unknown',
-        person: null,
-        outcome: 'ignored',
-        text: d.reason,
-      });
-      report.lines.push(
-        `ignored: ${senderDomain(head.from)} "${head.subject.slice(0, 80)}" (${d.reason})`,
-      );
+  // 1–2. the server does the filtering; then the envelopes alone say which are candidates and which are to be noted
+  const found = await findStatementMail(mail, cfg);
+  for (const x of found.ignored) {
+    const head = x.head;
+    report.considered++;
+    const seen = await io.seen(x.id);
+    if (seen) {
+      report.skipped++;
       continue;
     }
-    report.considered++;
-    candidates.push({ head, id, via: d.via, registrar: d.registrar });
+    await io.record({
+      messageId: x.id,
+      receivedOn: isoDay(head.date),
+      fromDomain: senderDomain(head.from),
+      subject: head.subject.slice(0, 300),
+      outcome: 'ignored',
+      reason: x.reason,
+      reading: null,
+      assetId: null,
+      bodyText: '',
+    });
+    report.problems++;
+    report.found++;
+    report.items.push({
+      date: isoDay(head.date),
+      registrar: 'Unknown',
+      person: null,
+      outcome: 'ignored',
+      text: x.reason,
+    });
+    report.lines.push(
+      `ignored: ${senderDomain(head.from)} "${head.subject.slice(0, 80)}" (${x.reason})`,
+    );
   }
+  type Candidate = StatementCandidate;
+  const candidates = found.candidates;
+  report.considered += candidates.length;
 
   // 3. skip what was handled before (a failed one is tried again when asked), then keep the oldest up to the limit
   const todo: Candidate[] = [];
@@ -224,38 +284,20 @@ export async function runStatementScan(
         report.lines.push(`gone: ${c.id}`);
         continue;
       }
-      let registrar = c.registrar;
-      let from = msg.from;
-      if (c.via === 'forward') {
-        const fw = forwardedRegistrar(msg.subject, msg.text, cfg.senders);
-        if (!fw) {
-          await io.record({
-            ...base,
-            outcome: 'ignored',
-            reason: 'A forwarded PDF, but the original sender is not an allowed one.',
-            reading: null,
-            assetId: null,
-            bodyText: emailExcerpt(msg.text),
-          });
-          report.skipped++;
-          continue;
-        }
-        registrar = fw.registrar;
-        from = fw.address;
-      }
-      const pdfs = msg.attachments.filter((a) => a.content.length <= cfg.maxBytes);
-      if (pdfs.length === 0) {
+      const got = statementPdfs(c, msg, cfg);
+      if ('problem' in got) {
         await io.record({
           ...base,
           outcome: 'ignored',
-          reason: 'No PDF within the size limit was found in the message.',
+          reason: got.problem,
           reading: null,
           assetId: null,
-          bodyText: '',
+          bodyText: got.forward ? emailExcerpt(msg.text) : '',
         });
         report.skipped++;
         continue;
       }
+      const { registrar, from, pdfs } = got;
       report.found++;
       const res = await io.importPdf({ messageId: c.id, receivedOn, from, attachments: pdfs });
       const text = describeRead(registrar, res, cfg.kind);

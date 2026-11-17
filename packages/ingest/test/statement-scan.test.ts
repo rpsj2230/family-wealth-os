@@ -355,6 +355,7 @@ describe('no AI on this path', () => {
       rules: read('../src/statement-mail.ts'),
       open: read('../src/cas-open.ts'),
       job: read('../../../apps/web/lib/jobs/statements.ts'),
+      check: read('../../../apps/web/lib/fund-mail.ts'),
       worker: read('../../../workers/src/statements.ts'),
     };
     for (const [name, src] of Object.entries(files)) {
@@ -371,6 +372,15 @@ describe('no AI on this path', () => {
     // the job (on the site, and from GitHub by hand) opens the mailbox read-only and uses only the three reading calls of the connection
     expect(files.job).toMatch(/getMailboxLock\(path, \{ readOnly: true \}\)/);
     expect(files.worker).toMatch(/runStatementsJob/);
+    // the Monthly update check finds statements with the same function as the scan, and opens the mailbox only through the job's
+    // read-only helper: no search or judging of its own, no connection of its own
+    expect(files.scan).toMatch(/await findStatementMail\(mail, cfg\)/);
+    expect(files.check).toMatch(/findStatementMail\(/);
+    expect(files.check).toMatch(/statementPdfs\(/);
+    expect(files.check).toMatch(/withStatementMailbox\(/);
+    expect(files.check).not.toMatch(
+      /searchPlan|judgeHead|forwardedRegistrar|new ImapFlow|client\./,
+    );
     expect(files.worker).not.toMatch(/ImapFlow/);
     const used = [...files.job.matchAll(/client\.(\w+)\(/g)].map((m) => m[1]);
     expect([...new Set(used)].sort()).toEqual([

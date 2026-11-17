@@ -16,15 +16,12 @@ import {
   previewCasPdf,
 } from '@fwos/data';
 import {
-  forwardedRegistrar,
-  judgeHead,
-  oldestFirst,
-  searchPlan,
+  findStatementMail,
   senderDomain,
   sinceDate,
-  type FullMessage,
+  statementPdfs,
   type MailboxReader,
-  type MailHead,
+  type StatementCandidate,
 } from '@fwos/ingest';
 import { ownAddresses, withStatementMailbox } from './jobs/statements';
 
@@ -53,13 +50,6 @@ export interface FundMailCheck {
   statements: FoundStatement[];
 }
 
-interface Candidate {
-  head: MailHead;
-  id: string;
-  via: 'registrar' | 'forward';
-  registrar: string;
-}
-
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 
 /** The settings the scan uses, and the household's own addresses (forwards from them count). */
@@ -73,49 +63,20 @@ async function scanRules(db: SupabaseClient, hh: string) {
   };
 }
 
-/** The statement mail from allowed senders (or forwarded by you) since `since`, oldest first, judged from its envelope alone. */
+/** The statement mail since `since`: the same search and envelope checks as the automatic scan (findStatementMail). */
 async function candidates(
   mail: MailboxReader,
   rules: { senders: readonly string[]; own: string[]; maxBytes: number },
   since: Date,
-): Promise<Candidate[]> {
-  const uids = new Set<number>();
-  for (const q of searchPlan(rules.senders, rules.own, since))
-    for (const uid of await mail.search(q)) uids.add(uid);
-  const out: Candidate[] = [];
-  for (const head of oldestFirst(await mail.heads([...uids]))) {
-    const d = judgeHead(head, {
+): Promise<StatementCandidate[]> {
+  return (
+    await findStatementMail(mail, {
       senders: rules.senders,
       ownAddresses: rules.own,
       maxBytes: rules.maxBytes,
-    });
-    if (d.kind !== 'read') continue;
-    out.push({
-      head,
-      id: head.messageId ?? `uid-${head.uid}@all-mail`,
-      via: d.via,
-      registrar: d.registrar,
-    });
-  }
-  return out;
-}
-
-/** The PDFs of a downloaded message, with the registrar it really comes from (a forward is judged by its original sender). */
-function statementPdfs(
-  c: Candidate,
-  msg: FullMessage,
-  senders: readonly string[],
-  maxBytes: number,
-): { registrar: string; pdfs: FullMessage['attachments'] } | { problem: string } {
-  let registrar = c.registrar;
-  if (c.via === 'forward') {
-    const fw = forwardedRegistrar(msg.subject, msg.text, senders);
-    if (!fw) return { problem: 'A forwarded PDF whose original sender is not an allowed one.' };
-    registrar = fw.registrar;
-  }
-  const pdfs = msg.attachments.filter((a) => a.content.length <= maxBytes);
-  if (pdfs.length === 0) return { problem: 'No PDF within the size limit in this message.' };
-  return { registrar, pdfs };
+      since,
+    })
+  ).candidates;
 }
 
 /** What is recorded for these messages already: Message-ID → outcome. */
@@ -177,7 +138,7 @@ export async function checkFundMail(
       opened++;
       const msg = await mail.download(c.head.uid);
       if (!msg) continue;
-      const got = statementPdfs(c, msg, rules.sm.senders, rules.maxBytes);
+      const got = statementPdfs(c, msg, { senders: rules.sm.senders, maxBytes: rules.maxBytes });
       if ('problem' in got) {
         statements.push({ ...base, applied: false, people: [], problem: got.problem });
         continue;
@@ -256,7 +217,7 @@ export async function applyFundMail(
         out.push({ id: c.id, date, outcome: 'gone', text: 'The e-mail is no longer there.' });
         continue;
       }
-      const got = statementPdfs(c, msg, rules.sm.senders, rules.maxBytes);
+      const got = statementPdfs(c, msg, { senders: rules.sm.senders, maxBytes: rules.maxBytes });
       if ('problem' in got) {
         out.push({ id: c.id, date, outcome: 'failed', text: got.problem });
         continue;
