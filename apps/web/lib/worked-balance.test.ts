@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { workedBalances } from './worked-balance';
+import { statementAnchors, workedBalances } from './worked-balance';
 
 describe('a balance worked out for a line that came without one', () => {
   it('is the balance before it plus its amount, account by account, in date order', () => {
@@ -27,5 +27,45 @@ describe('a balance worked out for a line that came without one', () => {
       { id: 'c', date: '2026-11-05', amount: 2_45_376.8, balance: null },
     ]);
     expect(w.size).toBe(0);
+  });
+
+  it("works from a statement's printed opening and closing when its lines lost their balances", () => {
+    const anchors = statementAnchors([
+      {
+        asset_id: 'x',
+        from_on: '2026-08-01',
+        to_on: '2026-10-31',
+        opening: '8494968.93',
+        closing: 4710487.93,
+      },
+    ]);
+    const w = workedBalances(
+      [
+        { id: 'n', date: '2026-11-16', amount: 9_32_742, balance: null, acct: 'x' },
+        { id: 'm', date: '2026-11-03', amount: -7_50_000, balance: null, acct: 'x' },
+        { id: 'o', date: '2026-10-31', amount: 24_899, balance: null, acct: 'x' },
+        { id: 'a', date: '2026-08-31', amount: 45_878, balance: null, acct: 'x' },
+      ],
+      (l) => l.acct,
+      35,
+      anchors,
+    );
+    // from the opening on 1 Aug
+    expect(w.get('a')).toBe(85_40_846.93);
+    // the closing on 31 Oct counts after that day's lines
+    expect(w.get('m')).toBe(39_60_487.93);
+    expect(w.get('n')).toBe(48_93_229.93);
+  });
+
+  it('stops at a gap longer than the window and does not start again from an old balance', () => {
+    const w = workedBalances([
+      { id: 'a', date: '2026-01-31', amount: 0, balance: 100 },
+      { id: 'b', date: '2026-02-10', amount: 5, balance: null },
+      { id: 'c', date: '2026-04-30', amount: 5, balance: null },
+      { id: 'd', date: '2026-05-02', amount: 5, balance: null },
+    ]);
+    expect(w.get('b')).toBe(105);
+    expect(w.has('c')).toBe(false);
+    expect(w.has('d')).toBe(false);
   });
 });

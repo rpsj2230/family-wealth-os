@@ -10,6 +10,7 @@ import { FundDetailPanel } from '@/components/FundDetailPanel';
 import { HistoryLine } from '@/components/HistoryLine';
 import { EditButton } from '@/components/QuickEdit';
 import { QuickEditHost } from '@/components/QuickEditHost';
+import { statementAnchors } from '@/lib/worked-balance';
 import { StatementLines } from '@/components/StatementLines';
 import { loadAssetDetail } from '@/lib/detail-data';
 import { loadContext } from '@/lib/data';
@@ -379,15 +380,28 @@ async function AccountCheckSection({ id, label }: { id: string; label: string })
 }
 
 async function AccountTransactions({ id, fileName }: { id: string; fileName: string }) {
-  const { count } = await (
-    await loadContext()
-  ).supabase
+  const { supabase } = await loadContext();
+  const { count } = await supabase
     .from('statement_lines')
     .select('id', { count: 'exact', head: true })
     .eq('asset_id', id);
   if (!count) return null;
-  const lines = accountLines((await loadTrailContext()).data, id);
-  return <StatementLines assetId={id} lines={lines} fileName={fileName} />;
+  const [t, st] = await Promise.all([
+    loadTrailContext(),
+    supabase
+      .from('bank_statements')
+      .select('asset_id, from_on, to_on, opening, closing')
+      .eq('asset_id', id),
+  ]);
+  const lines = accountLines(t.data, id);
+  return (
+    <StatementLines
+      assetId={id}
+      lines={lines}
+      fileName={fileName}
+      printed={statementAnchors(st.data ?? [])}
+    />
+  );
 }
 
 /**

@@ -264,7 +264,9 @@ export async function saveBankStatement(
       free.set(k, ids.slice(1));
       return false;
     });
-    for (const { id, row } of replace) {
+    // a list without balances (copied from the bank's app) adds nothing to a line already on file: that line keeps its balance and
+    // its narration (a statement's, or the alert's fuller words)
+    for (const { id, row } of replace.filter((x) => x.row.balance !== null)) {
       const { error } = await db
         .from('statement_lines')
         .update({

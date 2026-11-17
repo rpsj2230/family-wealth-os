@@ -1,4 +1,4 @@
-import { workedBalances } from '@/lib/worked-balance';
+import { statementAnchors, workedBalances } from '@/lib/worked-balance';
 import { redirect } from 'next/navigation';
 import {
   categoryLabel,
@@ -298,6 +298,8 @@ export async function MovementsView({
                 asset: l.asset_id,
               })),
               (l) => l.asset,
+              35,
+              statementAnchors(statements.stored.statements),
             );
             return statements.stored.lines.map((l) => {
               const c = cls.get(l.id);
