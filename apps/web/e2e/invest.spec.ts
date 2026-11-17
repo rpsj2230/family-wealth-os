@@ -355,6 +355,82 @@ test.describe('Investments (public sample)', () => {
     await expect(txn.getByRole('status')).toContainText('nothing is saved');
   });
 
+  test('add a fund: the name is matched to its official scheme and the figures follow', async ({
+    page,
+  }) => {
+    await page.goto('/demo/investments');
+    await page.getByRole('button', { name: 'Add a fund' }).click();
+    const panel = page.getByRole('dialog');
+    await panel.getByLabel('Fund name').fill('Sample Nifty Midcap Index Growth Direct Plan');
+    const match = panel.getByTestId('af-match');
+    // the scheme, what kind of fund it is, its plan and option, and the latest official price, with no click
+    await expect(match).toContainText('Sample Nifty Midcap Index Fund');
+    await expect(panel.getByTestId('af-scheme-facts')).toContainText('Index');
+    await expect(panel.getByTestId('af-scheme-facts')).toContainText('Direct, Growth');
+    await expect(panel.getByTestId('af-scheme-facts')).toContainText('latest price');
+    // a start date and a SIP fill the amount invested, the units and the value
+    await panel.getByLabel('Started on').fill('2026-04-05');
+    await panel.getByLabel('SIP a month').fill('5000');
+    await expect(panel.getByTestId('af-estimate')).toContainText('Worked out from your SIP');
+    await expect(panel.getByLabel(/Amount invested/)).toHaveValue('35000');
+    await expect(panel.getByLabel(/Units held/)).not.toHaveValue('');
+    await expect(panel.getByLabel(/Current value/)).not.toHaveValue('');
+    // what was typed is never overwritten by a later lookup
+    await panel.getByLabel(/Current value/).fill('40000');
+    await panel.getByLabel('SIP a month').fill('6000');
+    await expect(panel.getByLabel(/Amount invested/)).toHaveValue('42000');
+    await expect(panel.getByLabel(/Current value/)).toHaveValue('40000');
+    await panel.getByLabel('Whose').selectOption({ label: 'Anil' });
+    await panel.getByRole('button', { name: 'Add the fund' }).click();
+    await expect(panel.getByRole('status')).toContainText('nothing is saved');
+  });
+
+  test('add a fund: a name that does not say Direct or Regular is not matched for you', async ({
+    page,
+  }) => {
+    await page.goto('/demo/investments');
+    await page.getByRole('button', { name: 'Add a fund' }).click();
+    const panel = page.getByRole('dialog');
+    await panel.getByLabel('Fund name').fill('Sample Nifty Midcap Index Fund');
+    await expect(panel.getByTestId('af-nomatch')).toContainText('Direct or Regular');
+    await panel.getByRole('button', { name: 'Choose the scheme' }).click();
+    await panel
+      .getByTestId('af-others')
+      .getByRole('button', { name: /Direct Plan/ })
+      .first()
+      .click();
+    await expect(panel.getByTestId('af-match')).toContainText('Sample Nifty Midcap Index Fund');
+    await expect(panel.getByLabel('Plan')).toHaveValue('direct');
+  });
+
+  test('add a transaction: the official price of the day and the units come by themselves', async ({
+    page,
+  }) => {
+    await page.goto('/demo/investments');
+    await page.getByRole('button', { name: 'Add a transaction' }).click();
+    const txn = page.getByRole('dialog');
+    await txn.getByLabel('Fund').selectOption({ label: 'Sample Flexi Cap Fund (Anil)' });
+    await expect(txn.getByLabel(/Price per unit/)).not.toHaveValue('');
+    await expect(txn.getByTestId('txn-navnote')).toContainText('official price');
+    // a Sunday has no price: the last day before it is used, and the note says so
+    await txn.getByLabel('Date').fill('2026-10-25');
+    await expect(txn.getByTestId('txn-navnote')).toContainText('last day on or before 2026-10-25');
+    await txn.getByLabel('Type').selectOption('sip');
+    await txn
+      .getByLabel(/Amount/)
+      .first()
+      .fill('5000');
+    await expect(txn.getByTestId('txn-navnote')).toContainText('buys about');
+    // the units are left for the database to work out: only the amount and the price are sent
+    await expect(txn.getByRole('button', { name: 'Add the transaction' })).toBeEnabled();
+    const price = await txn.getByLabel(/Price per unit/).inputValue();
+    await txn.getByLabel(/Price per unit/).fill('100');
+    await txn.getByLabel('Date').fill('2026-10-23');
+    // a new date asks for its own price: the typed one is replaced
+    await expect(txn.getByLabel(/Price per unit/)).not.toHaveValue('100');
+    expect(price).not.toBe('');
+  });
+
   test('transactions: every line of every fund, filtered, searched and exported', async ({
     page,
   }) => {

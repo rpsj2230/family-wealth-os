@@ -3,6 +3,9 @@
 import { revalidatePath } from 'next/cache';
 import { loadContext } from '@/lib/data';
 import type { AddFundPayload, FundSavePayload } from '@/lib/fund-edit';
+import { fetchJson } from '@/lib/fund-lookup-io';
+import { approveMatch } from '@/lib/scheme-approve';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { saveAccountDetails } from '../accounts/edit/actions';
 import { saveNominee } from '../accounts/actions';
 import { tagFundGoal } from './actions';
@@ -145,11 +148,24 @@ export async function addFund(p: AddFundPayload): Promise<EditResult & { assetId
   if (r.error) return { ok: false, message: clean(r.error.message) };
   const id = String(r.data);
   if (p.goalId) await tagFundGoal(id, p.goalId);
+  // matched while it was typed: the scheme is set and its price history stored, so the value follows the market from the first day
+  let matched = '';
+  if (typeof p.amfiCode === 'string' && /^\d{3,8}$/.test(p.amfiCode)) {
+    const m = await approveMatch(
+      { db: supabase as unknown as SupabaseClient, household: householdId, fetchJson },
+      id,
+      p.amfiCode,
+    );
+    matched = m.ok
+      ? ' It follows its official price.'
+      : ` It could not be matched yet: ${m.message}`;
+  }
   refresh(id);
   return {
     ok: true,
-    message:
-      'Fund added. Match it to its official scheme (Match funds) so its price follows the market.',
+    message: p.amfiCode
+      ? `Fund added.${matched}`
+      : 'Fund added. Match it to its official scheme (Match funds) so its price follows the market.',
     assetId: id,
   };
 }

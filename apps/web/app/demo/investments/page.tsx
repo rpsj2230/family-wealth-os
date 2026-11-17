@@ -18,7 +18,14 @@ import { DEMO_PEOPLE, DEMO_TODAY, demoView } from '@/lib/demo-funds';
 import { fundsPosition } from '@/lib/fund-holdings';
 import type { MatchRow } from '@/lib/match-data';
 import { demoUnmatched } from '@/lib/demo-match';
-import { sampleApproveCertain, sampleFinish, sampleSave, sampleSearch } from '../sample-actions';
+import {
+  sampleApproveCertain,
+  sampleFinish,
+  sampleLookup,
+  sampleNavOn,
+  sampleSave,
+  sampleSearch,
+} from '../sample-actions';
 
 export const metadata: Metadata = {
   title: 'Sample investments',
@@ -132,6 +139,7 @@ export default async function DemoInvestments({
         styles={styles}
         owners={PEOPLE}
         noPrice={noPrice}
+        lookups={{ lookup: sampleLookup, navOn: sampleNavOn, search: sampleSearch }}
         position={tab === 'valuation' ? fundsPosition(full) : undefined}
         earnedFy={who ? undefined : SAMPLE_EARNED_FY}
         taxFree={

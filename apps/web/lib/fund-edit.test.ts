@@ -232,6 +232,7 @@ describe('buildAddFund', () => {
       sipMonthly: 5000,
       planType: 'direct',
       goalId: '',
+      amfiCode: null,
     });
   });
 });
