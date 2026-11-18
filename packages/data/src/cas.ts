@@ -20,6 +20,7 @@ import { loadFundStates, type FundPosition } from './fund-state';
 import { loadSettings } from './settings';
 import { syncSipEstimates } from './sip-estimates';
 import { refreshBankFundSales } from './fund-bank-sale';
+import { repairFunds } from './fund-repair';
 
 const must = <T>(r: { data: T | null; error: { message: string } | null }, what: string): T => {
   if (r.error) throw new Error(`${what}: ${r.error.message}`);
@@ -575,6 +576,9 @@ export async function importCasPdf(
   // a sale estimated from a bank credit is set aside now that the statement has the exact sale: left in, the sale counts twice
   // until the next bank import or the daily job (a failure here leaves that to them)
   await refreshBankFundSales(db, hh).catch(() => null);
+  // the same transaction from a transactions file and this statement, counts and amounts invested the lines prove: put right at
+  // once, not only at the next mail check (a failure here leaves it to that check)
+  await repairFunds(db, hh, true).catch(() => null);
   const report = mergeReports(people.map((p) => p.report));
   const skippedLines = o.skipped.map(skippedLine);
   const partial = report.needsReview.length > 0;
@@ -630,8 +634,11 @@ export async function importFundCsv(
   const report = opts.apply
     ? await applyFundDiff(diff, io, opts.select ?? null, { today: opts.today })
     : null;
-  if (report)
+  if (report) {
     await syncSipEstimates(db, { householdId: hh, today: new Date(`${opts.today}T00:00:00Z`) });
+    // a file's lines a statement already has are set aside, and the counts the lines prove are taken, straight away
+    await repairFunds(db, hh, true).catch(() => null);
+  }
   return { ownerId, diff, notes: [...notes, ...statement.warnings], report };
 }
 
