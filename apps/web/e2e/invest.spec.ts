@@ -473,4 +473,14 @@ test.describe('Investments (public sample)', () => {
     await expect(page).toHaveURL(/id=f3/);
     await expect(page.getByRole('heading', { name: 'Sample Index Fund', level: 1 })).toBeVisible();
   });
+
+  test('a fund page lists what each folio holds', async ({ page }) => {
+    await page.goto('/demo/asset?kind=fund&id=f1');
+    const t = page.getByTestId('folio-table');
+    await expect(t).toBeVisible();
+    for (const col of ['Folio', 'Units', 'Current value', 'Profit', 'Transactions'])
+      await expect(t.getByRole('columnheader', { name: col })).toBeVisible();
+    await expect(t.locator('tbody tr')).toHaveCount(1);
+    await expect(t.locator('tbody th').first()).toContainText('…');
+  });
 });

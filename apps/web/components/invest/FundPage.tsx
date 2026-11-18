@@ -11,6 +11,7 @@ import {
   rebase,
   sipStatus,
   type ExplainSet,
+  type FolioHolding,
   type FundTaxPanel,
   type PlanSplit,
   type YearKind,
@@ -93,6 +94,110 @@ function xirrWords(
 }
 
 /** The holder's own money over each period: the value at the start, money in and out, the current value, the profit and the return. */
+/** What each folio of the fund holds, with a total row when there are several. */
+function FolioTable({ rows, fundUnits }: { rows: FolioHolding[]; fundUnits: number | null }) {
+  const sum = (pick: (r: FolioHolding) => number | null) =>
+    rows.every((r) => pick(r) !== null) ? rows.reduce((a, r) => a + (pick(r) ?? 0), 0) : null;
+  const units = rows.reduce((a, r) => a + r.units, 0);
+  const invested = sum((r) => r.invested);
+  const value = sum((r) => r.value);
+  const gain = value !== null && invested !== null ? value - invested : null;
+  const unitsText = (n: number) =>
+    n.toLocaleString('en-IN', { maximumFractionDigits: 3, minimumFractionDigits: 3 });
+  const off = fundUnits !== null && Math.abs(fundUnits - units) > 0.0015;
+  return (
+    <>
+      <div className="cmpwrap">
+        <table className="tbl lines cmp foliotbl" data-testid="folio-table">
+          <caption className="sr-only">What each folio of this fund holds</caption>
+          <thead>
+            <tr>
+              <th scope="col">Folio</th>
+              <th scope="col" className="num">
+                Units
+              </th>
+              <th scope="col" className="num">
+                {TERMS.invested.label}
+              </th>
+              <th scope="col" className="num">
+                {TERMS.currentValue.label}
+              </th>
+              <th scope="col" className="num">
+                Profit
+              </th>
+              <th scope="col">Transactions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={r.folio ?? `x${i}`}>
+                <th scope="row">
+                  {r.folio ? `…${r.folio}` : r.estimated ? 'Not on a statement yet' : 'No folio'}
+                  <span className="fl-s">
+                    {r.folio === null
+                      ? r.estimated
+                        ? 'assumed SIP instalments'
+                        : 'typed in'
+                      : r.units <= 0.0005
+                        ? 'all sold'
+                        : rows.length > 1
+                          ? `${formatPct(units > 0 ? r.units / units : 0, 0)} of the units`
+                          : ''}
+                  </span>
+                </th>
+                <td className="num" data-label="Units">
+                  {unitsText(r.units)}
+                </td>
+                <td className="num" data-label={TERMS.invested.label}>
+                  {r.invested === null ? '–' : formatInr(r.invested)}
+                </td>
+                <td className="num" data-label={TERMS.currentValue.label}>
+                  {r.value === null ? '–' : formatInr(r.value)}
+                </td>
+                <td className={`num ${tone(r.gain)}`} data-label="Profit">
+                  {r.gain === null ? '–' : rupees(r.gain)}
+                </td>
+                <td data-label="Transactions">
+                  {r.lines} transaction{r.lines === 1 ? '' : 's'} · {niceDate(r.firstOn)}
+                  {r.lastOn !== r.firstOn ? ` to ${niceDate(r.lastOn)}` : ''}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          {rows.length > 1 && (
+            <tfoot>
+              <tr className="sum">
+                <th scope="row">All folios</th>
+                <td className="num" data-label="Units">
+                  {unitsText(units)}
+                </td>
+                <td className="num" data-label={TERMS.invested.label}>
+                  {invested === null ? '–' : formatInr(invested)}
+                </td>
+                <td className="num" data-label={TERMS.currentValue.label}>
+                  {value === null ? '–' : formatInr(value)}
+                </td>
+                <td className={`num ${tone(gain)}`} data-label="Profit">
+                  {gain === null ? '–' : rupees(gain)}
+                </td>
+                <td />
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+      <p className="small muted">
+        Each folio&apos;s units are its own running balance on the fund statement (or its
+        transactions); invested is the cost of the units still held in it, oldest sold first; value
+        is at the latest price.
+        {off
+          ? ` The folios add up to ${unitsText(units)} units; the fund's unit count on file is ${unitsText(fundUnits!)} (see the data check).`
+          : ''}
+      </p>
+    </>
+  );
+}
+
 function OwnPeriods({ rows }: { rows: FundReturns['own'] }) {
   return (
     <div className="cmpwrap">
@@ -980,6 +1085,19 @@ export function FundPage({
       {tab === 'overview' && (
         <>
           {addsUp}
+          {f.folioHoldings.length > 0 && (
+            <section className="card wide" aria-labelledby="ffolios">
+              <div className="cardhead">
+                <h2 id="ffolios">
+                  {f.folioHoldings.filter((r) => r.folio !== null).length > 1
+                    ? `Folios (${f.folioHoldings.filter((r) => r.folio !== null).length})`
+                    : 'Folio'}
+                </h2>
+                <span className="small muted">What each folio holds</span>
+              </div>
+              <FolioTable rows={f.folioHoldings} fundUnits={f.units} />
+            </section>
+          )}
           <TaxPanel
             panel={tax}
             why={ex['fund.tax']}

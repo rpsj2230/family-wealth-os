@@ -36,6 +36,7 @@ import {
   DEFAULT_CONFIG,
   addDaysIso,
   benchmarkLabel,
+  folioHoldings,
 } from '@fwos/core';
 import type { CasTxn } from '@fwos/ingest';
 import { fundLedger } from './fund-ledger';
@@ -476,6 +477,11 @@ function buildRow(
       : { label: 'You, 28 Sep', kind: 'manual' },
     folioLast4: s.folio,
     folios: s.folio ? [s.folio] : [],
+    folioHoldings: folioHoldings(
+      lines.map((l) => ({ ...l, folio: s.folio ?? null })),
+      navNow,
+      config.unitTolerance,
+    ),
     category: fundCategory(s.name, cat),
     amc: amcLabel(s.amc),
     taxClass: fundTaxClass(s.name, cat).class,

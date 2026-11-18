@@ -144,3 +144,4 @@ export * from './market-day';
 export * from './fund-change-words';
 export * from './collections';
 export * from './sale-money';
+export * from './folio-holdings';

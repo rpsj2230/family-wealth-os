@@ -50,6 +50,8 @@ import {
   type TaxRuleSet,
   benchmarkLabel,
   fileFolioOf,
+  folioHoldings,
+  type FolioHolding,
   addDaysIso,
   addMonthsIso,
   PERF_PERIODS,
@@ -113,6 +115,8 @@ export interface FundRow {
    * in two folios); the saved folio alone when no line names one
    */
   folios: string[];
+  /** what each folio holds: units, cost, value, profit, first and last transaction */
+  folioHoldings: FolioHolding[];
   category: FundCategory;
   amc: string | null;
   taxClass: FundTaxClass;
@@ -515,6 +519,18 @@ async function readInvestmentView(
       ledger.reconciled && ledger.lots.every((x) => x.estimated || x.cost !== null)
         ? ledger.lots.filter((x) => !x.estimated).reduce((a, x) => a + (x.cost ?? 0), 0)
         : null;
+    const ledgerLines = cas.map((c): LedgerLine => ({
+      id: c.id,
+      date: c.date,
+      kind: c.kind,
+      units: c.units,
+      amount: c.amount,
+      nav: c.nav,
+      balance: c.balance,
+      source: c.source,
+      description: c.description,
+      folio: c.folio,
+    }));
     const verdict = ledgerCheck({
       lines: cas.map((c): LedgerLine => ({
         id: c.id,
@@ -670,6 +686,7 @@ async function readInvestmentView(
       trend,
       folioLast4: p.folio_last4 ?? null,
       folios: foliosOf(cas, p.folio_last4 ?? null),
+      folioHoldings: folioHoldings(ledgerLines, l.fundInfo[p.asset_id]?.nav ?? null, unitTol),
       category: fundCategory(p.fund_name, scheme?.category ?? null),
       amc: amcLabel(scheme?.amc ?? null),
       taxClass: fundTaxClass(p.fund_name, scheme?.category ?? null).class,
