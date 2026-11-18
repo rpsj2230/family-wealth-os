@@ -6,17 +6,28 @@ const A = '22222222-2222-2222-2222-222222222222';
 const B = '33333333-3333-3333-3333-333333333333';
 
 describe('a fund SIP split between goals', () => {
-  it('sends each goal its set amount, and nothing to a goal outside the split', () => {
+  it('a percentage goal gets its share of the SIP as it is now; a rupee goal the rupees set for it', () => {
     const splits = { [F]: { [A]: 45_000, [B]: 30_000 } };
+    // a percentage goal follows the SIP: rupees saved for it earlier do not fix it
     expect(sipToGoal({ goalId: A, assetId: F, method: 'percent', value: 50 }, 75_000, splits)).toBe(
-      45_000,
+      37_500,
     );
+    expect(
+      sipToGoal({ goalId: A, assetId: F, method: 'percent', value: 50 }, 1_00_000, splits),
+    ).toBe(50_000);
     expect(sipToGoal({ goalId: B, assetId: F, method: 'amount', value: 1 }, 75_000, splits)).toBe(
       30_000,
     );
     const C = '44444444-4444-4444-4444-444444444444';
     expect(sipToGoal({ goalId: C, assetId: F, method: 'percent', value: 10 }, 75_000, splits)).toBe(
+      7_500,
+    );
+    // a rupee goal with no SIP set gets none, and never more than the SIP
+    expect(sipToGoal({ goalId: C, assetId: F, method: 'amount', value: 1 }, 75_000, splits)).toBe(
       0,
+    );
+    expect(sipToGoal({ goalId: B, assetId: F, method: 'amount', value: 1 }, 20_000, splits)).toBe(
+      20_000,
     );
   });
 

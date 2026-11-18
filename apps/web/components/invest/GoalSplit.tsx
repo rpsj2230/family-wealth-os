@@ -26,12 +26,11 @@ export function GoalSplit({
       rows.map((r, j) => {
         if (j !== i) return r;
         const next = { ...r, ...patch };
-        // a percentage share fills in that share of the SIP (typed over afterwards, it stays as typed)
-        const shareChanged = patch.value !== undefined || patch.method !== undefined;
-        if (hasSip && shareChanged && next.method === 'percent') {
-          const auto = sipFromShare(sipMonthly, next.value);
+        // a goal is a percentage of the fund (its SIP is that share of the SIP, not typed) or rupees (its SIP is typed)
+        if (next.method === 'percent') {
+          const auto = hasSip ? sipFromShare(sipMonthly, next.value) : null;
           next.sip = auto === null ? '' : String(auto);
-        }
+        } else if (patch.method === 'amount' && r.method === 'percent') next.sip = '';
         return next;
       }),
     );
@@ -100,14 +99,26 @@ export function GoalSplit({
                   <span className="gsp-mini" aria-hidden="true">
                     SIP ₹ a month for this goal
                   </span>
-                  <input
-                    aria-label="This goal's part of the SIP"
-                    value={r.sip}
-                    onChange={(e) => set(i, { sip: e.target.value })}
-                    inputMode="decimal"
-                    autoComplete="off"
-                    placeholder="₹ a month"
-                  />
+                  {r.method === 'percent' ? (
+                    <span
+                      className="gsp-auto"
+                      data-testid="goal-split-sip-auto"
+                      title="This share of the fund's SIP: it follows the SIP when it is raised or lowered"
+                    >
+                      <span className="sr-only">This goal&apos;s part of the SIP: </span>
+                      {r.sip === '' ? '–' : inr(Number(r.sip))}
+                      <small>{r.value.trim() === '' ? '' : `${r.value.trim()}% of the SIP`}</small>
+                    </span>
+                  ) : (
+                    <input
+                      aria-label="This goal's part of the SIP"
+                      value={r.sip}
+                      onChange={(e) => set(i, { sip: e.target.value })}
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder="₹ a month"
+                    />
+                  )}
                 </span>
               )}
               <button
@@ -148,7 +159,7 @@ export function GoalSplit({
       <small className="muted">
         Each goal&apos;s share of this fund, as a percentage or a fixed amount.
         {hasSip
-          ? ' Typing a percentage fills in that share of the SIP a month; you can type over it.'
+          ? ' A goal is either a percentage or rupees. With a percentage, its SIP is that share of the fund’s SIP and follows it when the SIP is raised or lowered; with rupees, type its SIP a month in rupees.'
           : ''}
       </small>
     </fieldset>

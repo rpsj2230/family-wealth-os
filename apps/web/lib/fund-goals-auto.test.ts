@@ -27,13 +27,18 @@ describe('goal shares in the fund editor', () => {
     expect(goalTotals([row('60', ''), row('50', '')]).pct).toBe(110);
   });
 
-  it('keeps filled-in SIPs in step when the fund’s SIP changes, and leaves typed ones alone', () => {
-    const rows = [row('40', '30000'), row('20', '9999'), row('10', ''), row('50000', '', 'amount')];
+  it('moves every percentage goal’s SIP with the fund’s SIP, and leaves a rupee goal’s as typed', () => {
+    const rows = [
+      row('40', '30000'),
+      row('20', '9999'),
+      row('10', ''),
+      row('50000', '5000', 'amount'),
+    ];
     expect(resyncGoalSips(rows, 75_000, 1_00_000).map((r) => r.sip)).toEqual([
       '40000',
-      '9999',
+      '20000',
       '10000',
-      '',
+      '5000',
     ]);
   });
 });

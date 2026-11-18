@@ -87,7 +87,7 @@ export function draftOf(r: FundEditRow): FundDraft {
     sipStopped: r.sipStopped,
     sipDay: r.sipDay ? String(r.sipDay) : '',
     startedOn: r.startedOn,
-    goals: goalDrafts(sharesOf(r)),
+    goals: goalDrafts(sharesOf(r), r.sipStopped ? null : r.sipMonthly),
     closed: r.closed,
     plan: r.plan,
     exitPct: r.exitLoadPct === null ? '' : plain(r.exitLoadPct * 100, 3),

@@ -49,9 +49,9 @@ export interface GoalAllocIn {
 }
 
 /**
- * The part of a fund's monthly SIP that goes to one goal. A fund with a SIP split saved on it (config goalSips) sends each goal
- * exactly its amount, and nothing to a goal not in the split; otherwise a goal with a percentage share gets that share of the SIP
- * and one with a fixed amount gets none. A stopped SIP (0) sends nothing either way.
+ * The part of a fund's monthly SIP that goes to one goal. A goal with a percentage share gets that share of whatever the SIP is now,
+ * so it follows the SIP when it is raised or lowered; a goal with a rupee share gets the rupees typed for it on the fund (config
+ * goalSips), else nothing. A stopped SIP (0) sends nothing either way.
  */
 export function sipToGoal(
   a: Pick<GoalAllocIn, 'goalId' | 'assetId' | 'method' | 'value'>,
@@ -59,9 +59,8 @@ export function sipToGoal(
   splits?: Readonly<Record<string, Readonly<Record<string, number>>>>,
 ): number {
   if (!(sipOfFund > 0)) return 0;
-  const split = splits?.[a.assetId];
-  if (split) return split[a.goalId] ?? 0;
-  return a.method === 'percent' ? (sipOfFund * a.value) / 100 : 0;
+  if (a.method === 'percent') return (sipOfFund * a.value) / 100;
+  return Math.min(sipOfFund, splits?.[a.assetId]?.[a.goalId] ?? 0);
 }
 
 /**

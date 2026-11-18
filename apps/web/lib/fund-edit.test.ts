@@ -156,7 +156,7 @@ describe('buildFundSave', () => {
     });
   });
 
-  it('saves a split between goals, with the SIP for each', () => {
+  it('saves a split between goals: a percentage goal follows the SIP, a rupee goal keeps its typed SIP', () => {
     const G1 = '11111111-1111-1111-1111-111111111111';
     const G2 = '22222222-2222-2222-2222-222222222222';
     const withSip = { ...row, sipMonthly: 75_000, sipStopped: false };
@@ -166,15 +166,15 @@ describe('buildFundSave', () => {
         ...draftOf(withSip),
         goals: [
           { goalId: G1, method: 'percent', value: '60', sip: '45000' },
-          { goalId: G2, method: 'percent', value: '40', sip: '30000' },
+          { goalId: G2, method: 'amount', value: '2000', sip: '30000' },
         ],
       },
       TODAY,
     );
     expect(r.problems).toEqual([]);
     expect(r.payload?.goals).toEqual([
-      { goalId: G1, method: 'percent', value: 60, sip: 45_000 },
-      { goalId: G2, method: 'percent', value: 40, sip: 30_000 },
+      { goalId: G1, method: 'percent', value: 60, sip: null },
+      { goalId: G2, method: 'amount', value: 2_000, sip: 30_000 },
     ]);
   });
 
@@ -195,7 +195,8 @@ describe('buildFundSave', () => {
     );
     expect(r.payload).toBeNull();
     expect(r.problems.join(' ')).toMatch(/110%/);
-    expect(r.problems.join(' ')).toMatch(/SIP split adds up to ₹13,000/);
+    // the percentages' share of the SIP: 110% of ₹10,000
+    expect(r.problems.join(' ')).toMatch(/SIP split adds up to ₹11,000/);
   });
 
   it('leaves an unchanged split alone', () => {

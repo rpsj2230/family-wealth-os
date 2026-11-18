@@ -1949,6 +1949,18 @@ tr.fl-datacheck td .datacheck {
 .gsp-remove {
   padding: 2px 10px;
 }
+.gsp-auto {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 40px;
+  padding: 2px 4px;
+  font-variant-numeric: tabular-nums;
+}
+.gsp-auto small {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
 .gsp-total {
   margin: 6px 0 4px;
   color: var(--muted);

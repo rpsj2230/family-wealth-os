@@ -28,13 +28,30 @@ export interface GoalShareDraft {
 
 const plain = (n: number) => String(Number(n.toFixed(2)));
 
-export function goalDrafts(shares: readonly GoalShare[]): GoalShareDraft[] {
-  return shares.map((s) => ({
-    goalId: s.goalId,
-    method: s.method,
-    value: plain(s.value),
-    sip: s.sip === null ? '' : plain(s.sip),
-  }));
+/**
+ * The rows as the panel shows them. A goal is either a percentage of the fund (its SIP is that share of the fund's SIP, shown, not
+ * typed) or rupees (its SIP is typed in rupees).
+ */
+export function goalDrafts(
+  shares: readonly GoalShare[],
+  sipMonthly: number | null = null,
+): GoalShareDraft[] {
+  return shares.map((s) => {
+    const auto = s.method === 'percent' ? sipFromShare(sipMonthly, String(s.value)) : null;
+    return {
+      goalId: s.goalId,
+      method: s.method,
+      value: plain(s.value),
+      sip:
+        s.method === 'percent'
+          ? auto === null
+            ? ''
+            : String(auto)
+          : s.sip === null
+            ? ''
+            : plain(s.sip),
+    };
+  });
 }
 
 const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
@@ -80,7 +97,8 @@ export function checkGoalShares(
       goalId: r.goalId,
       method: r.method,
       value,
-      sip: sip === null || sip === 0 ? null : sip,
+      // a percentage goal's SIP is always its share of the fund's SIP (nothing to save); a rupee goal's is what was typed
+      sip: r.method === 'percent' || sip === null || sip === 0 ? null : sip,
     });
   }
   const pct = shares.filter((s) => s.method === 'percent').reduce((a, s) => a + s.value, 0);
@@ -91,7 +109,12 @@ export function checkGoalShares(
     problems.push(
       `the shares add up to ${inr((fund.value * pct) / 100 + amt)}, more than the fund's ${inr(fund.value)}`,
     );
-  const sipTotal = shares.reduce((a, s) => a + (s.sip ?? 0), 0);
+  const sipNowAll = fund.sipStopped ? 0 : (fund.sipMonthly ?? 0);
+  const sipTotal = shares.reduce(
+    (a, s) =>
+      a + (s.sip ?? (s.method === 'percent' && sipNowAll > 0 ? (sipNowAll * s.value) / 100 : 0)),
+    0,
+  );
   if (sipTotal > 0) {
     const sip = fund.sipStopped ? 0 : (fund.sipMonthly ?? 0);
     if (sip <= 0) problems.push('this fund has no running SIP to split between goals');
@@ -121,21 +144,16 @@ export function sipFromShare(sipMonthly: number | null, pct: string): number | n
   return Math.round((sipMonthly * p) / 100);
 }
 
-/**
- * The rows after the fund's SIP changed: a percentage row whose SIP was empty or was the amount its share gave on the old SIP follows
- * the new one; an amount typed by hand is kept.
- */
+/** The rows after the fund's SIP changed: a percentage goal's SIP follows the new SIP; a rupee goal's stays as typed. */
 export function resyncGoalSips(
   rows: readonly GoalShareDraft[],
-  oldSip: number | null,
+  _oldSip: number | null,
   newSip: number | null,
 ): GoalShareDraft[] {
   return rows.map((r) => {
     if (r.method !== 'percent') return r;
-    const was = sipFromShare(oldSip, r.value);
     const now = sipFromShare(newSip, r.value);
-    const auto = r.sip.trim() === '' || (was !== null && typed(r.sip) === was);
-    return auto ? { ...r, sip: now === null ? '' : String(now) } : r;
+    return { ...r, sip: now === null ? '' : String(now) };
   });
 }
 
