@@ -75,7 +75,8 @@ export function delayMonths(plan: GoalPlan, horizonMonths = 360): number | null 
   return null;
 }
 
-const clampPct = (x: number) => Math.min(100, Math.max(0, x));
+/** a goal may go past its target: the percentage keeps counting (only the bar stops at full) */
+const clampPct = (x: number) => Math.max(0, x);
 
 /** The card of one goal, from the portal's own summary. `aheadMargin` is from Settings (digest.aheadMargin). */
 export function goalCard(g: GoalSummary, aheadMargin: number): DigestGoalCard {

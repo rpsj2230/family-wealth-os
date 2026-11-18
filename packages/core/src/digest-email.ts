@@ -349,8 +349,9 @@ function chip(label: string, key: keyof typeof CHIP): string {
 }
 
 function bar(savedPct: number | null, projectedPct: number | null, label: string): string {
-  const a = Math.round((savedPct ?? 0) * 10) / 10;
-  const b = Math.max(0, Math.round(((projectedPct ?? 0) - a) * 10) / 10);
+  // past the target the bar is simply full
+  const a = Math.min(100, Math.round((savedPct ?? 0) * 10) / 10);
+  const b = Math.max(0, Math.round((Math.min(100, projectedPct ?? 0) - a) * 10) / 10);
   const rest = Math.max(0, Math.round((100 - a - b) * 10) / 10);
   const cell = (w: number, cls: string, bg: string) =>
     w > 0

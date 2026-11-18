@@ -64,6 +64,21 @@ export function sipToGoal(
   return a.method === 'percent' ? (sipOfFund * a.value) / 100 : 0;
 }
 
+/**
+ * What each goal's tag on a holding is worth now: a percentage of the holding's value (so it follows the holding down when part is
+ * sold, and is nothing once it is sold in full), or a fixed amount, up to what the holding is worth. Several goals on one holding are
+ * each worked out on their own, so together they may count more than the holding holds (by choice).
+ */
+export function goalShareOf(
+  _allocations: readonly GoalAllocIn[],
+  values: ReadonlyMap<string, number>,
+): (a: GoalAllocIn) => number {
+  return (a) => {
+    const v = Math.max(0, values.get(a.assetId) ?? 0);
+    return a.method === 'percent' ? (v * a.value) / 100 : Math.min(v, a.value);
+  };
+}
+
 export function summariseGoals(i: {
   goals: GoalRowIn[];
   allocations: GoalAllocIn[];
@@ -75,12 +90,12 @@ export function summariseGoals(i: {
   sipSplits?: Readonly<Record<string, Readonly<Record<string, number>>>>;
   today: string;
 }): GoalSummary[] {
+  const shareOf = goalShareOf(i.allocations, i.values);
   return i.goals.map((g) => {
     let allocated = 0;
     let monthly = 0;
     for (const a of i.allocations.filter((x) => x.goalId === g.id)) {
-      const v = i.values.get(a.assetId) ?? 0;
-      allocated += a.method === 'percent' ? (v * a.value) / 100 : Math.min(v, a.value);
+      allocated += shareOf(a);
       monthly += sipToGoal(a, i.sips.get(a.assetId) ?? 0, i.sipSplits);
     }
     const years = g.targetDate

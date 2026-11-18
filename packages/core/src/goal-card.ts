@@ -34,10 +34,11 @@ export function goalCardFigures(i: GoalCardInput): GoalCardFigures {
           ? 'Set a target and a date to see if this goal is funded.'
           : 'The target date has passed. Move the date or leave the goal as it is.',
     };
-  const funded = Math.min(100, Math.max(0, (proj.fundedPct ?? 0) * 100));
+  // a goal may go past its target: the percentages keep counting past 100
+  const funded = Math.max(0, (proj.fundedPct ?? 0) * 100);
   const earmarked =
     proj.futureCost && proj.futureCost > 0
-      ? Math.min(100, Math.max(0, (i.allocated / proj.futureCost) * 100))
+      ? Math.max(0, (i.allocated / proj.futureCost) * 100)
       : null;
   const topUp = Math.max(0, Math.round(proj.requiredMonthlyExtra ?? 0));
   return {

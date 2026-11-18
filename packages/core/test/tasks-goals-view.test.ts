@@ -95,7 +95,7 @@ describe('goalCardFigures', () => {
     today: TODAY,
     targetDate: '2036-10-26',
   };
-  it('reports a funded goal as on track with no top-up', () => {
+  it('reports a funded goal as on track with no top-up, above 100% when it is past its target', () => {
     const proj = projectGoal({
       ...base,
       targetToday: 1_000_000,
@@ -104,7 +104,8 @@ describe('goalCardFigures', () => {
     });
     const f = goalCardFigures({ proj, allocated: 2_000_000 });
     expect(f.state).toBe('on_track');
-    expect(f.fundedPct).toBe(100);
+    // past its target the goal keeps counting: more than 100% funded
+    expect(f.fundedPct).toBeGreaterThan(100);
     expect(f.topUp).toBe(0);
   });
   it('reports a shortfall with the monthly top-up and the share already earmarked', () => {

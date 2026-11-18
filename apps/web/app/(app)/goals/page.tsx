@@ -1,4 +1,4 @@
-import { isCounted, goalPace, projectGoal, sipToGoal } from '@fwos/core';
+import { isCounted, goalPace, goalShareOf, projectGoal, sipToGoal } from '@fwos/core';
 import { loadSettings } from '@fwos/data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadContext } from '@/lib/data';
@@ -47,14 +47,27 @@ export default async function GoalsPage({
   );
   const todayIso = today.toISOString().slice(0, 10);
 
+  // every goal's share of each holding, cut in proportion where a holding's goals claim more than it is now worth (core goalShareOf)
+  const shareOf = goalShareOf(
+    (allocs.data ?? []).map((a) => ({
+      goalId: a.goal_id as string,
+      assetId: a.asset_id as string,
+      method: a.method as 'percent' | 'amount',
+      value: Number(a.value),
+    })),
+    value,
+  );
   const models: GoalModel[] = (goals.data ?? []).map((g) => {
     const mine = (allocs.data ?? []).filter((a) => a.goal_id === g.id);
     let allocated = 0;
     let monthly = 0;
     const funds = mine.map((a) => {
-      const v = value.get(a.asset_id as string) ?? 0;
-      const share =
-        a.method === 'percent' ? (v * Number(a.value)) / 100 : Math.min(v, Number(a.value));
+      const share = shareOf({
+        goalId: g.id as string,
+        assetId: a.asset_id as string,
+        method: a.method as 'percent' | 'amount',
+        value: Number(a.value),
+      });
       allocated += share;
       monthly += sipToGoal(
         {
