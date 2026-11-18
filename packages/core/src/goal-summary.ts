@@ -66,17 +66,25 @@ export function sipToGoal(
 
 /**
  * What each goal's tag on a holding is worth now: a percentage of the holding's value (so it follows the holding down when part is
- * sold, and is nothing once it is sold in full), or a fixed amount, up to what the holding is worth. Several goals on one holding are
- * each worked out on their own, so together they may count more than the holding holds (by choice).
+ * sold, and is nothing once it is sold in full), or a fixed amount. When the holding has shrunk (part of it sold) so that its goals
+ * together claim more than it is worth, every claim is cut in the same proportion, so the goals never count more money than there is
+ * and keep the split that was set.
  */
 export function goalShareOf(
-  _allocations: readonly GoalAllocIn[],
+  allocations: readonly GoalAllocIn[],
   values: ReadonlyMap<string, number>,
 ): (a: GoalAllocIn) => number {
-  return (a) => {
-    const v = Math.max(0, values.get(a.assetId) ?? 0);
-    return a.method === 'percent' ? (v * a.value) / 100 : Math.min(v, a.value);
-  };
+  const raw = (a: GoalAllocIn, v: number) =>
+    a.method === 'percent' ? (v * a.value) / 100 : a.value;
+  const scale = new Map<string, number>();
+  for (const assetId of new Set(allocations.map((a) => a.assetId))) {
+    const v = Math.max(0, values.get(assetId) ?? 0);
+    const total = allocations
+      .filter((a) => a.assetId === assetId)
+      .reduce((t, a) => t + raw(a, v), 0);
+    scale.set(assetId, total > v && total > 0 ? v / total : 1);
+  }
+  return (a) => raw(a, Math.max(0, values.get(a.assetId) ?? 0)) * (scale.get(a.assetId) ?? 1);
 }
 
 export function summariseGoals(i: {

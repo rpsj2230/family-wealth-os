@@ -31,6 +31,10 @@ import {
 } from '@/lib/fund-edit';
 import { Sheet } from '@/components/Sheet';
 import { GoalSplit } from './GoalSplit';
+import { resyncGoalSips } from '@/lib/fund-goals';
+
+/** a typed number, or null when empty or not a number */
+const num = (x: number | null) => (x === null || Number.isNaN(x) ? null : x);
 import { niceMonth } from '@/lib/dates';
 import '@/components/quickedit.css';
 import './invest.css';
@@ -502,7 +506,12 @@ function EditPanel({
               <span>SIP a month (₹)</span>
               <input
                 value={d.sip}
-                onChange={(e) => set({ sip: e.target.value })}
+                onChange={(e) =>
+                  set({
+                    sip: e.target.value,
+                    goals: resyncGoalSips(d.goals, num(typed(d.sip)), num(typed(e.target.value))),
+                  })
+                }
                 inputMode="decimal"
                 autoComplete="off"
                 placeholder="none"
@@ -558,6 +567,7 @@ function EditPanel({
               goals={goals}
               onChange={(goals) => set({ goals })}
               hasSip={!d.sipStopped && (typed(d.sip) ?? 0) > 0}
+              sipMonthly={typed(d.sip)}
             />
             {d.nominee !== undefined && (
               <label className="qe-f qe-wide">
@@ -795,7 +805,12 @@ function AddFundPanel({
               <span>SIP a month (optional)</span>
               <input
                 value={d.sip}
-                onChange={(e) => set({ sip: e.target.value })}
+                onChange={(e) =>
+                  set({
+                    sip: e.target.value,
+                    goals: resyncGoalSips(d.goals, num(typed(d.sip)), num(typed(e.target.value))),
+                  })
+                }
                 inputMode="decimal"
                 autoComplete="off"
               />
@@ -805,6 +820,7 @@ function AddFundPanel({
               goals={goals}
               onChange={(goals) => set({ goals })}
               hasSip={(typed(d.sip) ?? 0) > 0}
+              sipMonthly={typed(d.sip)}
             />
           </div>
           <p className="small muted qe-links">

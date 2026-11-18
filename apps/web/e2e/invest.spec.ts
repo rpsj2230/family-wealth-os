@@ -334,15 +334,25 @@ test.describe('Investments (public sample)', () => {
     await split.getByTestId('goal-split-add').click();
     const rows = split.getByTestId('goal-split-row');
     await expect(rows).toHaveCount(2);
-    // more than the whole fund is refused, and says why
+    // a percentage fills in that share of the SIP
     await rows.nth(0).getByLabel('Share of the fund').fill('70');
+    await expect(rows.nth(0).getByLabel("This goal's part of the SIP")).toHaveValue('21000');
+    // more than the whole fund is refused, and says why, on the total line too
     await rows.nth(1).getByLabel('Goal', { exact: true }).selectOption({ index: 2 });
     await rows.nth(1).getByLabel('Share of the fund').fill('40');
-    await expect(panel.getByRole('alert')).toContainText('110%');
+    await expect(split.getByTestId('goal-split-total')).toContainText('110%');
+    await expect(split.getByTestId('goal-split-total')).toContainText('more than 100%');
+    await expect(panel.getByRole('alert').filter({ hasText: '110%' }).first()).toBeVisible();
     await rows.nth(1).getByLabel('Share of the fund').fill('30');
+    await expect(rows.nth(1).getByLabel("This goal's part of the SIP")).toHaveValue('9000');
+    await expect(split.getByTestId('goal-split-total')).toContainText('100% of the fund');
+    await expect(split.getByTestId('goal-split-total')).toContainText('SIP ₹30,000 of ₹30,000');
+    // a SIP typed over is kept, and too much is refused
     await rows.nth(0).getByLabel("This goal's part of the SIP").fill('20000');
     await rows.nth(1).getByLabel("This goal's part of the SIP").fill('15000');
-    await expect(panel.getByRole('alert')).toContainText('SIP split adds up to ₹35,000');
+    await expect(
+      panel.getByRole('alert').filter({ hasText: 'SIP split adds up to ₹35,000' }),
+    ).toBeVisible();
     await rows.nth(1).getByLabel("This goal's part of the SIP").fill('10000');
     await expect(panel.getByRole('status')).toContainText('goals and their shares');
   });

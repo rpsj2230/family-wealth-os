@@ -112,3 +112,47 @@ export function sameShares(a: readonly GoalShare[], b: readonly GoalShare[]): bo
   const B = b.map(key).sort();
   return A.every((k, i) => k === B[i]);
 }
+
+/** A goal's part of the fund's SIP from its percentage share, in whole rupees; null when either is not a usable number. */
+export function sipFromShare(sipMonthly: number | null, pct: string): number | null {
+  const p = typed(pct);
+  if (sipMonthly === null || !(sipMonthly > 0) || p === null || Number.isNaN(p) || p < 0)
+    return null;
+  return Math.round((sipMonthly * p) / 100);
+}
+
+/**
+ * The rows after the fund's SIP changed: a percentage row whose SIP was empty or was the amount its share gave on the old SIP follows
+ * the new one; an amount typed by hand is kept.
+ */
+export function resyncGoalSips(
+  rows: readonly GoalShareDraft[],
+  oldSip: number | null,
+  newSip: number | null,
+): GoalShareDraft[] {
+  return rows.map((r) => {
+    if (r.method !== 'percent') return r;
+    const was = sipFromShare(oldSip, r.value);
+    const now = sipFromShare(newSip, r.value);
+    const auto = r.sip.trim() === '' || (was !== null && typed(r.sip) === was);
+    return auto ? { ...r, sip: now === null ? '' : String(now) } : r;
+  });
+}
+
+/** The rows' totals for the line under them: the percentage set aside, the rupees, and the SIP split. */
+export function goalTotals(rows: readonly GoalShareDraft[]): {
+  pct: number;
+  amount: number;
+  sip: number;
+} {
+  const n = (v: string) => {
+    const x = typed(v);
+    return x === null || Number.isNaN(x) ? 0 : x;
+  };
+  const used = rows.filter((r) => r.goalId !== '' || r.value.trim() !== '');
+  return {
+    pct: used.filter((r) => r.method === 'percent').reduce((a, r) => a + n(r.value), 0),
+    amount: used.filter((r) => r.method === 'amount').reduce((a, r) => a + n(r.value), 0),
+    sip: used.reduce((a, r) => a + n(r.sip), 0),
+  };
+}

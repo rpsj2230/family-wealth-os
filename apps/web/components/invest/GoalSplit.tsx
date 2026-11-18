@@ -1,6 +1,6 @@
 'use client';
 
-import type { GoalShareDraft } from '@/lib/fund-goals';
+import { goalTotals, sipFromShare, type GoalShareDraft } from '@/lib/fund-goals';
 
 /**
  * The goals a fund is for, in its edit panel: one row per goal with its share of the fund (a percentage, or a fixed amount in
@@ -12,14 +12,34 @@ export function GoalSplit({
   goals,
   onChange,
   hasSip,
+  sipMonthly = null,
 }: {
   rows: GoalShareDraft[];
   goals: { id: string; name: string }[];
   onChange: (rows: GoalShareDraft[]) => void;
   hasSip: boolean;
+  /** the fund's SIP a month as typed above: a percentage share fills in the goal's part of it */
+  sipMonthly?: number | null;
 }) {
   const set = (i: number, patch: Partial<GoalShareDraft>) =>
-    onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+    onChange(
+      rows.map((r, j) => {
+        if (j !== i) return r;
+        const next = { ...r, ...patch };
+        // a percentage share fills in that share of the SIP (typed over afterwards, it stays as typed)
+        const shareChanged = patch.value !== undefined || patch.method !== undefined;
+        if (hasSip && shareChanged && next.method === 'percent') {
+          const auto = sipFromShare(sipMonthly, next.value);
+          next.sip = auto === null ? '' : String(auto);
+        }
+        return next;
+      }),
+    );
+  const totals = goalTotals(rows);
+  const sipNow = hasSip && sipMonthly && sipMonthly > 0 ? sipMonthly : null;
+  const overPct = totals.pct > 100.0001;
+  const overSip = sipNow !== null && totals.sip > sipNow + 0.5;
+  const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
   const add = () =>
     onChange([
       ...rows,
@@ -102,6 +122,24 @@ export function GoalSplit({
           ))}
         </div>
       )}
+      {rows.length > 0 && (totals.pct > 0 || totals.amount > 0 || totals.sip > 0) && (
+        <p
+          className={`gsp-total small${overPct || overSip ? ' bad' : ''}`}
+          data-testid="goal-split-total"
+          role={overPct || overSip ? 'alert' : undefined}
+        >
+          Total: {Number(totals.pct.toFixed(2))}% of the fund
+          {totals.amount > 0 ? ` + ${inr(totals.amount)}` : ''}
+          {overPct
+            ? ' — more than 100%: lower the shares to save'
+            : totals.pct > 0 && totals.pct < 100
+              ? ` (${Number((100 - totals.pct).toFixed(2))}% not set aside for a goal)`
+              : ''}
+          {sipNow !== null && totals.sip > 0
+            ? ` · SIP ${inr(totals.sip)} of ${inr(sipNow)} a month${overSip ? ' — more than the SIP: lower it to save' : ''}`
+            : ''}
+        </p>
+      )}
       {rows.length < goals.length && (
         <button type="button" className="btn small" onClick={add} data-testid="goal-split-add">
           + Add a goal
@@ -110,7 +148,7 @@ export function GoalSplit({
       <small className="muted">
         Each goal&apos;s share of this fund, as a percentage or a fixed amount.
         {hasSip
-          ? ' The SIP a month says how much of each instalment goes to that goal; left empty, a goal with a percentage gets that share of the SIP.'
+          ? ' Typing a percentage fills in that share of the SIP a month; you can type over it.'
           : ''}
       </small>
     </fieldset>

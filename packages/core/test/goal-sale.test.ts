@@ -42,12 +42,14 @@ describe('a fund on goals after part of it is sold', () => {
     expect(run(shares, 1_50_000)).toEqual([1_50_000, 0]);
   });
 
-  it('several goals on one fund are each worked out on their own, even when together they exceed it', () => {
+  it('goals never claim more than the fund holds: their claims are cut in proportion', () => {
     const shares = [
       { goalId: A, method: 'amount' as const, value: 3_00_000 },
       { goalId: B, method: 'amount' as const, value: 2_00_000 },
     ];
-    expect(run(shares, 2_50_000)).toEqual([2_50_000, 2_00_000]);
+    // ₹5 lakh claimed, ₹2.5 lakh left after a sale: each goal keeps half of its amount
+    expect(run(shares, 2_50_000)).toEqual([1_50_000, 1_00_000]);
     expect(run(shares, 6_00_000)).toEqual([3_00_000, 2_00_000]);
+    expect(run(shares, 0)).toEqual([0, 0]);
   });
 });
