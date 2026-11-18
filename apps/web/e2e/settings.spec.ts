@@ -110,7 +110,13 @@ test.describe('Settings (public sample)', () => {
     page,
   }) => {
     await page.goto('/demo/settings?tab=rules');
-    await expect(page.getByText('11 of 12 cards still run on the built-in numbers.')).toBeVisible();
+    await expect(page.getByText('12 of 13 cards still run on the built-in numbers.')).toBeVisible();
+    // what the Goals page assumes has its own card, in percent
+    const goals = page.locator('#goal-assumptions');
+    await expect(goals.getByLabel(/Return expected for a goal 8 years or more away/)).toHaveValue(
+      '10',
+    );
+    await expect(goals.getByLabel(/SIPs are raised each year by/)).toHaveValue('0');
     // the day clubbing counts from has its own card
     await expect(
       page.locator('#trail').getByLabel(/Count money moved between you for clubbing from/),

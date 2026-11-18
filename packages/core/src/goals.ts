@@ -89,6 +89,8 @@ export interface GoalPlan {
   monthlyContribution: number;
   /** assumed annual return on the earmarked money; an assumption, not a promise */
   annualReturn: number;
+  /** how much the monthly amount is raised each year, as a fraction (0 or absent = it stays as it is) */
+  sipStepUp?: number;
   today: string;
 }
 
@@ -104,18 +106,35 @@ export interface GoalProjection {
   message: string;
 }
 
-/** Future value of a lump sum and of equal monthly contributions made at the start of each month. */
+/** What one rupee a month, paid at the start of each month and raised by `stepUp` every twelve months, grows to in `months`. */
+function annuityFactor(r: number, months: number, stepUp: number): number {
+  if (months <= 0) return 0;
+  const level = (n: number) => (r === 0 ? n : ((Math.pow(1 + r, n) - 1) / r) * (1 + r));
+  if (!(stepUp > 0)) return level(months);
+  // year k pays (1 + stepUp)^k a month for up to twelve months, then grows for the months left after it
+  let total = 0;
+  for (let k = 0; k * 12 < months; k++) {
+    const n = Math.min(12, months - k * 12);
+    const after = months - k * 12 - n;
+    total += Math.pow(1 + stepUp, k) * level(n) * Math.pow(1 + r, after);
+  }
+  return total;
+}
+
+/**
+ * Future value of a lump sum and of monthly contributions made at the start of each month; with `stepUp` the monthly amount is
+ * raised by that fraction every twelve months (a yearly SIP top-up), otherwise it stays level.
+ */
 export function futureValue(
   lump: number,
   monthly: number,
   annualReturn: number,
   months: number,
+  stepUp = 0,
 ): number {
   const r = Math.pow(1 + annualReturn, 1 / 12) - 1;
   if (months <= 0) return lump;
-  const lumpFv = lump * Math.pow(1 + r, months);
-  const annuity = r === 0 ? months : ((Math.pow(1 + r, months) - 1) / r) * (1 + r);
-  return lumpFv + monthly * annuity;
+  return lump * Math.pow(1 + r, months) + monthly * annuityFactor(r, months, stepUp);
 }
 
 export function projectGoal(g: GoalPlan): GoalProjection {
@@ -136,10 +155,17 @@ export function projectGoal(g: GoalPlan): GoalProjection {
   if (years <= 0) return { ...none('past_due', 'The target date has passed.'), yearsLeft: years };
   const months = Math.round(years * 12);
   const futureCost = g.targetToday * Math.pow(1 + g.inflation, years);
-  const projected = futureValue(g.allocatedNow, g.monthlyContribution, g.annualReturn, months);
+  const stepUp = g.sipStepUp ?? 0;
+  const projected = futureValue(
+    g.allocatedNow,
+    g.monthlyContribution,
+    g.annualReturn,
+    months,
+    stepUp,
+  );
   const gap = futureCost - projected;
-  const r = Math.pow(1 + g.annualReturn, 1 / 12) - 1;
-  const annuity = r === 0 ? months : ((Math.pow(1 + r, months) - 1) / r) * (1 + r);
+  // the extra a month is raised each year like the rest of the SIP
+  const annuity = annuityFactor(Math.pow(1 + g.annualReturn, 1 / 12) - 1, months, stepUp);
   return {
     status: gap <= 0 ? 'on_track' : 'shortfall',
     yearsLeft: years,
@@ -183,7 +209,10 @@ export function goalPace(g: GoalPlan, horizonYears = 50): GoalPace {
   let reach: number | null = null;
   for (let m = 0; m <= horizonYears * 12; m++) {
     const cost = g.targetToday * Math.pow(1 + g.inflation, m / 12);
-    if (futureValue(g.allocatedNow, g.monthlyContribution, g.annualReturn, m) >= cost) {
+    if (
+      futureValue(g.allocatedNow, g.monthlyContribution, g.annualReturn, m, g.sipStepUp ?? 0) >=
+      cost
+    ) {
       reach = m;
       break;
     }
@@ -197,4 +226,110 @@ export function goalPace(g: GoalPlan, horizonYears = 50): GoalPace {
     monthsLate: reach === null ? null : reach - targetMonths,
     lumpToday: years <= 0 ? null : gap > 0 ? gap / growth : 0,
   };
+}
+
+// -------------------------------------------------------------------------------------------------
+// What it takes: the return, the yearly SIP raise and the scenarios that answer "will I make it, and if not, what would"
+// -------------------------------------------------------------------------------------------------
+export interface GoalScenario {
+  /** what the row is: the cautious, assumed and hopeful returns, the funds' own return so far, the return needed */
+  kind: 'cautious' | 'assumed' | 'hopeful' | 'actual' | 'needed';
+  rate: number;
+  /** value on the target date at this return, with the SIP as set (and its yearly raise) */
+  projected: number;
+  /** projected ÷ cost then */
+  share: number;
+  hits: boolean;
+}
+
+export interface GoalWhatIf {
+  /** the yearly return that makes the money reach the cost on the date, with the SIP as it is; null when even `maxReturn` is short */
+  neededReturn: number | null;
+  /** the yearly SIP raise that reaches it at the assumed return; null without a SIP or when even `maxStepUp` is short */
+  neededStepUp: number | null;
+  /** the funds' own yearly return so far (value-weighted XIRR); null when none is known */
+  actualReturn: number | null;
+  /** the projection at that return; null without one */
+  atActual: GoalScenario | null;
+  /** the rows of the return table, lowest return first */
+  scenarios: GoalScenario[];
+}
+
+/** The smallest x in [lo, hi] where ok(x) holds, for ok that turns from false to true once; null when ok(hi) is false. */
+function solveUp(lo: number, hi: number, ok: (x: number) => boolean): number | null {
+  if (ok(lo)) return lo;
+  if (!ok(hi)) return null;
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2;
+    if (ok(mid)) hi = mid;
+    else lo = mid;
+  }
+  return hi;
+}
+
+/**
+ * What a goal takes, under the projection's own arithmetic (projectGoal): the return needed with the SIP as it is, the yearly SIP
+ * raise needed at the assumed return, and the value on the date at a cautious, the assumed and a hopeful return (`spread` either
+ * side), at the funds' own return so far, and at the return needed. Null for a goal with no target or a date passed. Pure.
+ */
+export function goalWhatIf(
+  g: GoalPlan,
+  opts: { spread: number; actualReturn: number | null; maxReturn?: number; maxStepUp?: number },
+): GoalWhatIf | null {
+  const base = projectGoal(g);
+  if (base.status === 'no_target' || base.status === 'past_due') return null;
+  const cost = base.futureCost!;
+  const valueAt = (p: Partial<GoalPlan>) => projectGoal({ ...g, ...p }).projectedValue ?? 0;
+  const row = (kind: GoalScenario['kind'], rate: number): GoalScenario => {
+    const projected = valueAt({ annualReturn: rate });
+    return { kind, rate, projected, share: projected / cost, hits: projected >= cost - 0.5 };
+  };
+  const neededReturn = solveUp(
+    -0.5,
+    opts.maxReturn ?? 0.5,
+    (r) => valueAt({ annualReturn: r }) >= cost,
+  );
+  const neededStepUp =
+    g.monthlyContribution > 0
+      ? solveUp(g.sipStepUp ?? 0, opts.maxStepUp ?? 1, (s) => valueAt({ sipStepUp: s }) >= cost)
+      : null;
+  const atActual = opts.actualReturn === null ? null : row('actual', opts.actualReturn);
+  const rows: GoalScenario[] = [
+    row('cautious', g.annualReturn - opts.spread),
+    row('assumed', g.annualReturn),
+    row('hopeful', g.annualReturn + opts.spread),
+    ...(atActual ? [atActual] : []),
+    ...(neededReturn !== null && Math.abs(neededReturn - g.annualReturn) > 0.0005
+      ? [row('needed', neededReturn)]
+      : []),
+  ];
+  return {
+    neededReturn,
+    neededStepUp,
+    actualReturn: opts.actualReturn,
+    atActual,
+    scenarios: rows.sort((a, b) => a.rate - b.rate),
+  };
+}
+
+/**
+ * The yearly return a goal's funds have earned so far: each fund's XIRR weighted by the goal's share of it. The history is as long
+ * as the oldest of them has run; a short one says little about the years ahead. Null when no fund of the goal has a return.
+ */
+export function goalFundsReturn(
+  funds: readonly { share: number; xirr: number | null; startedOn: string | null }[],
+  today: string,
+): { rate: number; months: number | null } | null {
+  const known = funds.filter((f) => f.xirr !== null && Number.isFinite(f.xirr) && f.share > 0);
+  const weight = known.reduce((t, f) => t + f.share, 0);
+  if (weight <= 0) return null;
+  const rate = known.reduce((t, f) => t + f.share * (f.xirr as number), 0) / weight;
+  const starts = known
+    .map((f) => f.startedOn)
+    .filter((d): d is string => !!d)
+    .sort();
+  const months = starts[0]
+    ? Math.max(0, Math.round((Date.parse(today) - Date.parse(starts[0])) / (30.4375 * 86_400_000)))
+    : null;
+  return { rate, months };
 }

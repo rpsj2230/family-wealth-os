@@ -148,6 +148,21 @@ export interface AppConfig {
    * fund not listed uses the day of its last instalment on a statement, else its start date's day.
    */
   sipDays: Record<string, number>;
+  /** what the Goals page assumes when it projects a goal */
+  goals: {
+    /** a year's return expected on money for a goal 8 years or more away (a fraction) */
+    returnLong: number;
+    /** 4 to 8 years away */
+    returnMid: number;
+    /** under 4 years away */
+    returnShort: number;
+    /** how much the SIPs are raised each year (a fraction; 0 = they stay as they are) */
+    sipStepUp: number;
+    /** the cautious and hopeful rows of a goal's return table sit this far below and above the assumed return */
+    scenarioSpread: number;
+    /** the funds' own return so far is called too short to rely on below this many months */
+    reliableMonths: number;
+  };
   /** Money at work: which money grows slowly, and the corpus it grows to */
   growth: {
     /** years the corpus is projected for, year by year */
@@ -502,6 +517,14 @@ export const DEFAULT_CONFIG: AppConfig = {
   reports: { saved: [] },
   goalSips: {},
   sipDays: {},
+  goals: {
+    returnLong: 0.1,
+    returnMid: 0.08,
+    returnShort: 0.065,
+    sipStepUp: 0,
+    scenarioSpread: 0.02,
+    reliableMonths: 36,
+  },
   growth: { years: 20, goodMargin: 0.03, steps: [0.01, 0.02] },
   inbox: { trustedForwarders: [], forwardUtcOffsetHours: 8, findBankMailAnywhere: true },
   rates: {
@@ -970,6 +993,14 @@ export function configFromJson(raw: unknown): AppConfig {
     reports: { saved: savedReportsFrom(obj(r.reports).saved) },
     goalSips: goalSipsFrom(r.goalSips),
     sipDays: sipDaysFrom(r.sipDays),
+    goals: {
+      returnLong: num(obj(r.goals).returnLong, d.goals.returnLong, 0, 0.3),
+      returnMid: num(obj(r.goals).returnMid, d.goals.returnMid, 0, 0.3),
+      returnShort: num(obj(r.goals).returnShort, d.goals.returnShort, 0, 0.3),
+      sipStepUp: num(obj(r.goals).sipStepUp, d.goals.sipStepUp, 0, 0.5),
+      scenarioSpread: num(obj(r.goals).scenarioSpread, d.goals.scenarioSpread, 0, 0.1),
+      reliableMonths: num(obj(r.goals).reliableMonths, d.goals.reliableMonths, 0, 240),
+    },
     growth: (() => {
       const g = obj(r.growth);
       const steps = Array.isArray(g.steps)

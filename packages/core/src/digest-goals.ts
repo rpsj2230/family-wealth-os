@@ -68,7 +68,13 @@ export function delayMonths(plan: GoalPlan, horizonMonths = 360): number | null 
   if (years <= 0) return null;
   const months = Math.round(years * 12);
   const covered = (m: number) =>
-    futureValue(plan.allocatedNow, plan.monthlyContribution, plan.annualReturn, m) >=
+    futureValue(
+      plan.allocatedNow,
+      plan.monthlyContribution,
+      plan.annualReturn,
+      m,
+      plan.sipStepUp ?? 0,
+    ) >=
     plan.targetToday! * Math.pow(1 + plan.inflation, m / 12);
   if (covered(months)) return 0;
   for (let m = months + 1; m <= months + horizonMonths; m++) if (covered(m)) return m - months;

@@ -30,6 +30,15 @@ export interface FreeHolding extends HoldingChoice {
  * Goals: a progress card per goal, and the money that no goal has claimed yet. Used by the signed-in page and the public sample
  * (which passes no actions).
  */
+export interface SipCheck {
+  /** every running SIP a month */
+  total: number;
+  /** the part that flows to a goal */
+  toGoals: number;
+  /** the funds with SIP money that serves no goal, and how much a month */
+  untagged: { assetId: string; name: string; monthly: number }[];
+}
+
 export function GoalsView({
   goals,
   choices,
@@ -40,6 +49,7 @@ export function GoalsView({
   addGoal,
   setAllocation,
   title = 'Goals',
+  sipCheck,
 }: {
   goals: GoalModel[];
   choices: FreeHolding[];
@@ -50,6 +60,8 @@ export function GoalsView({
   addGoal?: ((f: FormData) => Promise<void>) | undefined;
   setAllocation?: ((f: FormData) => Promise<void>) | undefined;
   title?: string;
+  /** every running SIP against the part of it that flows to a goal; the funds whose SIP (or part of it) serves no goal */
+  sipCheck?: SipCheck | undefined;
 }) {
   const figs = goals.map((g) => goalCardFigures({ proj: g.proj, allocated: g.allocated }));
   const progress = goals.map((g) =>
@@ -89,6 +101,30 @@ export function GoalsView({
           {error === 'over'
             ? 'That would set aside more than 100% of this holding across goals.'
             : 'Enter a percentage between 1 and 100.'}
+        </p>
+      )}
+
+      {sipCheck && sipCheck.total - sipCheck.toGoals >= 1 && (
+        <p className="notice gl-sipcheck" data-testid="goal-sip-check">
+          You invest <b>{formatInr(Math.round(sipCheck.total))}</b> a month in SIPs;{' '}
+          <b>{formatInr(Math.round(sipCheck.toGoals))}</b> of it is tagged to goals and counts
+          towards them. The other <b>{formatInr(Math.round(sipCheck.total - sipCheck.toGoals))}</b>{' '}
+          serves no goal
+          {sipCheck.untagged.length > 0 && (
+            <>
+              {' '}
+              (
+              {sipCheck.untagged.map((u, i) => (
+                <span key={u.assetId}>
+                  {i > 0 ? ', ' : ''}
+                  <Link href={`/asset/${u.assetId}`}>{u.name}</Link>{' '}
+                  {formatInr(Math.round(u.monthly))}
+                </span>
+              ))}
+              )
+            </>
+          )}
+          . Tag it to a goal on the fund’s Edit to count it.
         </p>
       )}
 

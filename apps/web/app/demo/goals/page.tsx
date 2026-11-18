@@ -1,7 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { goalPace, projectGoal } from '@fwos/core';
-import { GoalsView, parseGoalTab, type FreeHolding } from '@/app/(app)/goals/GoalsView';
+import { DEFAULT_GOAL_ASSUMPTIONS, goalPace, goalWhatIf, projectGoal, returnFor } from '@fwos/core';
+import {
+  GoalsView,
+  parseGoalTab,
+  type FreeHolding,
+  type SipCheck,
+} from '@/app/(app)/goals/GoalsView';
 import type { GoalModel } from '@/app/(app)/goals/Parts';
 
 export const metadata: Metadata = {
@@ -21,9 +26,11 @@ const goal = (
   allocated: number,
   monthly: number,
   funds: GoalModel['funds'],
+  /** the invented funds' own return so far and how many months it covers */
+  own: { rate: number; months: number } | null = null,
 ): GoalModel => {
   const years = date ? (Date.parse(date) - Date.parse(TODAY)) / (365.25 * 86_400_000) : 0;
-  const ret = years >= 8 ? 0.1 : years >= 4 ? 0.08 : 0.065;
+  const ret = returnFor(years);
   const plan = {
     targetToday: target,
     targetDate: date,
@@ -49,6 +56,11 @@ const goal = (
     funds,
     proj: projectGoal(plan),
     pace: goalPace(plan),
+    whatIf: goalWhatIf(plan, {
+      spread: DEFAULT_GOAL_ASSUMPTIONS.scenarioSpread,
+      actualReturn: own?.rate ?? null,
+    }),
+    own: own ? { ...own, reliable: own.months >= DEFAULT_GOAL_ASSUMPTIONS.reliableMonths } : null,
   };
 };
 
@@ -66,6 +78,7 @@ const GOALS: GoalModel[] = [
       { assetId: 'a1', name: 'Sample Flexi Cap Fund', pct: 60, share: 900_000 },
       { assetId: 'a2', name: 'Sample Index Fund', pct: 50, share: 550_000 },
     ],
+    { rate: 0.134, months: 14 },
   ),
   goal('g2', 'Sample wedding', 'marriage', 2_500_000, '2031-02-01', 0.07, 2_300_000, 8_000, [
     { assetId: 'a3', name: 'Sample Jan Bank FD-2091', pct: 100, share: 2_300_000 },
@@ -79,6 +92,12 @@ const GOALS: GoalModel[] = [
     { assetId: 'a7', name: 'Sample Coastal Bank FD-7731', pct: 100, share: 280_000 },
   ]),
 ];
+const SIP_CHECK: SipCheck = {
+  total: 45_000,
+  toGoals: 31_000,
+  untagged: [{ assetId: 'a8', name: 'Sample Mid Cap Fund', monthly: 14_000 }],
+};
+
 const CHOICES: FreeHolding[] = [
   { id: 'a1', name: 'Sample Flexi Cap Fund', value: 1_500_000, freePct: 40, freeValue: 600_000 },
   { id: 'a2', name: 'Sample Index Fund', value: 1_100_000, freePct: 50, freeValue: 550_000 },
@@ -113,6 +132,7 @@ export default async function DemoGoals({
         tab={parseGoalTab(tab)}
         base="/demo/goals"
         title="Goals (sample)"
+        sipCheck={SIP_CHECK}
       />
     </main>
   );

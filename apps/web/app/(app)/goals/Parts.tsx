@@ -7,6 +7,8 @@ import {
   type GoalPace,
   type GoalProgress,
   type GoalProjection,
+  type GoalScenario,
+  type GoalWhatIf,
 } from '@fwos/core';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import './goals.css';
@@ -49,12 +51,18 @@ export interface GoalModel {
   defaultInflationPct: string;
   yearsLeft: number | null;
   returnPct: string;
+  /** the yearly SIP raise assumed (Settings → Goal assumptions), in percent; 0 or absent = SIPs stay level */
+  stepUpPct?: number;
   inflation: number;
   allocated: number;
   monthly: number;
   proj: GoalProjection;
   /** when the current pace reaches the goal, and the one amount today that closes its gap */
   pace: GoalPace;
+  /** the return and SIP raise it needs, and the value on the date at several returns; null without a target */
+  whatIf?: GoalWhatIf | null;
+  /** the goal's funds' own yearly return so far, and whether the history is long enough to lean on */
+  own?: { rate: number; months: number | null; reliable: boolean } | null;
   funds: GoalFund[];
 }
 
@@ -108,6 +116,80 @@ export const VERDICT_LABEL: Record<GoalProgress['verdict'], string> = {
   past: 'Date passed',
 };
 
+const pctOf = (x: number) => `${(Math.round(x * 1000) / 10).toFixed(1)}%`;
+
+const SCENARIO_LABEL: Record<GoalScenario['kind'], string> = {
+  cautious: 'Cautious',
+  assumed: 'Expected',
+  hopeful: 'Hopeful',
+  actual: 'Your funds so far',
+  needed: 'Needed to hit',
+};
+
+/** The goal's own funds: what they have returned so far and where that return takes the goal. */
+function OwnReturn({ g, at }: { g: GoalModel; at: GoalScenario }) {
+  const own = g.own!;
+  return (
+    <p className="gl-own" data-testid="goal-own-return">
+      This goal’s funds have returned <b>{pctOf(own.rate)}</b> a year so far
+      {own.months !== null && <> ({spanWords(own.months)})</>}
+      {!own.reliable && <span className="muted"> — too short to rely on</span>}. At that return it{' '}
+      {at.hits ? (
+        <span className="gl-ok">
+          hits the goal with <Amt v={at.projected - at.projected / at.share} /> to spare
+        </span>
+      ) : (
+        <span className="gl-bad">
+          falls short by <Amt v={at.projected / at.share - at.projected} />
+        </span>
+      )}
+      .
+    </p>
+  );
+}
+
+/** What the money comes to on the date at the cautious, expected and hopeful returns, the funds' own and the one needed. */
+function ReturnTable({ g, rows }: { g: GoalModel; rows: GoalScenario[] }) {
+  return (
+    <details className="gl-scen">
+      <summary>What-if: the value by {monthYear(g.targetDate as string)} at other returns</summary>
+      <div className="tablewrap">
+        <table className="tbl gl-scen-tbl" data-testid="goal-scenarios">
+          <thead>
+            <tr>
+              <th scope="col">Return a year</th>
+              <th scope="col" className="num">
+                Value then
+              </th>
+              <th scope="col" className="num">
+                Of cost
+              </th>
+              <th scope="col">
+                <span className="sr-only">Result</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.kind} className={r.kind === 'assumed' ? 'gl-scen-base' : undefined}>
+                <th scope="row">
+                  <b>{pctOf(r.rate)}</b>
+                  <span className="gl-scen-k muted">{SCENARIO_LABEL[r.kind]}</span>
+                </th>
+                <td className="num">
+                  <Amt v={r.projected} />
+                </td>
+                <td className="num">{pctWords(r.share * 100)}</td>
+                <td className={r.hits ? 'gl-ok' : 'gl-bad'}>{r.hits ? '✓ Hits' : '✕ Short'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
 /** The words for where the pace takes a goal: hit or miss, by how much, and when it is reached. */
 function PaceBox({ g, pr }: { g: GoalModel; pr: GoalProgress }) {
   const f = goalCardFigures({ proj: g.proj, allocated: g.allocated });
@@ -157,30 +239,52 @@ function PaceBox({ g, pr }: { g: GoalModel; pr: GoalProgress }) {
             : `At this pace it is reached in ${monthYear(g.pace.reachOn)}, ${spanWords(late ?? 0)} late.`}
       </p>
       {!hit && (
-        <div className="gl-fix">
-          <span className="gl-fix-h">To hit it on time, either</span>
-          <span>
-            <b>{formatInr(f.topUp)}</b> more each month
-          </span>
-          <span className="gl-or">or</span>
-          <span>
-            <b>
-              <Amt v={g.pace.lumpToday ?? 0} />
-            </b>{' '}
-            set aside once, today
-          </span>
+        <div className="gl-fix" data-testid="goal-fix">
+          <span className="gl-fix-h">To hit it on time, any one of</span>
+          <ul className="gl-fix-list">
+            <li>
+              <b>{formatInr(f.topUp)}</b> more each month
+            </li>
+            {g.whatIf?.neededStepUp !== null && g.whatIf?.neededStepUp !== undefined && (
+              <li>
+                raise the SIP by <b>{pctOf(g.whatIf.neededStepUp)}</b> every year
+              </li>
+            )}
+            <li>
+              <b>
+                <Amt v={g.pace.lumpToday ?? 0} />
+              </b>{' '}
+              set aside once, today
+            </li>
+            <li>
+              {g.whatIf?.neededReturn !== null && g.whatIf?.neededReturn !== undefined ? (
+                <>
+                  a return of <b>{pctOf(g.whatIf.neededReturn)}</b> a year instead of {g.returnPct}%
+                </>
+              ) : (
+                'no realistic return reaches it with this SIP'
+              )}
+            </li>
+          </ul>
         </div>
       )}
+      {g.own && g.whatIf?.atActual && <OwnReturn g={g} at={g.whatIf.atActual} />}
+      {g.whatIf && g.whatIf.scenarios.length > 0 && <ReturnTable g={g} rows={g.whatIf.scenarios} />}
       <p className="gl-assume">
         Pace: <Amt v={g.allocated} /> set aside now
         {g.monthly > 0 ? (
-          <> + {formatInr(Math.round(g.monthly))} a month (SIP share)</>
+          <>
+            {' '}
+            + {formatInr(Math.round(g.monthly))} a month (SIP share
+            {g.stepUpPct ? `, raised ${g.stepUpPct}% each year` : ', kept level'})
+          </>
         ) : (
           ' and nothing added each month'
         )}
         , growing at {g.returnPct}% a year (assumed). The cost grows at{' '}
         {(g.inflation * 100).toFixed(1)}% a year, so <Amt v={g.targetToday ?? 0} /> today is{' '}
-        <Amt v={pr.costThen ?? 0} /> by then.
+        <Amt v={pr.costThen ?? 0} /> by then.{' '}
+        <Link href="/settings?tab=rules#goal-assumptions">Change the assumptions</Link>
       </p>
     </section>
   );

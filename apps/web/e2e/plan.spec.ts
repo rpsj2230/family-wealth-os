@@ -188,7 +188,7 @@ test.describe('Goals (public sample)', () => {
     const all = page.getByRole('region', { name: 'All goals together' });
     for (const k of ['All goals', 'Collected', 'Left to collect', 'At this pace'])
       await expect(all.getByText(k, { exact: true })).toBeVisible();
-    const table = page.getByRole('table');
+    const table = page.getByRole('table').first();
     await expect(table.getByRole('row', { name: /Sample overseas education/ })).toContainText(
       'Will miss',
     );
@@ -199,7 +199,27 @@ test.describe('Goals (public sample)', () => {
       await expect(edu.getByText(k, { exact: true })).toBeVisible();
     await expect(edu.getByRole('img', { name: /of the goal collected/ })).toBeVisible();
     await expect(edu.getByText(/Falls short by/)).toBeVisible();
-    await expect(edu.getByText('To hit it on time, either')).toBeVisible();
+    await expect(edu.getByText('To hit it on time, any one of')).toBeVisible();
+    const fix = edu.getByTestId('goal-fix');
+    await expect(fix).toContainText('more each month');
+    await expect(fix).toContainText(/raise the SIP by \d+\.\d% every year/);
+    await expect(fix).toContainText('set aside once, today');
+    await expect(fix).toContainText(/a return of \d+\.\d% a year instead of 10\.0%/);
+    await expect(edu.getByTestId('goal-own-return')).toContainText(
+      /returned 13\.4% a year so far \(1 yr 2 mos\) — too short to rely on/,
+    );
+    // the what-if table opens on a click and runs from the cautious return to the needed one
+    await edu.getByText(/What-if: the value by/).click();
+    const scen = edu.getByTestId('goal-scenarios');
+    await expect(scen).toBeVisible();
+    for (const k of ['Cautious', 'Expected', 'Hopeful', 'Your funds so far', 'Needed to hit'])
+      await expect(scen.getByText(k, { exact: true })).toBeVisible();
+    await expect(scen.getByRole('row', { name: /Needed to hit/ })).toContainText('Hits');
+    await expect(scen.getByRole('row', { name: /Expected/ })).toContainText('Short');
+    await expect(page.getByTestId('goal-sip-check')).toContainText(
+      /You invest ₹45,000 a month in SIPs; ₹31,000 of it is tagged to goals/,
+    );
+    await expect(page.getByTestId('goal-sip-check')).toContainText('Sample Mid Cap Fund');
     await expect(edu.getByText(/late\.|not reached within/)).toBeVisible();
     await expect(edu.getByText('Sample Flexi Cap Fund')).toBeVisible();
     await expect(page.locator('article.gl-card', { hasText: 'Sample wedding' })).toContainText(

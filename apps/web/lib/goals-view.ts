@@ -47,6 +47,7 @@ export async function loadGoalSummaries(
       ]),
     ),
     sipSplits: settings.config.goalSips,
+    assumptions: settings.config.goals,
     today: l.today.toISOString().slice(0, 10),
   });
 }

@@ -15,8 +15,36 @@ export const DEFAULT_INFLATION: Record<string, number> = {
   other: 0.055,
 };
 
-/** A cautious, horizon-based return assumption for money earmarked for a goal. It is an assumption, not a promise. */
-export const returnFor = (years: number) => (years >= 8 ? 0.1 : years >= 4 ? 0.08 : 0.065);
+/** What the Goals page assumes (Settings → Goal assumptions): a return by how far away the goal is, and a yearly SIP top-up. */
+export interface GoalAssumptions {
+  /** 8 years or more away */
+  returnLong: number;
+  /** 4 to 8 years away */
+  returnMid: number;
+  /** under 4 years away */
+  returnShort: number;
+  /** a year's raise of every SIP, as a fraction (0 = SIPs stay as they are) */
+  sipStepUp: number;
+  /** the cautious and hopeful returns sit this far either side of the assumed one */
+  scenarioSpread: number;
+  /** the funds' own return so far is too short to rely on below this many months */
+  reliableMonths: number;
+}
+
+export const DEFAULT_GOAL_ASSUMPTIONS: GoalAssumptions = {
+  returnLong: 0.1,
+  returnMid: 0.08,
+  returnShort: 0.065,
+  sipStepUp: 0,
+  scenarioSpread: 0.02,
+  reliableMonths: 36,
+};
+
+/** A horizon-based return assumption for money earmarked for a goal. It is an assumption, not a promise. */
+export const returnFor = (
+  years: number,
+  a: Pick<GoalAssumptions, 'returnLong' | 'returnMid' | 'returnShort'> = DEFAULT_GOAL_ASSUMPTIONS,
+) => (years >= 8 ? a.returnLong : years >= 4 ? a.returnMid : a.returnShort);
 
 export interface GoalSummary {
   id: string;
@@ -95,8 +123,11 @@ export function summariseGoals(i: {
   sips: ReadonlyMap<string, number>;
   /** the SIP split saved on funds (config goalSips) */
   sipSplits?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  /** Settings → Goal assumptions; the defaults when absent */
+  assumptions?: GoalAssumptions;
   today: string;
 }): GoalSummary[] {
+  const as = i.assumptions ?? DEFAULT_GOAL_ASSUMPTIONS;
   const shareOf = goalShareOf(i.allocations, i.values);
   return i.goals.map((g) => {
     let allocated = 0;
@@ -118,7 +149,8 @@ export function summariseGoals(i: {
       inflation: infl,
       allocatedNow: allocated,
       monthlyContribution: monthly,
-      annualReturn: returnFor(years),
+      annualReturn: returnFor(years, as),
+      sipStepUp: as.sipStepUp,
       today: i.today,
     };
     const proj = projectGoal(plan);

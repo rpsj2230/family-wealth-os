@@ -70,6 +70,7 @@ export const ANCHOR_TAB: Record<string, SettingsTab> = {
   'refund-rules': 'rules',
   'harvest-rules': 'rules',
   'fund-history': 'rules',
+  'goal-assumptions': 'rules',
   liquidity: 'rules',
   tax: 'tax',
   digest: 'notifications',

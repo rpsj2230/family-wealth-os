@@ -57,6 +57,7 @@ export type RuleGroup =
   | 'refunds'
   | 'harvest'
   | 'funds'
+  | 'goals'
   | 'liquidity';
 
 export interface GroupSpec {
@@ -80,6 +81,7 @@ export const RULE_GROUPS: RuleGroup[] = [
   'refunds',
   'harvest',
   'funds',
+  'goals',
   'liquidity',
 ];
 
@@ -95,6 +97,7 @@ export const GROUP_TITLE: Record<RuleGroup, string> = {
   refunds: 'Tax refunds on NRO interest',
   harvest: 'Tax-gain harvesting',
   funds: 'Fund history check',
+  goals: 'Goal assumptions',
   liquidity: 'When I need money',
 };
 
@@ -1192,6 +1195,75 @@ export const CONFIG_GROUPS: GroupSpec[] = [
         unit: '% of the sale',
         min: 30,
         max: 100,
+      },
+    ],
+  },
+  {
+    key: 'goals',
+    id: 'goal-assumptions',
+    title: 'Goal assumptions',
+    purpose:
+      'What the Goals page assumes when it works out whether a goal will be met: the yearly return expected on the money set aside, by how far away the goal is, and how much the SIPs are raised each year. Each goal’s own cost inflation is set on the goal.',
+    fields: [
+      {
+        name: 'returnLong',
+        label: 'Return expected for a goal 8 years or more away',
+        hint: 'A yearly return on the money set aside and on the SIP share. Long-term equity funds have returned about 11–13% a year over long periods in India; a lower figure is the cautious choice. It is an assumption, not a promise.',
+        kind: 'pct',
+        path: ['goals', 'returnLong'],
+        unit: '% a year',
+        min: 0,
+        max: 30,
+      },
+      {
+        name: 'returnMid',
+        label: 'Return expected for a goal 4 to 8 years away',
+        hint: 'Usually a little below the long-term figure: a goal this close is often moved partly into safer funds.',
+        kind: 'pct',
+        path: ['goals', 'returnMid'],
+        unit: '% a year',
+        min: 0,
+        max: 30,
+      },
+      {
+        name: 'returnShort',
+        label: 'Return expected for a goal under 4 years away',
+        hint: 'Money needed soon is usually kept in debt funds or deposits, so close to deposit rates.',
+        kind: 'pct',
+        path: ['goals', 'returnShort'],
+        unit: '% a year',
+        min: 0,
+        max: 30,
+      },
+      {
+        name: 'sipStepUp',
+        label: 'SIPs are raised each year by',
+        hint: 'A yearly top-up of every SIP, for example 10% as income grows. 0 means the SIPs stay as they are today until the goal date.',
+        kind: 'pct',
+        path: ['goals', 'sipStepUp'],
+        unit: '% a year',
+        min: 0,
+        max: 50,
+      },
+      {
+        name: 'scenarioSpread',
+        label: 'Cautious and hopeful returns sit this far from the expected one',
+        hint: 'Each goal shows what its money comes to at a return this much below and above the one expected above, next to its funds’ own return so far and the return it needs.',
+        kind: 'pct',
+        path: ['goals', 'scenarioSpread'],
+        unit: 'points',
+        min: 0,
+        max: 10,
+      },
+      {
+        name: 'reliableMonths',
+        label: 'Funds’ own return is too short to rely on below',
+        hint: 'A fund’s return over its first months swings with the market; under this many months the goal says so beside it.',
+        kind: 'int',
+        path: ['goals', 'reliableMonths'],
+        unit: 'months',
+        min: 0,
+        max: 240,
       },
     ],
   },
