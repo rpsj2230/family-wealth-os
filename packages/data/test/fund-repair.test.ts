@@ -76,7 +76,9 @@ describe('fund repair', () => {
       [cas('a1', 'H', '2026-01-05', 100, 100, 'A'), cas('a2', 'H', '2026-02-05', 50, 170, 'A')],
       [{ assetId: 'H', units: 999, detailTo: null }],
     );
-    expect(plan).toEqual({ swaps: [], duplicates: [], counts: [], invested: [] });
+    expect(plan).toMatchObject({ swaps: [], duplicates: [], counts: [], invested: [] });
+    // the fund is still out, and the log says so
+    expect(plan.unexplained).toEqual([{ assetId: 'H', diff: -849, suspects: [] }]);
   });
 
   it('leaves a count that already agrees', () => {
