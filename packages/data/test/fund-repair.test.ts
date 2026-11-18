@@ -205,4 +205,56 @@ describe('fund repair', () => {
     );
     expect(plan.invested).toEqual([{ assetId: 'R', before: 20_000, after: 18_000 }]);
   });
+
+  it("joins a transactions file's folio to the statement folio it is the history of, and brings the count past the sale", () => {
+    // two folios bought through an app (its file names the folio in words, spelt its own way), then a statement's sale in one
+    const file = (
+      id: string,
+      date: string,
+      units: number,
+      amount: number,
+      folio: string,
+    ): RepairLine => ({
+      id,
+      assetId: 'X',
+      date,
+      units,
+      amount,
+      nav: null,
+      balance: null,
+      source: 'csv',
+      ref: `csv:${id}`,
+      description: `SIP purchase (folio ${folio})`,
+    });
+    const plan = planFundRepair(
+      [
+        file('k1', '2021-10-13', 1_000, 40_000, '9100003820/12'),
+        file('k2', '2023-05-05', 2_047.333, 118_000, '9100003820/12'),
+        file('k3', '2024-07-26', 1_518.976, 90_000, '91099854/54'),
+        file('k4', '2025-10-05', 2_000, 150_000, '91099854/54'),
+        {
+          ...cas('s1', 'X', '2026-11-03', -2_060, 1_458.976, '8540'),
+          amount: -142_624,
+        },
+      ],
+      // the count is the total before the sale, though dated after it; the amount invested is everything put in
+      [{ assetId: 'X', units: 6_566.309, invested: 398_000, detailTo: '2026-10-27' }],
+    );
+    expect(plan.counts).toEqual([
+      { assetId: 'X', before: 6_566.309, units: 4_506.309, asOf: '2026-11-03' },
+    ]);
+    // the sale takes the oldest units of its own folio: all of the 2024 lot (₹90,000) and 541.024 of the 2025 one
+    const left = 150_000 - (150_000 * 541.024) / 2_000;
+    expect(plan.invested).toHaveLength(1);
+    expect(plan.invested[0]!.after).toBeCloseTo(158_000 + left, 0);
+  });
+
+  it('leaves a count that no earlier day of the lines explains', () => {
+    const plan = planFundRepair(
+      // no balances printed, and the count is no day's total of the lines
+      [cas('a1', 'Y', '2026-01-05', 100, null, 'A'), cas('a2', 'Y', '2026-11-03', -40, null, 'A')],
+      [{ assetId: 'Y', units: 75, detailTo: null }],
+    );
+    expect(plan.counts).toEqual([]);
+  });
 });

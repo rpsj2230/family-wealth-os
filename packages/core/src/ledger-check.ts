@@ -247,6 +247,73 @@ interface FolioRun {
   lines: LedgerLine[];
 }
 
+/** The folio a line from a transactions file names in its words ("Purchase (folio 1234567/89)"), in the file's own spelling. */
+export function fileFolioOf(description: string | null | undefined): string | null {
+  const m = /\(folio\s+([^)]+)\)/i.exec(description ?? '');
+  return m ? m[1]!.replace(/\s+/g, '') : null;
+}
+
+/**
+ * The folio each line keeps its running balance in. A statement line has its folio; a line from a transactions file (an app's
+ * export) names its folio only in its words, spelt the file's way, so it cannot be put with a statement's folio by name. When a
+ * statement folio's first line says units were already held before it (its opening), and the lines of exactly one file folio all
+ * come before that line and add up to those units, the file's lines are that folio's history and join it: the units are then
+ * counted once, not once by the file's lines and again by the statement's balance. Other file folios keep their own running total.
+ */
+export function withFolios<
+  T extends {
+    date: string;
+    units: number;
+    balance?: number | null;
+    folio?: string | null;
+    description?: string | null;
+  },
+>(lines: readonly T[], unitTolerance: number): T[] {
+  const fileKey = (l: T) => {
+    if (l.folio) return null;
+    const f = fileFolioOf(l.description);
+    return f ? `file:${f}` : null;
+  };
+  const files = new Map<string, T[]>();
+  for (const l of lines) {
+    const k = fileKey(l);
+    if (k) pushTo(files, k, l);
+  }
+  if (files.size === 0) return [...lines];
+  const statement = new Map<string, T[]>();
+  for (const l of lines) if (l.folio) pushTo(statement, l.folio, l);
+  const joined = new Map<string, string>();
+  for (const [folio, own] of statement) {
+    const ordered = orderLines(own, unitTolerance);
+    let cum = 0;
+    let first: T | null = null;
+    for (const l of ordered) {
+      cum += l.units;
+      if (typeof l.balance === 'number') {
+        first = l;
+        break;
+      }
+    }
+    if (!first) continue;
+    const opening = (first.balance as number) - cum;
+    if (!(opening > unitTolerance + SLACK)) continue;
+    const firstOn = ordered[0]!.date;
+    const fits = [...files].filter(
+      ([k, fl]) =>
+        !joined.has(k) &&
+        fl.every((l) => l.date <= firstOn) &&
+        Math.abs(fl.reduce((a, l) => a + l.units, 0) - opening) <=
+          Math.max(unitTolerance, 0.002) + SLACK,
+    );
+    if (fits.length === 1) joined.set(fits[0]![0], folio);
+  }
+  return lines.map((l) => {
+    const k = fileKey(l);
+    if (!k) return l;
+    return { ...l, folio: joined.get(k) ?? k };
+  });
+}
+
 /** One folio's running balance, line by line. */
 function chainOf(run: FolioRun, tol: number) {
   const breaks: ChainBreak[] = [];
@@ -278,7 +345,9 @@ export function ledgerEnds(
   lines: LedgerLine[],
   unitTolerance: number,
 ): { opening: number | null; closing: number | null; breaks: number } {
-  const real = orderLines(lines, unitTolerance).filter((l) => !isEstimateLine(l));
+  const real = orderLines(withFolios(lines, unitTolerance), unitTolerance).filter(
+    (l) => !isEstimateLine(l),
+  );
   const byFolio = new Map<string, LedgerLine[]>();
   for (const l of real) pushTo(byFolio, l.folio ?? '', l);
   const chains = [...byFolio.values()].map((ls) =>
@@ -410,7 +479,10 @@ export function ledgerCheck(input: LedgerCheckInput): LedgerVerdict {
   const money = input.tolerance.money;
   const pos = input.position ?? null;
   const all = orderLines(
-    input.lines.filter((l) => !l.superseded),
+    withFolios(
+      input.lines.filter((l) => !l.superseded),
+      tol,
+    ),
     tol,
   );
   const real = all.filter((l) => !isEstimateLine(l));

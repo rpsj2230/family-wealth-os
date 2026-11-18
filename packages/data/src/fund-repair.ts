@@ -7,12 +7,15 @@
  *  2. a line from a transactions file (CSV) that a statement line repeats, the same day with the same units: the statement's line
  *     stands and the file's is set aside (kept, not deleted);
  *  3. a unit count the transactions do not reach, when every folio's last statement line prints its unit balance and those
- *     balances add up exactly to the transactions: that total is the holding, so it becomes the count.
+ *     balances add up exactly to the transactions: that total is the holding, so it becomes the count;
+ *  3b. a unit count that is exactly what the transactions held on an earlier day, with only fund statement lines after that day
+ *     (a sale the count was taken before): the count is out of date, and the transactions' total, which the statement's own
+ *     balances bear out, becomes the count.
  *
  * Nothing is changed on a guess: a fund whose figures do not prove the change is left as it is. Pure planning (`planFundRepair`)
  * and the writes (`repairFunds`) are separate.
  */
-import { pushTo } from '@fwos/core';
+import { ledgerEnds, pushTo, withFolios } from '@fwos/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { pageAll } from './paging';
 
@@ -27,6 +30,8 @@ export interface RepairLine {
   balance: number | null;
   source: string | null;
   ref: string;
+  /** the line's words: a transactions file names its folio there */
+  description?: string | null;
 }
 
 export interface RepairPosition {
@@ -57,10 +62,29 @@ function folioOf(l: RepairLine): string {
   return `${l.source ?? '?'}`;
 }
 
+/**
+ * Each line's folio with a transactions file's folios joined to the statement folio they are the history of (core withFolios): a
+ * file's lines name their folio only in words, so on their own they would be counted apart from the statement's balances.
+ */
+function folioMap(lines: readonly RepairLine[]): (l: RepairLine) => string {
+  const tagged = withFolios(
+    lines.map((l) => ({
+      ...l,
+      folio: l.source === 'cas' && folioOf(l).startsWith('cas:') ? folioOf(l) : null,
+    })),
+    0.001,
+  );
+  const by = new Map(tagged.map((t) => [t.id, t.folio ?? folioOf(t)]));
+  return (l) => by.get(l.id) ?? folioOf(l);
+}
+
 /** The holding the folios' last printed unit balances add up to, when every folio's last line prints one. */
-function provenTotal(live: readonly RepairLine[]): number | null {
+function provenTotal(
+  live: readonly RepairLine[],
+  folio: (l: RepairLine) => string = folioOf,
+): number | null {
   const groups = new Map<string, RepairLine[]>();
-  for (const l of live) pushTo(groups, folioOf(l), l);
+  for (const l of live) pushTo(groups, folio(l), l);
   let total = 0;
   for (const g of groups.values()) {
     const last = [...g].sort((a, b) => a.date.localeCompare(b.date)).at(-1)!;
@@ -71,10 +95,13 @@ function provenTotal(live: readonly RepairLine[]): number | null {
 }
 
 /** The cost of the units still held after these lines: first in, first out, folio by folio. */
-function heldCost(lines: readonly RepairLine[]): number {
+function heldCost(
+  lines: readonly RepairLine[],
+  folio: (l: RepairLine) => string = folioOf,
+): number {
   let held = 0;
   const groups = new Map<string, RepairLine[]>();
-  for (const l of lines) pushTo(groups, folioOf(l), l);
+  for (const l of lines) pushTo(groups, folio(l), l);
   for (const g of groups.values()) {
     const lots: { units: number; cost: number }[] = [];
     for (const l of [...g].sort((a, b) => a.date.localeCompare(b.date))) {
@@ -168,17 +195,82 @@ export function planFundRepair(
 
     const live = all.filter((l) => !dupRefs.has(l.ref));
     const pos = positions.find((p) => p.assetId === assetId);
+    if (!pos || live.length === 0) continue;
+    const folio = folioMap(live);
+    const sum = live.reduce((a, l) => a + l.units, 0);
+    const lastDate = live
+      .map((l) => l.date)
+      .sort()
+      .at(-1)!;
+    let units = pos.units;
+
+    // 3. the count the statement balances prove
+    const total = provenTotal(live, folio);
+    if (
+      units !== null &&
+      total !== null &&
+      Math.abs(total - sum) <= 0.002 &&
+      Math.abs(total - units) > 0.002
+    ) {
+      plan.counts.push({
+        assetId,
+        before: units,
+        units: r3(total),
+        asOf: pos.detailTo && pos.detailTo > lastDate ? pos.detailTo : lastDate,
+      });
+      units = r3(total);
+    } else if (units !== null && Math.abs(sum - units) > 0.002) {
+      // 3b. a count taken before the latest statement lines: exactly what the lines held on an earlier day, and only statement lines
+      // after it; the lines must hang together (the statement's balances follow from them, nothing held before the first line)
+      const ordered = [...live].sort((a, b) => a.date.localeCompare(b.date));
+      let run = 0;
+      let matchedOn: string | null = null;
+      for (let i = 0; i < ordered.length; i++) {
+        run += ordered[i]!.units;
+        const endOfDay = i === ordered.length - 1 || ordered[i + 1]!.date !== ordered[i]!.date;
+        if (endOfDay && Math.abs(run - units) <= 0.002) matchedOn = ordered[i]!.date;
+      }
+      const after = matchedOn ? ordered.filter((l) => l.date > matchedOn!) : [];
+      const ends = ledgerEnds(
+        live.map((l) => ({
+          date: l.date,
+          units: l.units,
+          amount: l.amount ?? 0,
+          balance: l.balance,
+          source: l.source,
+          description: l.description ?? null,
+          folio: l.source === 'cas' && folioOf(l).startsWith('cas:') ? folioOf(l) : null,
+        })),
+        0.001,
+      );
+      if (
+        after.length > 0 &&
+        after.every((l) => l.source === 'cas') &&
+        ends.breaks === 0 &&
+        (ends.opening ?? 0) <= 0.002 &&
+        ends.closing !== null &&
+        Math.abs(ends.closing - sum) <= 0.002 &&
+        sum > -0.002
+      ) {
+        plan.counts.push({
+          assetId,
+          before: units,
+          units: r3(Math.max(0, sum)),
+          asOf: pos.detailTo && pos.detailTo > lastDate ? pos.detailTo : lastDate,
+        });
+        units = r3(Math.max(0, sum));
+      }
+    }
 
     // 4. the amount invested still holding the cost of units sold: it equals everything ever put in, or the cost of what was held
     // before the last sale, although units were sold, and the transactions reach the count. The cost of what is still held
     // (first in, first out, folio by folio) replaces it.
-    if (pos && pos.invested !== null && pos.invested !== undefined && pos.units !== null) {
+    if (pos.invested !== null && pos.invested !== undefined && units !== null) {
       const sales = live.filter((l) => l.units < -TOL);
       const buys = live.filter((l) => l.units > TOL);
-      const sum = live.reduce((a, l) => a + l.units, 0);
-      const proven = provenTotal(live);
+      const proven = provenTotal(live, folio);
       const reaches =
-        Math.abs(sum - pos.units) <= 0.002 || (proven !== null && Math.abs(proven - sum) <= 0.002);
+        Math.abs(sum - units) <= 0.002 || (proven !== null && Math.abs(proven - sum) <= 0.002);
       const amountsKnown = buys.every((l) => (l.amount ?? 0) > 0);
       if (sales.length && reaches && amountsKnown) {
         const putIn = buys.reduce((a, l) => a + (l.amount ?? 0), 0);
@@ -186,31 +278,17 @@ export function planFundRepair(
           .map((l) => l.date)
           .sort()
           .at(-1)!;
-        const after = heldCost(live);
-        const beforeLastSale = heldCost(live.filter((l) => l.date < lastSale));
+        const after = heldCost(live, folio);
+        const beforeLastSale = heldCost(
+          live.filter((l) => l.date < lastSale),
+          folio,
+        );
         const stale =
           Math.abs(pos.invested - putIn) <= 1 || Math.abs(pos.invested - beforeLastSale) <= 1;
         if (stale && after < pos.invested - 1)
           plan.invested.push({ assetId, before: pos.invested, after });
       }
     }
-
-    // 3. the count the statement balances prove
-    if (!pos || pos.units === null || live.length === 0) continue;
-    const total = provenTotal(live);
-    const sum = live.reduce((s, l) => s + l.units, 0);
-    if (total === null || Math.abs(total - sum) > 0.002 || Math.abs(total - pos.units) <= 0.002)
-      continue;
-    const lastDate = live
-      .map((l) => l.date)
-      .sort()
-      .at(-1)!;
-    plan.counts.push({
-      assetId,
-      before: pos.units,
-      units: r3(total),
-      asOf: pos.detailTo && pos.detailTo > lastDate ? pos.detailTo : lastDate,
-    });
   }
   return plan;
 }
@@ -240,10 +318,13 @@ export async function repairFunds(
       balance_units: number | string | null;
       source: string | null;
       source_ref: string;
+      description: string | null;
     }>((from, to) =>
       db
         .from('mf_transactions')
-        .select('id, asset_id, txn_on, units, amount, nav, balance_units, source, source_ref')
+        .select(
+          'id, asset_id, txn_on, units, amount, nav, balance_units, source, source_ref, description',
+        )
         .eq('household_id', householdId)
         .is('superseded_on', null)
         .order('txn_on')
@@ -275,6 +356,7 @@ export async function repairFunds(
       balance: num(r.balance_units),
       source: r.source,
       ref: r.source_ref,
+      description: r.description,
     })),
     pos.map((p) => ({
       assetId: p.asset_id,
