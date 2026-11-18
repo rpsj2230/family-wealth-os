@@ -10,6 +10,7 @@ import { liveLinesFilter } from './columns';
 import { ESTIMATED_TXN_NOTE, sipInstalments } from '@fwos/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { pageAll } from './paging';
+import { loadSettings } from './settings';
 
 interface Position {
   asset_id: string;
@@ -108,6 +109,11 @@ export async function syncSipEstimates(
       { date: n.nav_date, nav: Number(n.nav) },
     ]);
 
+  // the SIP date set on each fund (Settings), per household
+  const days = new Map<string, Record<string, number>>();
+  for (const hh of new Set(positions.map((p) => p.household_id)))
+    days.set(hh, (await loadSettings(db, hh)).config.sipDays);
+
   const report: SipEstimateReport = { funds: 0, added: 0, removed: 0 };
   for (const p of positions) {
     const have = estimates.get(p.asset_id) ?? [];
@@ -119,6 +125,7 @@ export async function syncSipEstimates(
         monthly: Number(p.sip_monthly),
         startedOn: p.started_on as string,
         stopped: p.sip_stopped,
+        day: days.get(p.household_id)?.[p.asset_id] ?? null,
         ...(changes.has(p.asset_id) ? { changes: changes.get(p.asset_id)! } : {}),
       };
       for (const i of sipInstalments(

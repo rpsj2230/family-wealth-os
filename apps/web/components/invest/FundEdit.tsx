@@ -390,6 +390,7 @@ function EditPanel({
         invested: p.invested ?? was.invested,
         sipMonthly: p.sipMonthly !== undefined ? p.sipMonthly : was.sipMonthly,
         sipStopped: p.sipStopped ?? (p.sipMonthly === null ? false : was.sipStopped),
+        sipDay: p.sipDay !== undefined ? p.sipDay : (was.sipDay ?? null),
         startedOn: p.startedOn !== undefined ? (p.startedOn ?? '') : was.startedOn,
         goalIds: p.goals !== undefined ? p.goals.map((g) => g.goalId) : was.goalIds,
         ...(p.goals !== undefined
@@ -525,6 +526,24 @@ function EditPanel({
                 Stopped
               </label>
             </div>
+            <label className="qe-f">
+              <span>SIP date (day of the month)</span>
+              <input
+                value={d.sipDay}
+                onChange={(e) => set({ sipDay: e.target.value })}
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder={
+                  d.startedOn
+                    ? `${Number(d.startedOn.slice(8, 10))} (from the start date)`
+                    : '1 to 31'
+                }
+                aria-describedby="fe-sipday-hint"
+              />
+              <small className="muted" id="fe-sipday-hint">
+                The day your bank pays the SIP. Left empty, the start date&apos;s day is assumed.
+              </small>
+            </label>
             <label className="qe-f">
               <span>Started on</span>
               <input

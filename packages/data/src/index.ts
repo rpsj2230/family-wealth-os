@@ -28,6 +28,7 @@ import {
   bankTruth,
   trustBank,
   type BankTruth,
+  type SipPlan,
 } from '@fwos/core';
 import { HIST_FUND_REF } from '@fwos/ingest';
 import { ALERTS_FILE } from './statement-save';
@@ -250,7 +251,7 @@ export async function loadPortfolioData(
       ...(sipChanges.get(c.asset_id) ?? []),
       { from: c.effective_on, monthly: Number(c.monthly) },
     ]);
-  const sip = new Map(
+  const sip = new Map<string, SipPlan>(
     ((positions.data ?? []) as unknown as PositionRow[])
       .filter((p) => p.sip_monthly && p.started_on)
       .map((p) => [
@@ -296,6 +297,9 @@ export async function loadPortfolioData(
         ?.rate ?? null
     );
   };
+  // the SIP date set on a fund decides the day its instalments fall on
+  const sipDays = (await settingsP).config.sipDays;
+  for (const [id, plan] of sip) if (sipDays[id]) sip.set(id, { ...plan, day: sipDays[id] });
   const assetRows = ((assets.data ?? []) as unknown as AssetRow[]).map((a) => ({
     ...a,
     amfi_code: code.get(a.id) ?? null,

@@ -172,9 +172,11 @@ export function estimateFundByNavRatio(args: {
 
 export interface SipPlan {
   monthly: number;
-  /** first instalment date (YYYY-MM-DD); its day of month is the debit day */
+  /** first instalment date (YYYY-MM-DD); its day of month is the debit day unless `day` says otherwise */
   startedOn: string;
   stopped: boolean;
+  /** the day of the month the SIP is debited, when set (Settings: the fund's SIP date); else the start date's day */
+  day?: number | null;
   /**
    * Dated changes of the SIP amount, oldest first: from `from` (inclusive) each instalment is `monthly`; 0 means the SIP is stopped
    * from that date. Instalments before the first change use `monthly`. With changes on file they decide everything, so raising,
@@ -206,7 +208,7 @@ export function sipInstalments(
   after: Date,
   until: Date,
 ): { date: string; amount: number }[] {
-  return sipDates(plan.startedOn, after, until)
+  return sipDates(plan.startedOn, after, until, plan.day ?? null)
     .map((date) => ({ date, amount: sipAmountOn(plan, date) }))
     .filter((x) => x.amount > 0);
 }
@@ -238,11 +240,22 @@ export const isEstimatedTxn = (t: { description?: string | null }): boolean =>
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
-/** Instalment dates strictly after `after` and on or before `until`, one per month on the SIP's debit day. */
-export function sipDates(startedOn: string, after: Date, until: Date): string[] {
+/**
+ * Instalment dates strictly after `after` and on or before `until`, one per month on the SIP's debit day: `debitDay` when set (the
+ * SIP date you gave), else the start date's day. None before the start date.
+ */
+export function sipDates(
+  startedOn: string,
+  after: Date,
+  until: Date,
+  debitDay: number | null = null,
+): string[] {
   const start = new Date(`${startedOn}T00:00:00Z`);
   if (Number.isNaN(start.getTime())) return [];
-  const day = start.getUTCDate();
+  const day =
+    debitDay !== null && Number.isInteger(debitDay) && debitDay >= 1 && debitDay <= 31
+      ? debitDay
+      : start.getUTCDate();
   const out: string[] = [];
   let y = start.getUTCFullYear();
   let m = start.getUTCMonth();
@@ -250,7 +263,7 @@ export function sipDates(startedOn: string, after: Date, until: Date): string[] 
     const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
     const d = new Date(Date.UTC(y, m, Math.min(day, last)));
     if (d > until) break;
-    if (d > after) out.push(iso(d));
+    if (d > after && d >= start) out.push(iso(d));
     m++;
     if (m > 11) {
       m = 0;

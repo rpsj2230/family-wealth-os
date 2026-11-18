@@ -143,6 +143,11 @@ export interface AppConfig {
    * percentage shares.
    */
   goalSips: Record<string, Record<string, number>>;
+  /**
+   * the day of the month each fund's SIP is debited, set on the fund (fund → 1–31): the instalments and the next one fall on it. A
+   * fund not listed uses the day of its last instalment on a statement, else its start date's day.
+   */
+  sipDays: Record<string, number>;
   /** Money at work: which money grows slowly, and the corpus it grows to */
   growth: {
     /** years the corpus is projected for, year by year */
@@ -496,6 +501,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   setup: { off: [] },
   reports: { saved: [] },
   goalSips: {},
+  sipDays: {},
   growth: { years: 20, goodMargin: 0.03, steps: [0.01, 0.02] },
   inbox: { trustedForwarders: [], forwardUtcOffsetHours: 8, findBankMailAnywhere: true },
   rates: {
@@ -820,6 +826,17 @@ export function goalSipsFrom(raw: unknown): Record<string, Record<string, number
   return out;
 }
 
+/** The SIP dates saved on funds: fund ids and whole days 1 to 31; anything else is left out. */
+export function sipDaysFrom(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [asset, v] of Object.entries(raw as Record<string, unknown>)) {
+    const n = typeof v === 'number' ? v : Number(v);
+    if (ID.test(asset) && Number.isInteger(n) && n >= 1 && n <= 31) out[asset] = n;
+  }
+  return out;
+}
+
 export function configFromJson(raw: unknown): AppConfig {
   const d = DEFAULT_CONFIG;
   const r = obj(raw);
@@ -952,6 +969,7 @@ export function configFromJson(raw: unknown): AppConfig {
     },
     reports: { saved: savedReportsFrom(obj(r.reports).saved) },
     goalSips: goalSipsFrom(r.goalSips),
+    sipDays: sipDaysFrom(r.sipDays),
     growth: (() => {
       const g = obj(r.growth);
       const steps = Array.isArray(g.steps)

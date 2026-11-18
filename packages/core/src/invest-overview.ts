@@ -136,6 +136,8 @@ export interface FundLine {
   share: number;
   sipMonthly: number | null;
   sipStopped: boolean;
+  /** the day of the month the SIP is debited, when set on the fund */
+  sipDay?: number | null;
   /** the SIP as its own instalments show it, for a fund with no SIP amount saved (see sipSeenOf) */
   sipSeen: SipSeen | null;
   units: number | null;
@@ -542,6 +544,7 @@ export function upcomingSips(funds: StatFund[], today: string, limit: number): U
       sipStopped: f.sipStopped,
       startedOn: f.startedOn,
       today,
+      sipDay: f.sipDay ?? null,
     });
     if (s.active && s.nextOn)
       out.push({

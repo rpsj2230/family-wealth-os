@@ -1156,7 +1156,7 @@ function nextSipsExplain(i: InvestExplainInput): Explain {
     id: 'invest.nextSips',
     title: 'Next monthly investments',
     what: 'The next instalment of each running SIP, with its amount.',
-    how: `Each running SIP’s monthly amount on its usual day of the month. The day follows your past instalments on the statement; a fund without one uses its start date, so that date is only expected. ${running.length} SIP${running.length === 1 ? '' : 's'} running.`,
+    how: `Each running SIP’s monthly amount on its usual day of the month. The day is the SIP date set on the fund (Edit, SIP date); without one it follows your past instalments on the statement, and a fund with neither uses its start date, so that date is only expected. ${running.length} SIP${running.length === 1 ? '' : 's'} running.`,
     inputs: [
       {
         label: 'Day taken from statement instalments',

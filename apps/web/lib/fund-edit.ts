@@ -28,6 +28,8 @@ export interface FundEditRow {
   invested: number;
   sipMonthly: number | null;
   sipStopped: boolean;
+  /** the day of the month the SIP is debited, when set (else the start date's day is assumed) */
+  sipDay?: number | null;
   /** for a fund with no SIP amount saved: the SIP its purchases show, if any */
   sipSeen?: SipSeen | null;
   /** YYYY-MM-DD or '' */
@@ -55,6 +57,8 @@ export interface FundDraft {
   invested: string;
   sip: string;
   sipStopped: boolean;
+  /** the SIP date: the day of the month it is debited (1–31), '' when not set */
+  sipDay: string;
   startedOn: string;
   /** the goals the fund is for, each with its share and SIP */
   goals: GoalShareDraft[];
@@ -81,6 +85,7 @@ export function draftOf(r: FundEditRow): FundDraft {
     invested: plain(r.invested, 2),
     sip: r.sipMonthly === null ? '' : plain(r.sipMonthly, 2),
     sipStopped: r.sipStopped,
+    sipDay: r.sipDay ? String(r.sipDay) : '',
     startedOn: r.startedOn,
     goals: goalDrafts(sharesOf(r)),
     closed: r.closed,
@@ -103,6 +108,8 @@ export interface FundSavePayload {
   invested?: number;
   sipMonthly?: number | null;
   sipStopped?: boolean;
+  /** the SIP date (day of the month, 1–31); null clears it */
+  sipDay?: number | null;
   startedOn?: string | null;
   planType?: 'direct' | 'regular' | 'regular_or_unknown';
   exitLoadPct?: number | null;
@@ -182,6 +189,17 @@ export function buildFundSave(was: FundEditRow, d: FundDraft, today: string): Fu
     if (stopped !== was.sipStopped) {
       p.sipStopped = stopped;
       if (!changes.includes('SIP')) changes.push(stopped ? 'SIP stopped' : 'SIP running');
+    }
+  }
+
+  {
+    const t = d.sipDay.trim();
+    const day = t === '' ? null : /^\d{1,2}$/.test(t) ? Number(t) : NaN;
+    if (day !== null && (Number.isNaN(day) || day < 1 || day > 31))
+      problems.push('SIP date (a day of the month, 1 to 31)');
+    else if (day !== (was.sipDay ?? null)) {
+      p.sipDay = day;
+      changes.push('SIP date');
     }
   }
 

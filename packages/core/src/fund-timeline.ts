@@ -288,6 +288,8 @@ export interface SipInput {
   sipStopped: boolean;
   startedOn: string | null;
   today: string;
+  /** the day of the month the SIP is debited, when you set it (Settings: the fund's SIP date) */
+  sipDay?: number | null;
 }
 
 export interface SipSummary {
@@ -308,6 +310,9 @@ export interface SipSummary {
   nextOn: string | null;
   basis: 'statement' | 'plan' | 'none';
 }
+
+const addDaysIsoLocal = (iso: string, n: number) =>
+  new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 const monthsBetween = (from: string, to: string) => {
   let m =
@@ -330,7 +335,23 @@ export function sipSummary(i: SipInput): SipSummary {
   const end = active ? i.today : (lastOn ?? i.today);
   let nextOn: string | null = null;
   const anchor = lastOn ?? i.startedOn;
-  if (active && anchor) {
+  const day = i.sipDay && i.sipDay >= 1 && i.sipDay <= 31 ? Math.round(i.sipDay) : null;
+  if (active && day !== null) {
+    // the SIP date you set: the first such day from today, after the last instalment on file
+    const after = [lastOn ?? '', addDaysIsoLocal(i.today, -1)].sort().pop()!;
+    let y = Number(i.today.slice(0, 4));
+    let mo = Number(i.today.slice(5, 7)) - 1;
+    for (let k = 0; k < 3 && nextOn === null; k++) {
+      const last = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+      const cand = new Date(Date.UTC(y, mo, Math.min(day, last))).toISOString().slice(0, 10);
+      if (cand > after) nextOn = cand;
+      mo++;
+      if (mo > 11) {
+        mo = 0;
+        y++;
+      }
+    }
+  } else if (active && anchor) {
     let m = monthsBetween(anchor, i.today);
     let cand = addMonthsIso(anchor, m);
     while (cand < i.today && m < 1200) cand = addMonthsIso(anchor, ++m);

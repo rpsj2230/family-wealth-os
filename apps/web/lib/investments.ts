@@ -78,6 +78,8 @@ export interface FundRow {
   startedOn: string | null;
   sipMonthly: number | null;
   sipStopped: boolean;
+  /** the day of the month the SIP is debited, when set on the fund (Settings) */
+  sipDay?: number | null;
   /** annual return from the transactions, or estimated from the start date and SIP when there is no statement */
   xirr: number | null;
   xirrEstimated: boolean;
@@ -614,6 +616,7 @@ async function readInvestmentView(
       startedOn: p.started_on,
       sipMonthly: p.sip_monthly === null ? null : Number(p.sip_monthly),
       sipStopped: p.sip_stopped,
+      sipDay: settings.config.sipDays[p.asset_id] ?? null,
       xirr: r.xirr,
       xirrEstimated: r.estimatedFunds > 0 || verdict.figuresEstimated,
       gain: r.funds > 0 && r.estimatedFunds === 0 ? r.gain : v - invested,

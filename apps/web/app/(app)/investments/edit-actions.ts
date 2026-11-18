@@ -5,7 +5,7 @@ import { loadContext } from '@/lib/data';
 import type { AddFundPayload, FundSavePayload } from '@/lib/fund-edit';
 import { saveAccountDetails } from '../accounts/edit/actions';
 import { saveNominee } from '../accounts/actions';
-import { saveFundGoals } from './actions';
+import { saveFundGoals, saveSipDay } from './actions';
 import { addFundTransaction } from './update/actions';
 
 export interface EditResult {
@@ -51,6 +51,12 @@ export async function saveFundEdit(p: FundSavePayload): Promise<EditResult> {
     return bad('The SIP amount is not valid.');
   if (p.startedOn !== undefined && p.startedOn !== null && !ISO.test(p.startedOn))
     return bad('The start date is not valid.');
+  if (
+    p.sipDay !== undefined &&
+    p.sipDay !== null &&
+    !(Number.isInteger(p.sipDay) && p.sipDay >= 1 && p.sipDay <= 31)
+  )
+    return bad('The SIP date is not valid.');
   if (p.asOf !== undefined && !ISO.test(p.asOf)) return bad('The date is not valid.');
   if (p.goals !== undefined && !Array.isArray(p.goals)) return bad('The goals are not valid.');
   if (p.status !== undefined && p.status !== 'active' && p.status !== 'closed')
@@ -107,6 +113,11 @@ export async function saveFundEdit(p: FundSavePayload): Promise<EditResult> {
     const r = await saveNominee(p.assetId, p.nominee);
     if (!r.ok) return bad(done.length > 0 ? `Saved, but not the nominee: ${r.message}` : r.message);
     done.push('nominee');
+  }
+  if (p.sipDay !== undefined) {
+    if (!(await saveSipDay(p.assetId, p.sipDay)))
+      return bad(done.length > 0 ? 'Saved, but not the SIP date.' : 'The SIP date was not saved.');
+    done.push('SIP date');
   }
   if (p.goals !== undefined) {
     const r = await saveFundGoals(p.assetId, p.goals);

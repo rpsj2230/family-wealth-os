@@ -1,7 +1,9 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { goalSipsFrom } from '@fwos/core';
+import { goalSipsFrom, sipDaysFrom } from '@fwos/core';
+import { syncSipEstimates } from '@fwos/data';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadContext } from '@/lib/data';
 import type { GoalShare } from '@/lib/fund-goals';
 
@@ -43,6 +45,37 @@ export async function tagFundGoal(
 }
 
 type Ctx = Awaited<ReturnType<typeof loadContext>>;
+
+/**
+ * Sets (or, with null, clears) the day of the month a fund's SIP is debited, kept in Settings (config sipDays): its instalments, the
+ * next one shown and the units added for them fall on that day.
+ */
+export async function saveSipDay(assetId: string, day: number | null): Promise<boolean> {
+  if (!/^[0-9a-f-]{36}$/i.test(assetId)) return false;
+  if (day !== null && !(Number.isInteger(day) && day >= 1 && day <= 31)) return false;
+  const { supabase, householdId } = await loadContext();
+  if (!householdId) return false;
+  const r = await supabase.from('household_config').select('config').maybeSingle();
+  const prior = ((r.data as { config?: unknown } | null)?.config ?? {}) as Record<string, unknown>;
+  const all = sipDaysFrom(prior.sipDays);
+  if (day === null) delete all[assetId];
+  else all[assetId] = day;
+  const { error } = await supabase.from('household_config').upsert({
+    household_id: householdId,
+    config: { ...prior, sipDays: all },
+    updated_at: new Date().toISOString(),
+  });
+  if (error) return false;
+  // the assumed instalments move to the new day straight away
+  await syncSipEstimates(supabase as unknown as SupabaseClient, {
+    householdId,
+    today: new Date(),
+  }).catch(() => null);
+  revalidatePath('/investments');
+  revalidatePath(`/asset/${assetId}`);
+  revalidatePath('/');
+  return true;
+}
 
 /** Sets (or, with null, clears) how the fund's SIP is split between goals, kept in Settings (config goalSips). */
 async function writeGoalSips(

@@ -37,6 +37,8 @@ export interface StatFund {
   startedOn: string | null;
   sipMonthly: number | null;
   sipStopped: boolean;
+  /** the day of the month the SIP is debited, when set on the fund */
+  sipDay?: number | null;
   dayAmount: number | null;
   dayPct: number | null;
   folioLast4: string | null;
@@ -468,6 +470,7 @@ export function sipBlock(funds: StatFund[], today: string): SipBlock {
       sipStopped: f.sipStopped,
       startedOn: f.startedOn,
       today,
+      sipDay: f.sipDay ?? null,
     });
     if (s.active) {
       b.running += 1;

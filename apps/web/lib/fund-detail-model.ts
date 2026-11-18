@@ -314,6 +314,7 @@ export function buildFundDetail(args: {
       sipStopped: f.sipStopped,
       startedOn: f.startedOn,
       today: args.today,
+      sipDay: f.sipDay ?? null,
     }),
     calendar: sipCalendar(
       {

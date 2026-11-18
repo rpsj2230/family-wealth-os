@@ -316,3 +316,43 @@ describe('buildTxn', () => {
     );
   });
 });
+
+describe('the SIP date in the edit panel', () => {
+  const row = {
+    id: '00000000-0000-4000-8000-000000000001',
+    name: 'Sample Fund',
+    label: '',
+    ownerId: 'o1',
+    ownerName: 'Anil',
+    units: 10,
+    nav: 100,
+    value: 1000,
+    invested: 900,
+    sipMonthly: 5000,
+    sipStopped: false,
+    startedOn: '2026-10-25',
+    plan: 'direct' as const,
+    goalIds: [],
+    closed: false,
+    exitLoadPct: null,
+    exitLoadDays: null,
+    amfiCode: '100',
+    hasStatement: false,
+  };
+  it('saves a day of the month, clears it when emptied, and refuses anything else', () => {
+    const draft = draftOf(row);
+    expect(draft.sipDay).toBe('');
+    expect(buildFundSave(row, { ...draft, sipDay: '4' }, '2026-11-18').payload?.sipDay).toBe(4);
+    expect(
+      buildFundSave(
+        { ...row, sipDay: 4 },
+        { ...draftOf({ ...row, sipDay: 4 }), sipDay: '' },
+        '2026-11-18',
+      ).payload?.sipDay,
+    ).toBeNull();
+    for (const bad of ['0', '32', '4th', '1.5'])
+      expect(buildFundSave(row, { ...draft, sipDay: bad }, '2026-11-18').problems).toContain(
+        'SIP date (a day of the month, 1 to 31)',
+      );
+  });
+});
