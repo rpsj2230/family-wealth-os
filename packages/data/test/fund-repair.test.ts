@@ -257,4 +257,49 @@ describe('fund repair', () => {
     );
     expect(plan.counts).toEqual([]);
   });
+
+  it("sets aside an app's purchase the statement repeats with the very same units a few days later", () => {
+    const file = (id: string, date: string, units: number): RepairLine => ({
+      id,
+      assetId: 'B',
+      date,
+      units,
+      amount: 100_000,
+      nav: null,
+      balance: null,
+      source: 'csv',
+      ref: `csv:${id}`,
+    });
+    const plan = planFundRepair(
+      [
+        file('k1', '2026-01-27', 2_090.765),
+        file('k2', '2026-02-05', 177.902),
+        // the statement issued the lump sum's units a week after the order
+        cas('s1', 'B', '2026-02-03', 2_090.765, 2_090.765, 'X'),
+      ],
+      [{ assetId: 'B', units: 2_268.667, detailTo: null }],
+    );
+    expect(plan.duplicates).toEqual([{ assetId: 'B', ref: 'csv:k1', date: '2026-02-03' }]);
+  });
+
+  it('keeps two purchases a month apart whose units differ, even slightly', () => {
+    const plan = planFundRepair(
+      [
+        {
+          id: 'k1',
+          assetId: 'C',
+          date: '2026-01-05',
+          units: 60.731,
+          amount: 9_999.5,
+          nav: null,
+          balance: null,
+          source: 'csv',
+          ref: 'csv:k1',
+        },
+        cas('s1', 'C', '2026-01-20', 60.735, 60.735, 'X'),
+      ],
+      [{ assetId: 'C', units: 121.466, detailTo: null }],
+    );
+    expect(plan.duplicates).toEqual([]);
+  });
 });

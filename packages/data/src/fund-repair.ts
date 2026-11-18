@@ -4,8 +4,8 @@
  *  1. a statement line whose units and price were read the wrong way round (a statement that prints the price before the units):
  *     the units are what the line's printed unit balance moved by, so a line whose units do not fit the move but whose price does
  *     has the two swapped back;
- *  2. a line from a transactions file (CSV) that a statement line repeats, the same day with the same units: the statement's line
- *     stands and the file's is set aside (kept, not deleted);
+ *  2. a line from a transactions file (CSV) that a statement line repeats (the same day with the same units, or the very same
+ *     units dated up to a month apart): the statement's line stands and the file's is set aside (kept, not deleted);
  *  3. a unit count the transactions do not reach, when every folio's last statement line prints its unit balance and those
  *     balances add up exactly to the transactions: that total is the holding, so it becomes the count;
  *  3b. a unit count that is exactly what the transactions held on an earlier day, with only fund statement lines after that day
@@ -51,6 +51,8 @@ export interface FundRepairPlan {
 }
 
 const TOL = 0.0015;
+/** the most days apart an app's line and a statement's can be dated and still be one transaction (the units the same to 0.001) */
+const DUP_DAYS = 31;
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /** The folio a statement line belongs to (its reference is date|kind|amount|units|folio|n); a file's lines count as one. */
@@ -175,23 +177,35 @@ export function planFundRepair(
       s.units = units;
     }
 
-    // 2. a file's line repeated by a statement's
+    // 2. a file's line repeated by a statement's: the same day with nearly the same units, or (an app dates a purchase by the order,
+    // a statement by the day the units were issued, which for money still on its way can be days later) the very same units, to the
+    // thousandth, within a month. Same-day pairs are matched first.
     const statement = all.filter((l) => l.source === 'cas');
     const used = new Set<string>();
     const dupRefs = new Set<string>();
-    for (const f of all.filter((l) => l.source === 'csv')) {
-      const twin = statement.find(
-        (s) =>
-          !used.has(s.id) &&
-          s.date === f.date &&
-          Math.sign(s.units) === Math.sign(f.units) &&
-          Math.abs(s.units - f.units) <= Math.max(0.002, Math.abs(f.units) * 0.002),
-      );
-      if (!twin) continue;
-      used.add(twin.id);
-      dupRefs.add(f.ref);
-      plan.duplicates.push({ assetId, ref: f.ref, date: f.date });
-    }
+    const files = all.filter((l) => l.source === 'csv');
+    const sameDay = (f: RepairLine, x: RepairLine) =>
+      x.date === f.date &&
+      Math.sign(x.units) === Math.sign(f.units) &&
+      Math.abs(x.units - f.units) <= Math.max(0.002, Math.abs(f.units) * 0.002);
+    const sameUnits = (f: RepairLine, x: RepairLine) =>
+      Math.sign(x.units) === Math.sign(f.units) &&
+      Math.abs(x.units - f.units) <= 0.0015 &&
+      Math.abs(Date.parse(`${x.date}T00:00:00Z`) - Date.parse(`${f.date}T00:00:00Z`)) <=
+        DUP_DAYS * 86_400_000;
+    for (const match of [sameDay, sameUnits])
+      for (const f of files) {
+        if (dupRefs.has(f.ref)) continue;
+        const twin = statement.find((x) => !used.has(x.id) && match(f, x));
+        if (!twin) continue;
+        used.add(twin.id);
+        dupRefs.add(f.ref);
+        plan.duplicates.push({
+          assetId,
+          ref: f.ref,
+          date: f.date > twin.date ? f.date : twin.date,
+        });
+      }
 
     const live = all.filter((l) => !dupRefs.has(l.ref));
     const pos = positions.find((p) => p.assetId === assetId);
@@ -397,7 +411,8 @@ export async function repairFunds(
       p_refs: g.refs,
       p_statement_ref: `statement-repeats:${g.on}`,
       p_statement_on: g.on,
-      p_reason: 'A fund statement has the same transaction (same day, same units)',
+      p_reason:
+        'A fund statement has the same transaction (the same units, dated the same or within a month)',
     });
     if (r.error) out.errors.push(`set aside: ${r.error.message}`);
     else out.duplicatesSetAside += Number(r.data ?? 0);
