@@ -42,3 +42,22 @@ describe('goal shares in the fund editor', () => {
     ]);
   });
 });
+
+describe('a fund opened with goals saved before', () => {
+  it('shows a percentage goal’s SIP as its share of the SIP, and opening it changes nothing', async () => {
+    const { goalDrafts, checkGoalShares, sameShares } = await import('./fund-goals');
+    const saved = [
+      { goalId: 'a', method: 'percent' as const, value: 43, sip: null },
+      { goalId: 'b', method: 'percent' as const, value: 57, sip: null },
+    ];
+    const drafts = goalDrafts(saved, 75_000);
+    expect(drafts.map((d) => d.sip)).toEqual(['32250', '42750']);
+    const again = checkGoalShares(drafts, {
+      value: 10_00_000,
+      sipMonthly: 75_000,
+      sipStopped: false,
+    });
+    expect(again.problems).toEqual([]);
+    expect(sameShares(again.shares, saved)).toBe(true);
+  });
+});

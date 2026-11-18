@@ -427,7 +427,9 @@ async function readInvestmentView(
       goalId: a.goal_id,
       method: a.method,
       value: Number(a.value),
-      sip: goalSips[a.asset_id]?.[a.goal_id] ?? null,
+      // a percentage goal's SIP is always its share of the fund's SIP (rupees saved for it earlier do not count); a rupee goal's is
+      // the rupees set for it
+      sip: a.method === 'percent' ? null : (goalSips[a.asset_id]?.[a.goal_id] ?? null),
     });
   }
 
