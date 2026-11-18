@@ -162,6 +162,17 @@ export interface AppConfig {
     scenarioSpread: number;
     /** the funds' own return so far is called too short to rely on below this many months */
     reliableMonths: number;
+    /** the most a scheme's own track record counts in a fund's expected return, reached at `recordFullYears` of record */
+    recordMaxWeight: number;
+    recordFullYears: number;
+    /** the most the person's own return so far counts, reached after `ownFullMonths` */
+    ownMaxWeight: number;
+    ownFullMonths: number;
+    /** a fund's expected return is held within these (fractions a year) */
+    minExpected: number;
+    maxExpected: number;
+    /** months of a scheme's monthly returns its volatility is measured over */
+    volMonths: number;
   };
   /** Money at work: which money grows slowly, and the corpus it grows to */
   growth: {
@@ -524,6 +535,13 @@ export const DEFAULT_CONFIG: AppConfig = {
     sipStepUp: 0,
     scenarioSpread: 0.02,
     reliableMonths: 36,
+    recordMaxWeight: 0.5,
+    recordFullYears: 10,
+    ownMaxWeight: 0.2,
+    ownFullMonths: 60,
+    minExpected: 0,
+    maxExpected: 0.15,
+    volMonths: 60,
   },
   growth: { years: 20, goodMargin: 0.03, steps: [0.01, 0.02] },
   inbox: { trustedForwarders: [], forwardUtcOffsetHours: 8, findBankMailAnywhere: true },
@@ -1000,6 +1018,13 @@ export function configFromJson(raw: unknown): AppConfig {
       sipStepUp: num(obj(r.goals).sipStepUp, d.goals.sipStepUp, 0, 0.5),
       scenarioSpread: num(obj(r.goals).scenarioSpread, d.goals.scenarioSpread, 0, 0.1),
       reliableMonths: num(obj(r.goals).reliableMonths, d.goals.reliableMonths, 0, 240),
+      recordMaxWeight: num(obj(r.goals).recordMaxWeight, d.goals.recordMaxWeight, 0, 1),
+      recordFullYears: num(obj(r.goals).recordFullYears, d.goals.recordFullYears, 1, 30),
+      ownMaxWeight: num(obj(r.goals).ownMaxWeight, d.goals.ownMaxWeight, 0, 1),
+      ownFullMonths: num(obj(r.goals).ownFullMonths, d.goals.ownFullMonths, 1, 360),
+      minExpected: num(obj(r.goals).minExpected, d.goals.minExpected, -0.2, 0.3),
+      maxExpected: num(obj(r.goals).maxExpected, d.goals.maxExpected, 0, 0.5),
+      volMonths: num(obj(r.goals).volMonths, d.goals.volMonths, 12, 240),
     },
     growth: (() => {
       const g = obj(r.growth);

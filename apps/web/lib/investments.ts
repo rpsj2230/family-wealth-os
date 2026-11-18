@@ -1,5 +1,7 @@
 import {
   amcLabel,
+  schemeTrack,
+  type FundTrack,
   fundPlatform,
   fundPlanOf,
   sipSeenOf,
@@ -136,6 +138,8 @@ export interface FundRow {
   sipSeen: SipSeen | null;
   /** the fund's own price return over each period, from its published prices; empty without a price history */
   navReturns: { def: PeriodDef; r: TrailingReturn | null }[];
+  /** the scheme's track record (its longest full span's yearly return) and its volatility, for the goal forecast; absent on samples */
+  track?: Pick<FundTrack, 'record' | 'vol'>;
   /** the fund valued on every month end, the start of each period and today: the input of the performance figures */
   perf: SeriesPoint[];
   /** the fund valued on each day the profit-by-period figures are measured on (see periodDates in core): a few points, not the history */
@@ -717,6 +721,11 @@ async function readInvestmentView(
               stampDutyPct: settings.config.harvest.stampDutyPct,
             })
           : null,
+      track: schemeTrack(navLine, today, {
+        gapDays: settings.config.funds.navGapDays,
+        volMonths: settings.config.goals.volMonths,
+        minMonths: 12,
+      }),
       navReturns:
         navLine.length >= 2
           ? trailingTable(navLine, today, {

@@ -199,21 +199,38 @@ test.describe('Goals (public sample)', () => {
       await expect(edu.getByText(k, { exact: true })).toBeVisible();
     await expect(edu.getByRole('img', { name: /of the goal collected/ })).toBeVisible();
     await expect(edu.getByText(/Falls short by/)).toBeVisible();
+    await expect(edu.getByText('✕ Will miss')).toBeVisible();
+    await expect(edu.getByTestId('goal-chance')).toContainText(
+      /\d+% chance to hit · (Very unlikely|Unlikely|Even odds|Likely|Very likely)/,
+    );
+    // the returns on one scale: expected, the funds' own so far, needed
+    const rets = edu.getByTestId('goal-returns');
+    await expect(
+      rets.getByRole('img', { name: /Expected [\d.]+% a year, likely between/ }),
+    ).toBeVisible();
+    await expect(rets).toContainText('Expected');
+    await expect(rets).toContainText(/Your funds\s*13\.4%/);
+    await expect(rets).toContainText(/1 yr 2 mos, early days/);
+    await expect(rets).toContainText(/Needed\s*[\d.]+%/);
+    // the ways to hit it, as tiles
     await expect(edu.getByText('To hit it on time, any one of')).toBeVisible();
     const fix = edu.getByTestId('goal-fix');
-    await expect(fix).toContainText('more each month');
-    await expect(fix).toContainText(/raise the SIP by \d+\.\d% every year/);
+    await expect(fix).toContainText('more SIP each month');
+    await expect(fix).toContainText('raise the SIP by this every year');
     await expect(fix).toContainText('set aside once, today');
-    await expect(fix).toContainText(/a return of \d+\.\d% a year instead of 10\.0%/);
-    await expect(edu.getByTestId('goal-own-return')).toContainText(
-      /returned 13\.4% a year so far \(1 yr 2 mos\) — too short to rely on/,
-    );
-    // the what-if table opens on a click and runs from the cautious return to the needed one
+    await expect(fix).toContainText(/return a year \(expected [\d.]+%\)/);
+    // how the expected return is built: the fund's record, the own return and the market rate, with weights
+    await edu.getByText(/How the expected [\d.]+% is worked out/).click();
+    const basis = edu.getByTestId('goal-basis');
+    await expect(basis).toContainText(/\d+% the funds’ own track record, 14\.2% a year over 5 yrs/);
+    await expect(basis).toContainText(/\d+% your own return so far, 13\.4%/);
+    await expect(basis).toContainText(/\d+% the long-run market rate, 10\.0%/);
+    // the what-if table opens on a click and runs from the cautious return to the hopeful one
     await edu.getByText(/What-if: the value by/).click();
     const scen = edu.getByTestId('goal-scenarios');
     await expect(scen).toBeVisible();
-    for (const k of ['Cautious', 'Expected', 'Hopeful', 'Your funds so far', 'Needed to hit'])
-      await expect(scen.getByText(k, { exact: true })).toBeVisible();
+    for (const k of [/Cautious/, /^Expected$/, /Hopeful/, /Your funds so far/, /Needed to hit/])
+      await expect(scen.getByText(k)).toBeVisible();
     await expect(scen.getByRole('row', { name: /Needed to hit/ })).toContainText('Hits');
     await expect(scen.getByRole('row', { name: /Expected/ })).toContainText('Short');
     await expect(page.getByTestId('goal-sip-check')).toContainText(

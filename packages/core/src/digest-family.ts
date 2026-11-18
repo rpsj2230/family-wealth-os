@@ -8,6 +8,8 @@ import type { CapitalLedger } from './capital';
 import type { DigestInput } from './digest';
 import { inrExact, MINUS, plainPct, signedPct } from './digest-format';
 import type { DigestWealth } from './digest-wealth';
+import { goalCard } from './digest-goals';
+import type { GoalSummary } from './goal-summary';
 import type { ClassCard, HomeExtras, HomeGrowth } from './home';
 import type { HeadlineTile } from './position';
 import { PERCENT_KIND, TERMS } from './terms';
@@ -26,6 +28,8 @@ export interface HomeFigures {
   extras: Pick<HomeExtras, 'earnedFy' | 'maturing30'> & Partial<Pick<HomeExtras, 'savedFy'>>;
   /** what was earned in the last N days (the e-mail's week and month), when Home was asked for them */
   earnedLast?: Pick<HeadlineTile, 'label' | 'amount' | 'pct' | 'estimated' | 'empty'>[];
+  /** Home's goal summaries, with each goal's funds' own return and what it takes (the summary's own lack the funds' returns) */
+  goals?: { list: GoalSummary[] };
 }
 
 /** "Earned, last 7 days": Home's word for a period's profit, and the period. */
@@ -112,7 +116,18 @@ export function wealthFromHome(h: HomeFigures): DigestWealth {
 
 /** The summary with Home's figures in it: the headline and the four kinds, and the family figures. */
 export function withHome(i: DigestInput, h: HomeFigures | null | undefined): DigestInput {
-  return h ? { ...i, wealth: wealthFromHome(h), family: familyFromHome(h) } : i;
+  if (!h) return i;
+  const base = { ...i, wealth: wealthFromHome(h), family: familyFromHome(h) };
+  // goals left out of the summary (Settings) stay out; otherwise Home's, which know each goal's funds' own return. Retirement is one
+  // of the goals: when its own card is shown, a goal of the retirement kind is not listed twice (as assembleDigest does).
+  if (!i.goals || !h.goals || i.goalAheadMargin === undefined) return base;
+  const margin = i.goalAheadMargin;
+  return {
+    ...base,
+    goals: h.goals.list
+      .filter((g) => !(i.retirement?.card && g.kind === 'retirement'))
+      .map((g) => goalCard(g, margin)),
+  };
 }
 
 /** "+₹37,397" / "−₹3,400" / "₹0": the exact figure with its sign. */

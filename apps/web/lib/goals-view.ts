@@ -1,4 +1,11 @@
-import { DEFAULT_INFLATION, returnFor, summariseGoals, type GoalSummary } from '@fwos/core';
+import {
+  DEFAULT_INFLATION,
+  returnFor,
+  summariseGoals,
+  type FundReturnsByAsset,
+  type FundTrack,
+  type GoalSummary,
+} from '@fwos/core';
 import { loadSettings, type LoadedPortfolio } from '@fwos/data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Ctx } from './data';
@@ -11,6 +18,8 @@ export type { GoalSummary };
 export async function loadGoalSummaries(
   supabase: Ctx['supabase'],
   l: LoadedPortfolio,
+  /** each fund's own return so far (from the Investments view), for "your funds so far" */
+  fundReturns?: FundReturnsByAsset,
 ): Promise<GoalSummary[]> {
   const [goals, allocs, sips, settings] = await Promise.all([
     supabase
@@ -48,6 +57,36 @@ export async function loadGoalSummaries(
     ),
     sipSplits: settings.config.goalSips,
     assumptions: settings.config.goals,
+    ...(fundReturns ? { fundReturns } : {}),
     today: l.today.toISOString().slice(0, 10),
   });
+}
+
+/** Each fund's own return so far, its start and its scheme's record and swing, by asset, from the Investments view. */
+export function fundReturnsOf(view: {
+  groups: {
+    funds: {
+      assetId: string;
+      xirr: number | null;
+      startedOn: string | null;
+      track?: Pick<FundTrack, 'record' | 'vol'>;
+    }[];
+  }[];
+}): FundReturnsByAsset {
+  return new Map(
+    view.groups.flatMap((g) =>
+      g.funds.map(
+        (f) =>
+          [
+            f.assetId,
+            {
+              xirr: f.xirr,
+              startedOn: f.startedOn,
+              record: f.track?.record ?? null,
+              vol: f.track?.vol ?? null,
+            },
+          ] as const,
+      ),
+    ),
+  );
 }

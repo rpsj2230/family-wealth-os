@@ -26,7 +26,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Ctx } from './data';
 import { bankOverviewOptions } from './bank-overview-options';
 import { buildDeposits } from './deposits';
-import { loadGoalSummaries } from './goals-view';
+import { fundReturnsOf, loadGoalSummaries } from './goals-view';
 import { buildHome, type HomeInput, type HomeModel } from './home';
 import { marketDay } from '@fwos/core';
 import { fundPace, loadInvestmentView } from './investments';
@@ -81,11 +81,13 @@ export async function readHome(
   const { today, assetRows, obsRows, fdRows, ownerName, portfolio, marketDates } = loaded;
   if (assetRows.length === 0) return null;
   const todayIso = today.toISOString().slice(0, 10);
+  // the goals read each fund's own return off the Investments view
+  const invLoad = loadInvestmentView(supabase, loaded);
   const [settings, inv, goals, snaps, insts, pols, tasks, recv, pays, assetsFull, plan, inbox] =
     await Promise.all([
       loadSettings(supabase as unknown as SupabaseClient),
-      loadInvestmentView(supabase, loaded),
-      loadGoalSummaries(supabase, loaded),
+      invLoad,
+      invLoad.then((v) => loadGoalSummaries(supabase, loaded, fundReturnsOf(v))),
       pageAll<{
         taken_on: string;
         total: number;

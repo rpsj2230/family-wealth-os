@@ -113,10 +113,14 @@ test.describe('Settings (public sample)', () => {
     await expect(page.getByText('12 of 13 cards still run on the built-in numbers.')).toBeVisible();
     // what the Goals page assumes has its own card, in percent
     const goals = page.locator('#goal-assumptions');
-    await expect(goals.getByLabel(/Return expected for a goal 8 years or more away/)).toHaveValue(
-      '10',
-    );
+    await expect(
+      goals.getByLabel(/Long-run market rate for a goal 8 years or more away/),
+    ).toHaveValue('10');
     await expect(goals.getByLabel(/SIPs are raised each year by/)).toHaveValue('0');
+    await expect(goals.getByLabel(/A fund’s own track record counts for at most/)).toHaveValue(
+      '50',
+    );
+    await expect(goals.getByLabel(/A fund’s expected return is never above/)).toHaveValue('15');
     // the day clubbing counts from has its own card
     await expect(
       page.locator('#trail').getByLabel(/Count money moved between you for clubbing from/),

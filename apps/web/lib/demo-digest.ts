@@ -118,12 +118,14 @@ export function demoDigestSources(over: Partial<DigestSources> = {}): DigestSour
 /**
  * The invented summary the sample page and the browser test draw. Its money figures (net worth, today's change, the four kinds, own
  * money, lifetime profit, the XIRRs, the earning rate now, what matures in 30 days) are read off Home's model of the same household,
- * as the real summary's are.
+ * as the real summary's are. Its goals are its own, invented to show every state.
  */
 export function demoDigestInput(over: Partial<DigestSources> = {}): DigestInput {
   const dig = DEFAULT_CONFIG.digest;
-  return withHome(
-    assembleDigest(demoDigestSources(over)),
-    buildHome({ ...demoHomeInput('1Y'), earnedDays: [dig.weekDays, dig.monthDays] }),
-  );
+  // the sample's own goals show every state (on track, behind, ahead, no data), so Home's sample goals do not replace them
+  const { goals: _homeGoals, ...home } = buildHome({
+    ...demoHomeInput('1Y'),
+    earnedDays: [dig.weekDays, dig.monthDays],
+  });
+  return withHome(assembleDigest(demoDigestSources(over)), home);
 }

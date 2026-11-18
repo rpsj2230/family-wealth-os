@@ -49,6 +49,19 @@ export interface DigestGoalCard {
   chip: string;
   /** one plain sentence about the pace */
   line: string;
+  /** the yearly returns behind the verdict: assumed, the goal's funds' own so far, and the one that hits it on time */
+  returns?: {
+    assumed: number;
+    own: number | null;
+    ownReliable: boolean;
+    needed: number | null;
+    /** the chance the money reaches the cost on the date, from the funds' own swing; null when unknown */
+    chance: number | null;
+    /** the funds' own track record behind the expected return, when one counted: its rate and years */
+    record: { rate: number; years: number } | null;
+  };
+  /** behind only: the ways to hit it on time, any one of them */
+  ways?: { monthly: number; stepUp: number | null; lumpToday: number | null; ret: number | null };
   /** retirement only */
   extra?: {
     yearsToGo: number | null;
@@ -136,16 +149,42 @@ export function goalCard(g: GoalSummary, aheadMargin: number): DigestGoalCard {
   const dateText = niceDate(g.targetDate!);
   const savedPct = needed > 0 ? clampPct((g.allocated / needed) * 100) : null;
   const projectedPct = needed > 0 ? clampPct((projected / needed) * 100) : null;
-  const common = { ...base, needed, savedPct, projectedPct, projected };
+  const returns = g.plan
+    ? {
+        assumed: g.plan.annualReturn,
+        own: g.own?.rate ?? null,
+        ownReliable: g.own?.reliable ?? false,
+        needed: g.whatIf?.neededReturn ?? null,
+        chance: g.chance ?? null,
+        record: g.forecast?.basis.record
+          ? { rate: g.forecast.basis.record.rate, years: g.forecast.basis.record.years }
+          : null,
+      }
+    : undefined;
+  const common = {
+    ...base,
+    needed,
+    savedPct,
+    projectedPct,
+    projected,
+    ...(returns ? { returns } : {}),
+  };
   if (gap > 0) {
     const delay = g.plan ? delayMonths(g.plan) : null;
     const topUp = Math.max(0, Math.round(p.requiredMonthlyExtra ?? 0));
+    const ways = {
+      monthly: topUp,
+      stepUp: g.whatIf?.neededStepUp ?? null,
+      lumpToday: g.pace?.lumpToday ?? null,
+      ret: g.whatIf?.neededReturn ?? null,
+    };
     return {
       ...common,
       state: 'behind',
       shortfall: gap,
       delayMonths: delay,
       topUp,
+      ways,
       chip: `Behind by ${inr(gap)}${delay ? ` (about ${monthsText(delay)})` : ''}`,
       line: `At the current pace you reach ${inr(projected)} by ${dateText} against ${inr(needed)} needed: shortfall ${inr(gap)}${
         delay ? `, about ${monthsText(delay)} late` : ', and it does not catch up within 30 years'

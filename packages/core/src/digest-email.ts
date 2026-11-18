@@ -426,6 +426,63 @@ const TILE_LABEL: Record<string, string> = {
   others: 'In other',
 };
 
+/** A yearly rate as the goal cards write it: 21.5%. */
+const pct1 = (r: number) => `${(Math.round(r * 1000) / 10).toFixed(1)}%`;
+
+/** The three yearly returns behind a goal's verdict, side by side: expected, the goal's funds so far, needed to hit it on time. */
+function goalReturnsRow(g: DigestGoalCard): string {
+  const r = g.returns;
+  if (!r) return '';
+  const short = r.needed === null || r.needed > r.assumed + 0.0005;
+  const cell = (label: string, value: string, color: string, note = '') =>
+    `<td valign="top" width="33%" style="width:33%;padding:8px 8px 8px 0"><div class="mu" style="font:700 10px/14px ${FONT};letter-spacing:.05em;text-transform:uppercase;color:${L.mute}">${esc(label)}</div><div style="font:700 17px/22px ${FONT};color:${color}">${esc(value)}</div>${note ? `<div class="mu" style="font:11px/15px ${FONT};color:${L.mute}">${esc(note)}</div>` : ''}</td>`;
+  return `<tr><td colspan="2" style="padding-top:8px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid ${L.line}"><tr>${[
+    cell(
+      'Expected return',
+      pct1(r.assumed),
+      L.ink,
+      r.record ? `a year; funds' record ${pct1(r.record.rate)}` : 'a year, market rate',
+    ),
+    cell(
+      'Your funds so far',
+      r.own === null ? '–' : pct1(r.own),
+      r.own === null ? L.mute : r.needed !== null && r.own >= r.needed ? L.up : L.ink,
+      r.own === null ? 'no return yet' : r.ownReliable ? 'a year' : 'a year, early days',
+    ),
+    cell(
+      'Needed to hit',
+      r.needed === null ? 'out of reach' : pct1(r.needed),
+      short ? L.down : L.up,
+      r.needed === null ? 'with this SIP' : 'a year, SIP as now',
+    ),
+  ].join('')}</tr>${
+    r.chance !== null
+      ? `<tr><td colspan="3" class="mu" style="padding:0 0 2px 0;font:12px/17px ${FONT};color:${L.mute}"><strong class="ink" style="color:${r.chance >= 0.65 ? L.up : r.chance >= 0.4 ? L.warn : L.down}">${Math.round(r.chance * 100)}% chance</strong> to hit it on time, from how much these funds have swung.</td></tr>`
+      : ''
+  }</table></td></tr>`;
+}
+
+/** Behind only: the ways to hit it on time, any one of them. */
+function goalWaysRow(g: DigestGoalCard): string {
+  const w = g.ways;
+  if (!w || g.state !== 'behind') return '';
+  const items = [
+    w.monthly > 0 ? `<strong>${esc(inr(w.monthly))}</strong> more each month` : '',
+    w.stepUp !== null ? `raise the SIP by <strong>${esc(pct1(w.stepUp))}</strong> every year` : '',
+    w.lumpToday !== null && w.lumpToday > 0
+      ? `<strong>${esc(inr(w.lumpToday))}</strong> set aside once, today`
+      : '',
+    w.ret !== null ? `earn <strong>${esc(pct1(w.ret))}</strong> a year` : '',
+  ].filter(Boolean);
+  if (items.length === 0) return '';
+  return `<tr><td colspan="2" style="padding-top:8px"><div style="background:${L.tile};border-radius:8px;padding:9px 12px"><div class="mu" style="font:700 10px/14px ${FONT};letter-spacing:.05em;text-transform:uppercase;color:${L.mute}">To hit it on time, any one of</div>${items
+    .map(
+      (t) =>
+        `<div class="ink" style="font:14px/21px ${FONT};color:${L.ink}">&#8226;&nbsp;${t}</div>`,
+    )
+    .join('')}</div></td></tr>`;
+}
+
 function goalBlock(g: DigestGoalCard, base: string, href: string): string {
   const key = g.state;
   const dateLine =
@@ -466,6 +523,7 @@ function goalBlock(g: DigestGoalCard, base: string, href: string): string {
 ${dateLine ? `<tr><td colspan="2" class="mu" style="color:${L.mute};font-size:12px;line-height:17px;padding-top:2px">${dateLine}</td></tr>` : ''}
 <tr><td colspan="2"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${barHtml}${extra}</table></td></tr>
 <tr><td colspan="2" class="ink" style="color:${L.ink};font-size:14px;line-height:21px;padding-top:9px">${esc(g.line)}</td></tr>
+${g.kind === 'goal' ? goalReturnsRow(g) + goalWaysRow(g) : ''}
 </table>`,
   );
 }
@@ -743,12 +801,27 @@ function goalText(g: DigestGoalCard): string {
     g.savedPct !== null
       ? `${inr(g.saved)} of ${inr(g.needed ?? 0)} (${Math.round(g.savedPct)}%)${g.date ? ` by ${shortYear(g.date)}` : ''}`
       : '';
-  const tail = g.state === 'behind' && g.topUp > 0 ? `add ${inr(g.topUp)}/month` : '';
+  const r = g.returns;
+  const rates = r
+    ? `return expected ${pct1(r.assumed)}${r.own !== null ? `, funds so far ${pct1(r.own)}` : ''}, needed ${r.needed === null ? 'out of reach' : pct1(r.needed)}${r.chance !== null ? ` · ${Math.round(r.chance * 100)}% chance to hit` : ''}`
+    : '';
+  const w = g.state === 'behind' ? g.ways : undefined;
+  const tail = w
+    ? `to hit it: ${[
+        w.monthly > 0 ? `+${inr(w.monthly)}/month` : '',
+        w.stepUp !== null ? `or raise SIP ${pct1(w.stepUp)}/yr` : '',
+        w.lumpToday !== null && w.lumpToday > 0 ? `or ${inr(w.lumpToday)} once` : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}`
+    : g.state === 'behind' && g.topUp > 0
+      ? `add ${inr(g.topUp)}/month`
+      : '';
   const chance =
     g.kind === 'retirement' && typeof g.extra?.successRate === 'number'
       ? `${plainPct(g.extra.successRate)} chance it lasts`
       : '';
-  return [head, prog, tail, chance].filter(Boolean).join(' · ');
+  return [head, prog, rates, tail, chance].filter(Boolean).join(' · ');
 }
 
 const shortYear = (d: string) =>

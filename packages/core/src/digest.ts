@@ -48,6 +48,8 @@ export interface DigestInput {
   lateInputs?: number;
   /** one card per goal, with how far it is and whether the pace gets there; undefined or null leaves the section out */
   goals?: DigestGoalCard[] | null;
+  /** Settings (digest.aheadMargin): how far past the need a goal is called "ahead", so `withHome` can redo the goal cards */
+  goalAheadMargin?: number;
   /** what needs the person, ranked as Home ranks it, each with the page where it is dealt with */
   needsYou?: { text: string; href: string; tone: 'bad' | 'warn' | 'info' }[];
   /** the change over the last Settings days, as Home shows it */

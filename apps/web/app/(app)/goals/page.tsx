@@ -1,16 +1,8 @@
-import {
-  goalFundsReturn,
-  goalPace,
-  goalShareOf,
-  goalWhatIf,
-  isCounted,
-  projectGoal,
-  sipToGoal,
-} from '@fwos/core';
+import { goalShareOf, isCounted, sipToGoal, summariseGoals } from '@fwos/core';
 import { loadSettings } from '@fwos/data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadContext } from '@/lib/data';
-import { DEFAULT_INFLATION, returnFor } from '@/lib/goals-view';
+import { DEFAULT_INFLATION, fundReturnsOf } from '@/lib/goals-view';
 import { loadInvestmentView } from '@/lib/investments';
 import { loadPortfolio } from '@/lib/portfolio-data';
 import { createGoal, deleteGoal, removeAllocation, setAllocation, updateGoal } from './actions';
@@ -38,12 +30,11 @@ export default async function GoalsPage({
     supabase.from('goal_allocations').select('goal_id, asset_id, method, value'),
     supabase.from('mf_positions').select('asset_id, sip_monthly, sip_stopped'),
     loadSettings(supabase as unknown as SupabaseClient),
-    // each fund's own return so far (XIRR), the same as on Investments
+    // each fund's own return so far (XIRR) and its scheme's record and swing, the same as on Investments
     loading.then((l) => loadInvestmentView(supabase, l)),
   ]);
-  const fundOf = new Map(inv.groups.flatMap((g) => g.funds).map((f) => [f.assetId, f]));
   const splits = settings.config.goalSips;
-  // Settings → Goal assumptions: the return expected by how far away a goal is, and a yearly SIP raise
+  // Settings → Goal assumptions: the market anchor by horizon, the yearly SIP raise and how far each fund's evidence is trusted
   const assume = settings.config.goals;
   // a deposit past its date is worth nothing to a goal: its money is in the account or deposit it went to
   const value = new Map(
@@ -62,100 +53,77 @@ export default async function GoalsPage({
   );
   const todayIso = today.toISOString().slice(0, 10);
 
+  const allocations = (allocs.data ?? []).map((a) => ({
+    goalId: a.goal_id as string,
+    assetId: a.asset_id as string,
+    method: a.method as 'percent' | 'amount',
+    value: Number(a.value),
+  }));
   // every goal's share of each holding, cut in proportion where a holding's goals claim more than it is now worth (core goalShareOf)
-  const shareOf = goalShareOf(
-    (allocs.data ?? []).map((a) => ({
-      goalId: a.goal_id as string,
-      assetId: a.asset_id as string,
-      method: a.method as 'percent' | 'amount',
-      value: Number(a.value),
-    })),
-    value,
-  );
-  const models: GoalModel[] = (goals.data ?? []).map((g) => {
-    const mine = (allocs.data ?? []).filter((a) => a.goal_id === g.id);
-    let allocated = 0;
-    let monthly = 0;
-    const funds = mine.map((a) => {
-      const share = shareOf({
-        goalId: g.id as string,
-        assetId: a.asset_id as string,
-        method: a.method as 'percent' | 'amount',
-        value: Number(a.value),
-      });
-      allocated += share;
-      monthly += sipToGoal(
-        {
-          goalId: g.id as string,
-          assetId: a.asset_id as string,
-          method: a.method as 'percent' | 'amount',
-          value: Number(a.value),
-        },
-        sip.get(a.asset_id as string) ?? 0,
-        splits,
-      );
-      return {
-        assetId: a.asset_id as string,
-        name: nick.get(a.asset_id as string) ?? 'Holding',
-        pct: a.method === 'percent' ? Number(a.value) : null,
-        share,
-      };
-    });
-    const target = g.target_amount ? Number(g.target_amount) : null;
-    const years = g.target_date
-      ? (Date.parse(g.target_date as string) - Date.parse(todayIso)) / (365.25 * 86_400_000)
-      : 0;
-    const defaultInfl = DEFAULT_INFLATION[g.kind as string] ?? 0.055;
-    const infl =
-      g.inflation_rate !== null && g.inflation_rate !== undefined
-        ? Number(g.inflation_rate)
-        : defaultInfl;
-    const ret = returnFor(years, assume);
-    const own = goalFundsReturn(
-      funds.map((f) => ({
-        share: f.share,
-        xirr: fundOf.get(f.assetId)?.xirr ?? null,
-        startedOn: fundOf.get(f.assetId)?.startedOn ?? null,
-      })),
-      todayIso,
-    );
-    const plan = {
-      targetToday: target,
-      targetDate: (g.target_date as string | null) ?? null,
-      inflation: infl,
-      allocatedNow: allocated,
-      monthlyContribution: monthly,
-      annualReturn: ret,
-      sipStepUp: assume.sipStepUp,
-      today: todayIso,
-    };
-    return {
+  const shareOf = goalShareOf(allocations, value);
+  // the same arithmetic as Home and the daily summary (core summariseGoals): the expected return built from each fund's track
+  // record, the person's own return and the market anchor, the projection, what it takes and the chance of hitting it
+  const summaries = summariseGoals({
+    goals: (goals.data ?? []).map((g) => ({
       id: g.id as string,
       name: g.name as string,
       kind: g.kind as string,
-      targetToday: target,
+      targetAmount: g.target_amount ? Number(g.target_amount) : null,
       targetDate: (g.target_date as string | null) ?? null,
+      inflationRate:
+        g.inflation_rate !== null && g.inflation_rate !== undefined
+          ? Number(g.inflation_rate)
+          : null,
+    })),
+    allocations,
+    values: value,
+    sips: sip,
+    sipSplits: splits,
+    assumptions: assume,
+    fundReturns: fundReturnsOf(inv),
+    today: todayIso,
+  });
+  const rowOf = new Map((goals.data ?? []).map((g) => [g.id as string, g]));
+  const models: GoalModel[] = summaries.map((s) => {
+    const g = rowOf.get(s.id)!;
+    const funds = allocations
+      .filter((a) => a.goalId === s.id)
+      .map((a) => ({
+        assetId: a.assetId,
+        name: nick.get(a.assetId) ?? 'Holding',
+        pct: a.method === 'percent' ? a.value : null,
+        share: shareOf(a),
+      }));
+    const years = s.targetDate
+      ? (Date.parse(s.targetDate) - Date.parse(todayIso)) / (365.25 * 86_400_000)
+      : 0;
+    const defaultInfl = DEFAULT_INFLATION[s.kind] ?? 0.055;
+    const plan = s.plan!;
+    return {
+      id: s.id,
+      name: s.name,
+      kind: s.kind,
+      targetToday: s.targetToday ?? null,
+      targetDate: s.targetDate,
       inflationPct:
         g.inflation_rate !== null && g.inflation_rate !== undefined
           ? String(+(Number(g.inflation_rate) * 100).toFixed(2))
           : '',
       defaultInflationPct: (defaultInfl * 100).toFixed(1),
-      yearsLeft: g.target_date ? years : null,
-      returnPct: (ret * 100).toFixed(1),
+      yearsLeft: s.targetDate ? years : null,
+      returnPct: (plan.annualReturn * 100).toFixed(1),
       stepUpPct: assume.sipStepUp > 0 ? +(assume.sipStepUp * 100).toFixed(1) : 0,
-      inflation: infl,
-      allocated,
-      monthly,
+      inflation: plan.inflation,
+      allocated: s.allocated,
+      monthly: s.monthly,
       funds,
-      proj: projectGoal(plan),
-      pace: goalPace(plan),
-      whatIf: goalWhatIf(plan, {
-        spread: assume.scenarioSpread,
-        actualReturn: own?.rate ?? null,
-      }),
-      own: own
-        ? { ...own, reliable: own.months !== null && own.months >= assume.reliableMonths }
-        : null,
+      proj: s.proj,
+      pace: s.pace!,
+      whatIf: s.whatIf ?? null,
+      own: s.own ?? null,
+      forecast: s.forecast ?? null,
+      chance: s.chance ?? null,
+      forecastShort: assume.returnShort,
     };
   });
 

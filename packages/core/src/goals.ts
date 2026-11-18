@@ -274,7 +274,14 @@ function solveUp(lo: number, hi: number, ok: (x: number) => boolean): number | n
  */
 export function goalWhatIf(
   g: GoalPlan,
-  opts: { spread: number; actualReturn: number | null; maxReturn?: number; maxStepUp?: number },
+  opts: {
+    spread: number;
+    actualReturn: number | null;
+    /** the cautious and hopeful returns from the funds' own swing; absent or null uses `spread` either side */
+    range?: { cautious: number; hopeful: number } | null;
+    maxReturn?: number;
+    maxStepUp?: number;
+  },
 ): GoalWhatIf | null {
   const base = projectGoal(g);
   if (base.status === 'no_target' || base.status === 'past_due') return null;
@@ -295,9 +302,9 @@ export function goalWhatIf(
       : null;
   const atActual = opts.actualReturn === null ? null : row('actual', opts.actualReturn);
   const rows: GoalScenario[] = [
-    row('cautious', g.annualReturn - opts.spread),
+    row('cautious', opts.range ? opts.range.cautious : g.annualReturn - opts.spread),
     row('assumed', g.annualReturn),
-    row('hopeful', g.annualReturn + opts.spread),
+    row('hopeful', opts.range ? opts.range.hopeful : g.annualReturn + opts.spread),
     ...(atActual ? [atActual] : []),
     ...(neededReturn !== null && Math.abs(neededReturn - g.annualReturn) > 0.0005
       ? [row('needed', neededReturn)]

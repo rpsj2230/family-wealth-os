@@ -242,6 +242,7 @@ export function assembleDigest(s: DigestSources): DigestInput {
     asOf: s.newestRecorded,
     lateInputs: late,
     goals,
+    goalAheadMargin: cfg.digest.aheadMargin,
     needsYou,
     month: recent
       ? { amount: recent.amount, pct: recent.pct, from: recent.from, partial: recent.clamped }

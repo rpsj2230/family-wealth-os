@@ -1,6 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { DEFAULT_GOAL_ASSUMPTIONS, goalPace, goalWhatIf, projectGoal, returnFor } from '@fwos/core';
+import {
+  DEFAULT_GOAL_ASSUMPTIONS,
+  goalOutlook,
+  projectGoal,
+  returnFor,
+  type GoalPlan,
+} from '@fwos/core';
 import {
   GoalsView,
   parseGoalTab,
@@ -16,6 +22,15 @@ export const metadata: Metadata = {
 
 const TODAY = '2026-10-26';
 
+/** An invented fund's record and swing for the sample: what its published prices would show. */
+interface SampleTrack {
+  /** the person's own return so far and the months it covers */
+  own: { rate: number; months: number };
+  /** the scheme's yearly return over its record and the years it covers */
+  record: { rate: number; years: number };
+  vol: number;
+}
+
 const goal = (
   id: string,
   name: string,
@@ -26,20 +41,39 @@ const goal = (
   allocated: number,
   monthly: number,
   funds: GoalModel['funds'],
-  /** the invented funds' own return so far and how many months it covers */
-  own: { rate: number; months: number } | null = null,
+  track: SampleTrack | null = null,
 ): GoalModel => {
   const years = date ? (Date.parse(date) - Date.parse(TODAY)) / (365.25 * 86_400_000) : 0;
-  const ret = returnFor(years);
-  const plan = {
+  const anchorPlan: GoalPlan = {
     targetToday: target,
     targetDate: date,
     inflation: infl,
     allocatedNow: allocated,
     monthlyContribution: monthly,
-    annualReturn: ret,
+    annualReturn: returnFor(years),
     today: TODAY,
   };
+  // the same arithmetic as the signed-in page: the expected return from the fund's record, the own return and the market anchor
+  const started = new Date(`${TODAY}T00:00:00Z`);
+  if (track) started.setUTCMonth(started.getUTCMonth() - track.own.months);
+  const o = goalOutlook(
+    anchorPlan,
+    [{ assetId: 'sample', share: allocated, sipMonthly: monthly }],
+    track
+      ? new Map([
+          [
+            'sample',
+            {
+              xirr: track.own.rate,
+              startedOn: started.toISOString().slice(0, 10),
+              record: track.record,
+              vol: track.vol,
+            },
+          ],
+        ])
+      : new Map(),
+    DEFAULT_GOAL_ASSUMPTIONS,
+  );
   return {
     id,
     name,
@@ -49,18 +83,18 @@ const goal = (
     inflationPct: '',
     defaultInflationPct: (infl * 100).toFixed(1),
     yearsLeft: date ? years : null,
-    returnPct: (ret * 100).toFixed(1),
+    returnPct: (o.plan.annualReturn * 100).toFixed(1),
     inflation: infl,
     allocated,
     monthly,
     funds,
-    proj: projectGoal(plan),
-    pace: goalPace(plan),
-    whatIf: goalWhatIf(plan, {
-      spread: DEFAULT_GOAL_ASSUMPTIONS.scenarioSpread,
-      actualReturn: own?.rate ?? null,
-    }),
-    own: own ? { ...own, reliable: own.months >= DEFAULT_GOAL_ASSUMPTIONS.reliableMonths } : null,
+    proj: projectGoal(o.plan),
+    pace: o.pace,
+    whatIf: o.whatIf,
+    own: o.own,
+    forecast: o.forecast,
+    chance: o.chance,
+    forecastShort: DEFAULT_GOAL_ASSUMPTIONS.returnShort,
   };
 };
 
@@ -78,7 +112,7 @@ const GOALS: GoalModel[] = [
       { assetId: 'a1', name: 'Sample Flexi Cap Fund', pct: 60, share: 900_000 },
       { assetId: 'a2', name: 'Sample Index Fund', pct: 50, share: 550_000 },
     ],
-    { rate: 0.134, months: 14 },
+    { own: { rate: 0.134, months: 14 }, record: { rate: 0.142, years: 5 }, vol: 0.16 },
   ),
   goal('g2', 'Sample wedding', 'marriage', 2_500_000, '2031-02-01', 0.07, 2_300_000, 8_000, [
     { assetId: 'a3', name: 'Sample Jan Bank FD-2091', pct: 100, share: 2_300_000 },

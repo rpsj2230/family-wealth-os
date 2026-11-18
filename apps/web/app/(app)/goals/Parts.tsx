@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import {
   formatInr,
   formatInrCompact,
@@ -7,6 +8,7 @@ import {
   type GoalPace,
   type GoalProgress,
   type GoalProjection,
+  type GoalForecast,
   type GoalScenario,
   type GoalWhatIf,
 } from '@fwos/core';
@@ -63,6 +65,12 @@ export interface GoalModel {
   whatIf?: GoalWhatIf | null;
   /** the goal's funds' own yearly return so far, and whether the history is long enough to lean on */
   own?: { rate: number; months: number | null; reliable: boolean } | null;
+  /** how the expected return was built (fund records, own return, market anchor) and how much it swings */
+  forecast?: GoalForecast | null;
+  /** the chance the money reaches the cost on the date; null when the swing is unknown */
+  chance?: number | null;
+  /** what money outside funds is taken to earn (Settings: the short-horizon market rate) */
+  forecastShort?: number;
   funds: GoalFund[];
 }
 
@@ -119,32 +127,229 @@ export const VERDICT_LABEL: Record<GoalProgress['verdict'], string> = {
 const pctOf = (x: number) => `${(Math.round(x * 1000) / 10).toFixed(1)}%`;
 
 const SCENARIO_LABEL: Record<GoalScenario['kind'], string> = {
-  cautious: 'Cautious',
+  cautious: 'Cautious (1 in 10 do worse)',
   assumed: 'Expected',
-  hopeful: 'Hopeful',
+  hopeful: 'Hopeful (1 in 10 do better)',
   actual: 'Your funds so far',
   needed: 'Needed to hit',
 };
 
-/** The goal's own funds: what they have returned so far and where that return takes the goal. */
-function OwnReturn({ g, at }: { g: GoalModel; at: GoalScenario }) {
-  const own = g.own!;
+/** The chance of hitting, in words a person reads at a glance. */
+const chanceWords = (c: number) =>
+  c >= 0.9
+    ? 'Very likely'
+    : c >= 0.65
+      ? 'Likely'
+      : c >= 0.4
+        ? 'Even odds'
+        : c >= 0.15
+          ? 'Unlikely'
+          : 'Very unlikely';
+
+/**
+ * The returns behind the verdict on one scale: the likely range (cautious to hopeful, from the funds' own swing), the expected
+ * return, the funds' own return so far and the return needed. Right of "needed" hits the goal.
+ */
+function ReturnScale({ g }: { g: GoalModel }) {
+  const w = g.whatIf;
+  if (!w) return null;
+  const expected = Number(g.returnPct) / 100;
+  const cautious = w.scenarios.find((r) => r.kind === 'cautious')?.rate ?? expected;
+  const hopeful = w.scenarios.find((r) => r.kind === 'hopeful')?.rate ?? expected;
+  const own = g.own?.rate ?? null;
+  const needed = w.neededReturn;
+  const marks = [
+    cautious,
+    hopeful,
+    expected,
+    ...(own !== null ? [own] : []),
+    ...(needed !== null ? [needed] : []),
+  ];
+  const lo = Math.min(0, ...marks);
+  const hi = Math.max(...marks) + 0.02;
+  const at = (x: number) => Math.max(0, Math.min(100, ((x - lo) / (hi - lo)) * 100));
+  const meets = (x: number | null) => x !== null && needed !== null && x >= needed - 0.0005;
   return (
-    <p className="gl-own" data-testid="goal-own-return">
-      This goal’s funds have returned <b>{pctOf(own.rate)}</b> a year so far
-      {own.months !== null && <> ({spanWords(own.months)})</>}
-      {!own.reliable && <span className="muted"> — too short to rely on</span>}. At that return it{' '}
-      {at.hits ? (
-        <span className="gl-ok">
-          hits the goal with <Amt v={at.projected - at.projected / at.share} /> to spare
+    <div className="gl-ret" data-testid="goal-returns">
+      <div className="gl-ret-h">Return a year</div>
+      <div
+        className="gl-scale"
+        role="img"
+        aria-label={`Expected ${pctOf(expected)} a year, likely between ${pctOf(cautious)} and ${pctOf(hopeful)}${own !== null ? `; your funds so far ${pctOf(own)}` : ''}; needed ${needed === null ? 'out of reach' : pctOf(needed)}`}
+      >
+        {needed !== null && (
+          <span className="gl-scale-hit" style={{ left: `${at(needed)}%` }} aria-hidden="true" />
+        )}
+        <span
+          className="gl-scale-band"
+          style={{ left: `${at(cautious)}%`, width: `${Math.max(1, at(hopeful) - at(cautious))}%` }}
+          aria-hidden="true"
+        />
+        <span className="gl-mark exp" style={{ left: `${at(expected)}%` }} aria-hidden="true" />
+        {own !== null && (
+          <span className="gl-mark own" style={{ left: `${at(own)}%` }} aria-hidden="true" />
+        )}
+        {needed !== null && (
+          <span className="gl-mark need" style={{ left: `${at(needed)}%` }} aria-hidden="true" />
+        )}
+      </div>
+      <div className="gl-scale-ends muted" aria-hidden="true">
+        <span>{pctOf(lo)}</span>
+        <span>
+          likely {pctOf(cautious)} – {pctOf(hopeful)}
         </span>
-      ) : (
-        <span className="gl-bad">
-          falls short by <Amt v={at.projected / at.share - at.projected} />
-        </span>
+        <span>{pctOf(hi)}</span>
+      </div>
+      <div className="gl-stats">
+        <div className="gl-stat">
+          <span className="gl-stat-k">
+            <span className="gl-dot exp" aria-hidden="true" />
+            Expected
+          </span>
+          <b className={meets(expected) ? 'gl-ok' : undefined}>{pctOf(expected)}</b>
+          <span className="gl-stat-n">from the evidence</span>
+        </div>
+        <div className="gl-stat">
+          <span className="gl-stat-k">
+            <span className="gl-dot own" aria-hidden="true" />
+            Your funds
+          </span>
+          <b className={own === null ? 'muted' : meets(own) ? 'gl-ok' : undefined}>
+            {own === null ? '–' : pctOf(own)}
+          </b>
+          <span className="gl-stat-n">
+            {own === null
+              ? 'no return yet'
+              : `${g.own!.months !== null ? spanWords(g.own!.months) : 'so far'}${g.own!.reliable ? '' : ', early days'}`}
+          </span>
+        </div>
+        <div className="gl-stat">
+          <span className="gl-stat-k">
+            <span className="gl-dot need" aria-hidden="true" />
+            Needed
+          </span>
+          <b className={needed === null || needed > expected + 0.0005 ? 'gl-bad' : 'gl-ok'}>
+            {needed === null ? 'Out of reach' : pctOf(needed)}
+          </b>
+          <span className="gl-stat-n">with the SIP as now</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** How the expected return was built: the funds' own records, the person's own return and the market anchor, with their weights. */
+function ForecastBasis({ g }: { g: GoalModel }) {
+  const f = g.forecast;
+  if (!f) return null;
+  const b = f.basis;
+  const fundShare = 1 - b.nonFundShare;
+  const parts: { k: string; w: number; text: ReactNode }[] = [];
+  if (b.record)
+    parts.push({
+      k: 'rec',
+      w: b.record.weight,
+      text: (
+        <>
+          the funds’ own track record, <b>{pctOf(b.record.rate)}</b> a year over{' '}
+          {b.record.years >= 1 ? `${Math.round(b.record.years * 10) / 10} yrs` : 'under a year'} of
+          published prices
+        </>
+      ),
+    });
+  if (b.own)
+    parts.push({
+      k: 'own',
+      w: b.own.weight,
+      text: (
+        <>
+          your own return so far, <b>{pctOf(b.own.rate)}</b> over {spanWords(b.own.months)}
+        </>
+      ),
+    });
+  if (b.anchorWeight > 0)
+    parts.push({
+      k: 'anc',
+      w: b.anchorWeight,
+      text: (
+        <>
+          the long-run market rate, <b>{pctOf(b.anchor)}</b> (Settings)
+        </>
+      ),
+    });
+  return (
+    <details className="gl-basis" data-testid="goal-basis">
+      <summary>How the expected {g.returnPct}% is worked out</summary>
+      {parts.length > 0 && fundShare > 0 && (
+        <>
+          <div className="gl-wbar" aria-hidden="true">
+            {parts.map((p) => (
+              <span
+                key={p.k}
+                className={`w-${p.k}`}
+                style={{ width: `${(p.w / fundShare) * 100}%` }}
+              />
+            ))}
+          </div>
+          <ul className="gl-basis-list">
+            {parts.map((p) => (
+              <li key={p.k}>
+                <span className={`gl-sw w-${p.k}`} aria-hidden="true" />
+                <b>{Math.round((p.w / fundShare) * 100)}%</b> {p.text}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
-      .
-    </p>
+      <p className="muted small">
+        {b.nonFundShare > 0.005 &&
+          `${Math.round(b.nonFundShare * 100)}% of this goal’s money is in deposits or accounts, taken to earn ${pctOf(g.forecastShort ?? 0)} a year. `}
+        A longer record counts for more and a short one for little; the market rate carries the
+        rest, because a fund’s best years rarely repeat for decades.
+        {b.held && ' A fund’s blend went past the ceiling in Settings and was held there.'}
+        {f.vol !== null &&
+          ` The likely range comes from how much these funds have swung (${pctOf(f.vol)} a year) and narrows the longer the money stays invested.`}{' '}
+        <Link href="/settings?tab=rules#goal-assumptions">Change how much each counts</Link>
+      </p>
+    </details>
+  );
+}
+
+/** Behind only: the ways to hit it on time, any one of them, as tiles. */
+function WaysToHit({ g, topUp }: { g: GoalModel; topUp: number }) {
+  const w = g.whatIf;
+  const stepUp = w?.neededStepUp ?? null;
+  const ret = w?.neededReturn ?? null;
+  const lump = g.pace.lumpToday;
+  const tiles = [
+    { k: 'sip', big: `+${formatInr(topUp)}`, small: 'more SIP each month' },
+    ...(stepUp !== null
+      ? [{ k: 'step', big: pctOf(stepUp), small: 'raise the SIP by this every year' }]
+      : []),
+    ...(lump !== null && lump > 0
+      ? [{ k: 'lump', big: formatInrCompact(lump), small: 'set aside once, today' }]
+      : []),
+    {
+      k: 'ret',
+      big: ret !== null ? pctOf(ret) : 'Out of reach',
+      small:
+        ret !== null
+          ? `return a year (expected ${g.returnPct}%)`
+          : 'no realistic return reaches it with this SIP',
+    },
+  ];
+  return (
+    <div className="gl-fix" data-testid="goal-fix">
+      <span className="gl-fix-h">To hit it on time, any one of</span>
+      <div className="gl-ways">
+        {tiles.map((t) => (
+          <div key={t.k} className="gl-way">
+            <b>{t.big}</b>
+            <span>{t.small}</span>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -190,7 +395,7 @@ function ReturnTable({ g, rows }: { g: GoalModel; rows: GoalScenario[] }) {
   );
 }
 
-/** The words for where the pace takes a goal: hit or miss, by how much, and when it is reached. */
+/** Where the pace takes a goal: hit or miss and the chance, the returns behind it, what it takes, and the what-if table. */
 function PaceBox({ g, pr }: { g: GoalModel; pr: GoalProgress }) {
   const f = goalCardFigures({ proj: g.proj, allocated: g.allocated });
   if (pr.verdict === 'none' || pr.verdict === 'past')
@@ -201,15 +406,23 @@ function PaceBox({ g, pr }: { g: GoalModel; pr: GoalProgress }) {
     );
   const hit = pr.verdict === 'hit';
   const late = g.pace.monthsLate;
+  const chance = g.chance ?? null;
   return (
     <section className={`gl-pace ${pr.verdict}`} aria-label={`${g.name}: at this pace`}>
       <div className="gl-pace-top">
-        <span className="gl-pace-h">At this pace, by {monthYear(g.targetDate as string)}</span>
-        <span className="gl-pace-pct">{pctWords(pr.projectedPct ?? 0)} of the cost then</span>
+        <span className={`gl-badge ${hit ? 'ok' : 'bad'}`}>
+          {hit ? '✓ On track' : '✕ Will miss'}
+        </span>
+        {chance !== null && (
+          <span className="gl-chance" data-testid="goal-chance">
+            <b>{Math.round(chance * 100)}%</b> chance to hit · {chanceWords(chance)}
+          </span>
+        )}
       </div>
+      <span className="gl-pace-h">At this pace, by {monthYear(g.targetDate as string)}</span>
       <p className="gl-pace-big">
         <Amt v={pr.projected ?? 0} /> <span className="muted">of</span> <Amt v={pr.costThen ?? 0} />{' '}
-        <span className="muted small">needed then</span>
+        <span className="muted small">needed · {pctWords(pr.projectedPct ?? 0)}</span>
       </p>
       <div
         className="gl-meter pace"
@@ -219,7 +432,6 @@ function PaceBox({ g, pr }: { g: GoalModel; pr: GoalProgress }) {
         <span style={{ width: `${Math.min(100, pr.projectedPct ?? 0)}%` }} />
       </div>
       <p className="gl-verdict">
-        <span aria-hidden="true">{hit ? '✓ ' : '✕ '}</span>
         {hit ? (
           <>
             <b>Hits the goal</b> with <Amt v={pr.margin ?? 0} /> to spare.
@@ -238,37 +450,9 @@ function PaceBox({ g, pr }: { g: GoalModel; pr: GoalProgress }) {
             ? `Reached around ${monthYear(g.pace.reachOn)}${late < 0 ? `, ${spanWords(late)} early` : ''}.`
             : `At this pace it is reached in ${monthYear(g.pace.reachOn)}, ${spanWords(late ?? 0)} late.`}
       </p>
-      {!hit && (
-        <div className="gl-fix" data-testid="goal-fix">
-          <span className="gl-fix-h">To hit it on time, any one of</span>
-          <ul className="gl-fix-list">
-            <li>
-              <b>{formatInr(f.topUp)}</b> more each month
-            </li>
-            {g.whatIf?.neededStepUp !== null && g.whatIf?.neededStepUp !== undefined && (
-              <li>
-                raise the SIP by <b>{pctOf(g.whatIf.neededStepUp)}</b> every year
-              </li>
-            )}
-            <li>
-              <b>
-                <Amt v={g.pace.lumpToday ?? 0} />
-              </b>{' '}
-              set aside once, today
-            </li>
-            <li>
-              {g.whatIf?.neededReturn !== null && g.whatIf?.neededReturn !== undefined ? (
-                <>
-                  a return of <b>{pctOf(g.whatIf.neededReturn)}</b> a year instead of {g.returnPct}%
-                </>
-              ) : (
-                'no realistic return reaches it with this SIP'
-              )}
-            </li>
-          </ul>
-        </div>
-      )}
-      {g.own && g.whatIf?.atActual && <OwnReturn g={g} at={g.whatIf.atActual} />}
+      <ReturnScale g={g} />
+      {!hit && <WaysToHit g={g} topUp={f.topUp} />}
+      <ForecastBasis g={g} />
       {g.whatIf && g.whatIf.scenarios.length > 0 && <ReturnTable g={g} rows={g.whatIf.scenarios} />}
       <p className="gl-assume">
         Pace: <Amt v={g.allocated} /> set aside now
@@ -281,10 +465,9 @@ function PaceBox({ g, pr }: { g: GoalModel; pr: GoalProgress }) {
         ) : (
           ' and nothing added each month'
         )}
-        , growing at {g.returnPct}% a year (assumed). The cost grows at{' '}
+        , growing at the expected {g.returnPct}% a year. The cost grows at{' '}
         {(g.inflation * 100).toFixed(1)}% a year, so <Amt v={g.targetToday ?? 0} /> today is{' '}
-        <Amt v={pr.costThen ?? 0} /> by then.{' '}
-        <Link href="/settings?tab=rules#goal-assumptions">Change the assumptions</Link>
+        <Amt v={pr.costThen ?? 0} /> by then. A projection, not a promise.
       </p>
     </section>
   );

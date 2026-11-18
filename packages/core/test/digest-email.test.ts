@@ -281,7 +281,8 @@ describe('goals', () => {
       .filter((l) => l.startsWith('• ') && /Education|Second flat|Emergency|Holiday/.test(l));
     expect(lines).toHaveLength(4);
     expect(lines[0]).toContain('On track');
-    expect(lines[1]).toMatch(/Behind by .* · add ₹[\d.,]+( L| Cr)?\/month/);
+    expect(lines[1]).toMatch(/Behind by .* · to hit it: \+₹[\d.,]+( L| Cr)?\/month/);
+    expect(lines[1]).toMatch(/return expected [\d.]+%.*needed [\d.]+%/);
     expect(lines[3]).toContain('Not enough data');
   });
 
@@ -669,6 +670,38 @@ describe('the family figures of money words v6 (from Home’s model)', () => {
     expect(withHome(base(), null)).toEqual(base());
   });
 
+  it('takes Home’s goals (which know each fund’s record and return) when the summary shows goals', () => {
+    const list = summariseGoals({
+      goals: [
+        {
+          id: 'g',
+          name: 'College',
+          kind: 'education',
+          targetAmount: 5_000_000,
+          targetDate: '2040-06-01',
+          inflationRate: null,
+        },
+      ],
+      allocations: [{ goalId: 'g', assetId: 'f', method: 'percent', value: 100 }],
+      values: new Map([['f', 500_000]]),
+      sips: new Map([['f', 20_000]]),
+      fundReturns: new Map([
+        ['f', { xirr: 0.12, startedOn: '2024-01-01', record: { rate: 0.14, years: 5 }, vol: 0.15 }],
+      ]),
+      today: '2026-10-27',
+    });
+    const withGoals = withHome(base({ goals: [], goalAheadMargin: 0.1 }), {
+      ...home,
+      goals: { list },
+    });
+    expect(withGoals.goals).toHaveLength(1);
+    expect(withGoals.goals![0]!.returns!.chance).toBe(list[0]!.chance);
+    // goals left out of the summary (Settings) stay out
+    expect(
+      withHome(base({ goals: null, goalAheadMargin: 0.1 }), { ...home, goals: { list } }).goals,
+    ).toBeNull();
+  });
+
   it('writes the four lines, word for word, in the text part, Telegram and the WhatsApp message', () => {
     expect(familyLines(input.wealth!.total, input.wealth!.today, input.family!)).toEqual(LINES);
     const at = e.text.split('\n').indexOf(LINES[0]!);
@@ -764,5 +797,63 @@ describe('the family figures of money words v6 (from Home’s model)', () => {
       earnedLast: [{ ...tile('Last 7 days', 0, 0), empty: true }],
     });
     expect(none.family!.earnedLast).toEqual([]);
+  });
+});
+
+describe('goals in the e-mail: evidence-based return, chance and the ways to hit them', () => {
+  const summaries = summariseGoals({
+    goals: [
+      {
+        id: 'edu',
+        name: 'College',
+        kind: 'education',
+        targetAmount: 10_000_000,
+        targetDate: '2041-10-27',
+        inflationRate: null,
+      },
+    ],
+    allocations: [{ goalId: 'edu', assetId: 'f1', method: 'percent', value: 100 }],
+    values: new Map([['f1', 1_000_000]]),
+    sips: new Map([['f1', 50_000]]),
+    fundReturns: new Map([
+      ['f1', { xirr: 0.13, startedOn: '2025-09-01', record: { rate: 0.15, years: 5 }, vol: 0.17 }],
+    ]),
+    today: '2026-10-27',
+  });
+  const s = summaries[0]!;
+
+  it('the projection uses the expected return built from the fund evidence, not the bare market rate', () => {
+    expect(s.forecast!.basis.record!.rate).toBeCloseTo(0.15, 9);
+    expect(s.plan!.annualReturn).toBeGreaterThan(0.1);
+    expect(s.plan!.annualReturn).toBeLessThan(0.15);
+    expect(s.chance!).toBeGreaterThan(0);
+    expect(s.chance!).toBeLessThan(1);
+  });
+
+  it('the card carries the returns, the chance and, when behind, every way to hit it', () => {
+    const c = goalCard(s, 0.1);
+    expect(c.state).toBe('behind');
+    expect(c.returns!.assumed).toBe(s.plan!.annualReturn);
+    expect(c.returns!.own).toBeCloseTo(0.13, 9);
+    expect(c.returns!.chance).toBe(s.chance);
+    expect(c.returns!.record!.years).toBe(5);
+    expect(c.ways!.monthly).toBeGreaterThan(0);
+    expect(c.ways!.stepUp).not.toBeNull();
+    expect(c.ways!.lumpToday!).toBeGreaterThan(0);
+    expect(c.ways!.ret!).toBeGreaterThan(c.returns!.assumed);
+  });
+
+  it('the e-mail and its text say it', () => {
+    const e = buildDigestEmail(base({ goals: [goalCard(s, 0.1)] }));
+    const text = strip(e.html);
+    expect(text).toMatch(/Expected return [\d.]+%/);
+    expect(text).toMatch(/Your funds so far 13\.0%/);
+    expect(text).toMatch(/Needed to hit [\d.]+%/);
+    expect(text).toMatch(/\d+% chance to hit it on time/);
+    expect(text).toMatch(/To hit it on time, any one of/);
+    expect(text).toMatch(/raise the SIP by [\d.]+% every year/);
+    expect(e.text).toMatch(
+      /College: Behind by .*needed [\d.]+% · \d+% chance to hit · to hit it: \+₹/,
+    );
   });
 });

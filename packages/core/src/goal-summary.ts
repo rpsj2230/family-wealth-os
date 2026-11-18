@@ -3,7 +3,25 @@
  * page and the daily summary, so the three can never disagree. Pure. The assumptions (cost inflation by kind of goal, a cautious
  * return that depends on how far away the goal is) are assumptions, not promises.
  */
-import { projectGoal, type GoalPlan, type GoalProjection } from './goals';
+import { DEFAULT_CONFIG, type AppConfig } from './config';
+import {
+  chanceToHit,
+  effectiveYears,
+  goalForecast,
+  returnRange,
+  type FundTracks,
+  type GoalForecast,
+} from './goal-forecast';
+import {
+  goalFundsReturn,
+  goalPace,
+  goalWhatIf,
+  projectGoal,
+  type GoalPace,
+  type GoalPlan,
+  type GoalProjection,
+  type GoalWhatIf,
+} from './goals';
 
 /** Cost inflation assumed for a goal when none is set on it. */
 export const DEFAULT_INFLATION: Record<string, number> = {
@@ -15,30 +33,11 @@ export const DEFAULT_INFLATION: Record<string, number> = {
   other: 0.055,
 };
 
-/** What the Goals page assumes (Settings → Goal assumptions): a return by how far away the goal is, and a yearly SIP top-up. */
-export interface GoalAssumptions {
-  /** 8 years or more away */
-  returnLong: number;
-  /** 4 to 8 years away */
-  returnMid: number;
-  /** under 4 years away */
-  returnShort: number;
-  /** a year's raise of every SIP, as a fraction (0 = SIPs stay as they are) */
-  sipStepUp: number;
-  /** the cautious and hopeful returns sit this far either side of the assumed one */
-  scenarioSpread: number;
-  /** the funds' own return so far is too short to rely on below this many months */
-  reliableMonths: number;
-}
+/** What the Goals page assumes (Settings → Goal assumptions): the market anchor by horizon, the yearly SIP raise, and how far a
+ * fund's own record and the person's own return are trusted. */
+export type GoalAssumptions = AppConfig['goals'];
 
-export const DEFAULT_GOAL_ASSUMPTIONS: GoalAssumptions = {
-  returnLong: 0.1,
-  returnMid: 0.08,
-  returnShort: 0.065,
-  sipStepUp: 0,
-  scenarioSpread: 0.02,
-  reliableMonths: 36,
-};
+export const DEFAULT_GOAL_ASSUMPTIONS: GoalAssumptions = DEFAULT_CONFIG.goals;
 
 /** A horizon-based return assumption for money earmarked for a goal. It is an assumption, not a promise. */
 export const returnFor = (
@@ -58,6 +57,86 @@ export interface GoalSummary {
   /** the cost in today's rupees and the plan handed to projectGoal, so a reader can restate the projection */
   targetToday?: number | null;
   plan?: GoalPlan;
+  /** when the pace reaches it, and the one amount today that closes the gap */
+  pace?: GoalPace;
+  /** the return and yearly SIP raise it needs, and the value on the date at other returns; null without a target */
+  whatIf?: GoalWhatIf | null;
+  /** the goal's funds' own yearly return so far (null when none is known), and whether it is long enough to lean on */
+  own?: GoalOwnReturn | null;
+  /** how the expected return was built and how much it swings */
+  forecast?: GoalForecast;
+  /** the chance the money reaches the cost on the date; null when the swing is unknown */
+  chance?: number | null;
+}
+
+export interface GoalOwnReturn {
+  rate: number;
+  months: number | null;
+  reliable: boolean;
+}
+
+/** Each fund's own return so far, its start and its scheme's record and swing, by asset (goal-forecast.ts). */
+export type FundReturnsByAsset = FundTracks;
+
+export interface GoalOutlook {
+  /** the plan with the expected return from the evidence (the anchor when there is none) */
+  plan: GoalPlan;
+  /** how that return was built and how much it swings */
+  forecast: GoalForecast;
+  pace: GoalPace;
+  whatIf: GoalWhatIf | null;
+  own: GoalOwnReturn | null;
+  /** the chance the money reaches the cost on the date; null when the swing is unknown */
+  chance: number | null;
+  /** the years the money is invested for on average, which the range and the chance are worked over */
+  horizonYears: number;
+}
+
+/**
+ * Where a goal stands, the one place the Goals page, Home and the daily summary get it: the expected return built from each fund's
+ * record, the person's own return and the market anchor (goalForecast), the projection at that return, the return and SIP raise it
+ * needs, the cautious and hopeful returns from the funds' own swing, and the chance of reaching it. `plan.annualReturn` comes in as
+ * the market anchor for the goal's horizon. Pure.
+ */
+export function goalOutlook(
+  anchorPlan: GoalPlan,
+  holdings: readonly { assetId: string; share: number; sipMonthly: number }[],
+  tracks: FundTracks | undefined,
+  as: GoalAssumptions,
+): GoalOutlook {
+  const forecast = goalForecast(holdings, tracks, anchorPlan.annualReturn, anchorPlan.today, as);
+  const plan: GoalPlan = { ...anchorPlan, annualReturn: forecast.expected };
+  const years = plan.targetDate
+    ? (Date.parse(plan.targetDate) - Date.parse(plan.today)) / (365.25 * 86_400_000)
+    : 0;
+  const horizonYears = effectiveYears(plan.allocatedNow, plan.monthlyContribution, years);
+  const range = returnRange(forecast.expected, forecast.vol, horizonYears);
+  const raw = tracks
+    ? goalFundsReturn(
+        holdings.map((h) => ({
+          share: h.share + 12 * h.sipMonthly,
+          xirr: tracks.get(h.assetId)?.xirr ?? null,
+          startedOn: tracks.get(h.assetId)?.startedOn ?? null,
+        })),
+        plan.today,
+      )
+    : null;
+  const whatIf = goalWhatIf(plan, {
+    spread: as.scenarioSpread,
+    actualReturn: raw?.rate ?? null,
+    range,
+  });
+  return {
+    plan,
+    forecast,
+    pace: goalPace(plan),
+    whatIf,
+    own: raw ? { ...raw, reliable: raw.months !== null && raw.months >= as.reliableMonths } : null,
+    chance: whatIf
+      ? chanceToHit(forecast.expected, forecast.vol, whatIf.neededReturn, horizonYears)
+      : null,
+    horizonYears,
+  };
 }
 
 export interface GoalRowIn {
@@ -125,6 +204,8 @@ export function summariseGoals(i: {
   sipSplits?: Readonly<Record<string, Readonly<Record<string, number>>>>;
   /** Settings → Goal assumptions; the defaults when absent */
   assumptions?: GoalAssumptions;
+  /** each fund's own return so far, for "your funds so far"; absent leaves it out */
+  fundReturns?: FundReturnsByAsset;
   today: string;
 }): GoalSummary[] {
   const as = i.assumptions ?? DEFAULT_GOAL_ASSUMPTIONS;
@@ -132,9 +213,13 @@ export function summariseGoals(i: {
   return i.goals.map((g) => {
     let allocated = 0;
     let monthly = 0;
+    const holdings: { assetId: string; share: number; sipMonthly: number }[] = [];
     for (const a of i.allocations.filter((x) => x.goalId === g.id)) {
-      allocated += shareOf(a);
-      monthly += sipToGoal(a, i.sips.get(a.assetId) ?? 0, i.sipSplits);
+      const share = shareOf(a);
+      const sip = sipToGoal(a, i.sips.get(a.assetId) ?? 0, i.sipSplits);
+      allocated += share;
+      monthly += sip;
+      holdings.push({ assetId: a.assetId, share, sipMonthly: sip });
     }
     const years = g.targetDate
       ? (Date.parse(g.targetDate) - Date.parse(i.today)) / (365.25 * 86_400_000)
@@ -143,7 +228,7 @@ export function summariseGoals(i: {
       g.inflationRate !== null && g.inflationRate !== undefined
         ? g.inflationRate
         : (DEFAULT_INFLATION[g.kind] ?? 0.055);
-    const plan: GoalPlan = {
+    const anchorPlan: GoalPlan = {
       targetToday: g.targetAmount ? g.targetAmount : null,
       targetDate: g.targetDate,
       inflation: infl,
@@ -153,6 +238,8 @@ export function summariseGoals(i: {
       sipStepUp: as.sipStepUp,
       today: i.today,
     };
+    const o = goalOutlook(anchorPlan, holdings, i.fundReturns, as);
+    const plan = o.plan;
     const proj = projectGoal(plan);
     return {
       id: g.id,
@@ -165,6 +252,11 @@ export function summariseGoals(i: {
       proj,
       targetToday: plan.targetToday,
       plan,
+      pace: o.pace,
+      whatIf: o.whatIf,
+      own: o.own,
+      forecast: o.forecast,
+      chance: o.chance,
     };
   });
 }
