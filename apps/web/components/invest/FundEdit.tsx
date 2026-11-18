@@ -952,7 +952,7 @@ function TxnPanel({
           onClose={onClose}
           requestClose={requestClose}
           result={result}
-          idle="Enter the amount and the units or the price."
+          idle="Enter the date and the amount. Leave the units and the price empty to use the day’s published price."
           pending={pending}
           canSave={!!r.values}
           saveLabel="Add the transaction"

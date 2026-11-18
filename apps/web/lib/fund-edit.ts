@@ -372,7 +372,7 @@ export function buildTxn(
   const nav = typed(d.nav);
   if (Number.isNaN(units) || (units !== null && units <= 0)) problems.push('units');
   if (Number.isNaN(nav) || (nav !== null && nav <= 0)) problems.push('the price per unit');
-  if (!all && units === null && nav === null) problems.push('units or the price per unit');
+  // neither units nor a price: the fund's published price for the day is used (the server looks it up)
   if (problems.length > 0) return { problems, values: null };
   return {
     problems,

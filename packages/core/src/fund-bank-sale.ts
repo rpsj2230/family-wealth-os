@@ -45,8 +45,14 @@ export interface BankSaleFund {
   unitsAsOf: string | null;
   /** the last day a fund statement covers for this fund (its period end or its date), null when none */
   coveredTo: string | null;
-  /** every live ledger line (oldest first or in any order), signed units */
-  lines: { date: string; units: number; source: string | null; sourceRef?: string | null }[];
+  /** every live ledger line (oldest first or in any order), signed units, and the rupees when known */
+  lines: {
+    date: string;
+    units: number;
+    source: string | null;
+    sourceRef?: string | null;
+    amount?: number | null;
+  }[];
   /** official prices, oldest first */
   navs: { date: string; nav: number }[];
 }
@@ -292,6 +298,152 @@ export function planBankSales(input: {
       held: pick.held,
       ref: bankSaleRef(l.id),
       note: `${BANK_SALE_NOTE}${all ? ': every unit sold' : ''} (${inr(l.amount)} on ${l.date})`,
+    });
+  }
+  return plan;
+}
+
+/** The words of an estimated purchase on the fund's transaction list. */
+export const BANK_PURCHASE_NOTE = 'Estimated from a bank debit, awaiting the fund statement';
+
+/** A bank debit the statement rules call a fund purchase with no recorded purchase behind it. */
+export interface BankPurchaseLine {
+  id: string;
+  accountId: string;
+  ownerId: string;
+  date: string;
+  /** money out, as a positive amount */
+  amount: number;
+  narration: string;
+}
+
+export interface BankPurchaseRecord {
+  lineId: string;
+  fundId: string;
+  /** the day of the price the units are worked out at */
+  date: string;
+  amount: number;
+  nav: number;
+  units: number;
+  ref: string;
+  note: string;
+}
+
+export interface BankPurchasePlan {
+  record: BankPurchaseRecord[];
+  ask: BankSaleQuestion[];
+  passed: Record<string, number>;
+}
+
+/**
+ * What to do with each bank debit for a fund purchase that no statement has yet: record it as an estimated purchase of the one fund
+ * it fits, so the money's trail goes on into the fund on the day it leaves the bank, or ask. A fund fits when it is the holder's,
+ * not on a statement for that day, and its fund house is the one the narration names (any of the holder's funds when it names
+ * none). With several, the one bought before for the same amount (within 1%) is taken. A debit a running SIP's assumed instalment
+ * already counts is passed over. Units are the amount less stamp duty at the price of the debit day (the next published price, or
+ * the last one before it while the day's is not out yet).
+ */
+export function planBankPurchases(input: {
+  lines: BankPurchaseLine[];
+  funds: BankSaleFund[];
+  recordedRefs: Set<string>;
+  settings: BankSaleSettings & { stampDutyPct: number };
+}): BankPurchasePlan {
+  const s = input.settings;
+  const plan: BankPurchasePlan = { record: [], ask: [], passed: {} };
+  const pass = (why: string) => (plan.passed[why] = (plan.passed[why] ?? 0) + 1);
+  if (s.days <= 0) return plan;
+  const from = addDays(s.today, -s.days);
+  const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(1, b * 0.01);
+  const priceFor = (f: BankSaleFund, on: string) => {
+    const ok = f.navs.filter((n) => n.nav > 0);
+    const after = ok.find((n) => n.date >= on && n.date <= addDays(on, s.navGapDays));
+    if (after) return after;
+    const before = [...ok].reverse().find((n) => n.date < on);
+    return before && before.date >= addDays(on, -s.navGapDays) ? before : null;
+  };
+  for (const l of [...input.lines].sort((a, b) => a.date.localeCompare(b.date))) {
+    if (!(l.amount > 0)) continue;
+    if (input.recordedRefs.has(bankSaleRef(l.id))) {
+      pass('already recorded');
+      continue;
+    }
+    if (l.date < from || l.date > s.today) {
+      pass('outside the window');
+      continue;
+    }
+    const own = input.funds.filter(
+      (f) =>
+        f.ownerId === l.ownerId &&
+        f.status !== 'merged' &&
+        f.status !== 'gifted' &&
+        !(f.coveredTo && f.coveredTo >= l.date),
+    );
+    const named = own.filter((f) => {
+      const h = fundHouse(f.names);
+      return h !== null && narrationNames(l.narration, h);
+    });
+    let pool = named.length > 0 ? named : own;
+    // a SIP instalment the plan already assumed (its estimate line is there, near the day, for the amount)
+    const sip = pool.find((f) =>
+      f.lines.some(
+        (x) =>
+          x.source === 'estimate' &&
+          Math.abs(Date.parse(`${x.date}T00:00:00Z`) - Date.parse(`${l.date}T00:00:00Z`)) <=
+            7 * 86_400_000 &&
+          x.amount !== null &&
+          x.amount !== undefined &&
+          near(Math.abs(x.amount), l.amount),
+      ),
+    );
+    if (sip) {
+      pass('a SIP instalment already assumed');
+      continue;
+    }
+    if (pool.length > 1) {
+      const repeat = pool.filter((f) =>
+        f.lines.some(
+          (x) =>
+            x.units > 0 &&
+            x.source !== 'estimate' &&
+            x.amount !== null &&
+            x.amount !== undefined &&
+            near(Math.abs(x.amount), l.amount),
+        ),
+      );
+      if (repeat.length === 1) pool = repeat;
+    }
+    const priced = pool
+      .map((f) => ({ f, nav: priceFor(f, l.date) }))
+      .filter((x): x is { f: BankSaleFund; nav: { date: string; nav: number } } => !!x.nav);
+    if (priced.length !== 1) {
+      plan.ask.push({
+        lineId: l.id,
+        accountId: l.accountId,
+        ownerId: l.ownerId,
+        date: l.date,
+        amount: l.amount,
+        candidates: pool.map((f) => f.assetId),
+        why:
+          pool.length === 0
+            ? 'No fund of the holder on file fits it (a new fund is added on the Investments page, or comes with the next fund statement)'
+            : priced.length === 0
+              ? 'No published price is on file for that day yet'
+              : `${pool.length} funds could have been bought with it`,
+      });
+      continue;
+    }
+    const pick = priced[0]!;
+    const units = Math.round(((l.amount * (1 - s.stampDutyPct)) / pick.nav.nav) * 10_000) / 10_000;
+    plan.record.push({
+      lineId: l.id,
+      fundId: pick.f.assetId,
+      date: l.date,
+      amount: Math.round(l.amount * 100) / 100,
+      nav: pick.nav.nav,
+      units,
+      ref: bankSaleRef(l.id),
+      note: `${BANK_PURCHASE_NOTE} (${inr(l.amount)} on ${l.date}, price of ${pick.nav.date})`,
     });
   }
   return plan;

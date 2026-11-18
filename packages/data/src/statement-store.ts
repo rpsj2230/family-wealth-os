@@ -322,7 +322,7 @@ export function classifyContext(
           date: String(r.txn_on),
           amount,
           side,
-          ...(r.source === 'bank' && side === 'sell' ? { estimated: true } : {}),
+          ...(r.source === 'bank' ? { estimated: true } : {}),
         });
     }
   }

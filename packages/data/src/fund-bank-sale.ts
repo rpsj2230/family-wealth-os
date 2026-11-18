@@ -13,8 +13,10 @@ import {
   BANK_SALE_SOURCE,
   bankSalesToSetAside,
   classifyLines,
+  planBankPurchases,
   planBankSales,
   salesAwaitingMoney,
+  type BankPurchasePlan,
   type AppConfig,
   type BankSaleFund,
   type BankSalePlan,
@@ -45,6 +47,7 @@ interface TxnRow {
   asset_id: string;
   txn_on: string;
   units: number;
+  amount: number | string | null;
   source: string | null;
   source_ref: string | null;
   superseded_on: string | null;
@@ -55,6 +58,8 @@ export interface BankSaleState {
   /** every live line of the funds, with its reference */
   lines: TxnRow[];
   plan: BankSalePlan;
+  /** debits for fund purchases no statement has yet */
+  buys: BankPurchasePlan;
 }
 
 const latest = (...d: (string | null | undefined)[]) =>
@@ -93,7 +98,7 @@ export async function loadBankSaleState(
     pageAll<TxnRow>((from, to) =>
       db
         .from('mf_transactions')
-        .select('asset_id, txn_on, units, source, source_ref, superseded_on')
+        .select('asset_id, txn_on, units, amount, source, source_ref, superseded_on')
         .eq('household_id', householdId)
         .order('txn_on')
         .order('id')
@@ -147,6 +152,7 @@ export async function loadBankSaleState(
           units: Number(t.units),
           source: t.source,
           sourceRef: t.source_ref,
+          amount: t.amount === null ? null : Number(t.amount),
         })),
       navs: (a.amfi_code && navs.get(a.amfi_code)) || [],
     };
@@ -184,7 +190,35 @@ export async function loadBankSaleState(
       navGapDays: config.funds.navGapDays,
     },
   });
-  return { funds, lines: live, plan };
+  // a debit to a fund house the rules could not tie to a purchase on file: an estimated purchase of the fund it fits
+  const buyIds = new Set(
+    classified.filter((c) => c.cls === 'fund_buy' && !c.counterpart).map((c) => c.id),
+  );
+  const buys = planBankPurchases({
+    lines: stored.lines
+      .filter((l) => buyIds.has(l.id) && Number(l.amount) < 0)
+      .map((l) => ({
+        id: l.id,
+        accountId: l.asset_id,
+        ownerId: owner.get(l.asset_id) ?? '',
+        date: l.txn_on,
+        amount: Math.abs(Number(l.amount)),
+        narration: l.narration,
+      })),
+    funds,
+    recordedRefs: new Set(
+      txns.filter((t) => t.source === BANK_SALE_SOURCE && t.source_ref).map((t) => t.source_ref!),
+    ),
+    settings: {
+      today,
+      days: config.funds.bankSaleDays,
+      fullShare: config.funds.bankSaleFullShare,
+      settleDays: config.liquidity.mfSettlementDays,
+      navGapDays: config.funds.navGapDays,
+      stampDutyPct: config.harvest.stampDutyPct,
+    },
+  });
+  return { funds, lines: live, plan, buys };
 }
 
 const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
@@ -196,6 +230,30 @@ const day = (iso: string) =>
 export function bankSaleNeeds(state: BankSaleState | null, loaded: LoadedPortfolio): Need[] {
   if (!state) return [];
   const name = new Map(loaded.assetRows.map((a) => [a.id, a.nickname]));
+  const buyNeeds = state.buys.ask.map((q) => {
+    const who = loaded.ownerName.get(q.ownerId) ?? 'One of you';
+    const which =
+      q.candidates.length > 0
+        ? `: ${q.candidates
+            .slice(0, 4)
+            .map((id) => name.get(id) ?? 'a fund')
+            .join(', ')}${q.candidates.length > 4 ? ', …' : ''}`
+        : '';
+    return {
+      key: `fund-buy:${q.lineId}`,
+      assetId: q.candidates.length === 1 ? q.candidates[0]! : q.accountId,
+      title: `${who}: ${inr(q.amount)} went to a fund house on ${day(q.date)} and is in no fund yet. ${q.why}${which}. Add the purchase on the fund's page (Transactions, Add, Purchase), or the next fund statement records it.`,
+      rank: 2,
+    };
+  });
+  return [...buyNeeds, ...saleNeeds(state, loaded, name)];
+}
+
+function saleNeeds(
+  state: BankSaleState,
+  loaded: LoadedPortfolio,
+  name: Map<string, string>,
+): Need[] {
   return state.plan.ask.map((q) => {
     const who = loaded.ownerName.get(q.ownerId) ?? 'One of you';
     const which =
@@ -216,6 +274,8 @@ export function bankSaleNeeds(state: BankSaleState | null, loaded: LoadedPortfol
 
 export interface BankSaleSync {
   recorded: number;
+  /** purchases estimated from bank debits */
+  bought: number;
   setAside: number;
   undone: number;
   asked: number;
@@ -238,6 +298,7 @@ export async function syncBankFundSales(
 ): Promise<BankSaleSync> {
   const out: BankSaleSync = {
     recorded: 0,
+    bought: 0,
     setAside: 0,
     undone: 0,
     asked: 0,
@@ -261,6 +322,15 @@ export async function syncBankFundSales(
   const cover = new Map(state.funds.map((f) => [f.assetId, f.coveredTo]));
   for (const x of settle) {
     if (x.undo) {
+      // an estimated purchase gives back the units and the money it added while the count is still the one it wrote (the database's
+      // undo gives back only a sale's)
+      const bought = state.lines.find(
+        (l) => l.asset_id === x.assetId && l.source_ref === x.ref && Number(l.units) > 0,
+      );
+      if (bought) {
+        const err = await takeBackPurchase(db, householdId, bought);
+        if (err) out.errors.push(`undo purchase: ${err}`);
+      }
       const r = await db.rpc('undo_fund_bank_sale', {
         p_household: householdId,
         p_asset: x.assetId,
@@ -307,9 +377,119 @@ export async function syncBankFundSales(
     if (r.error) out.errors.push(`record: ${r.error.message}`);
     else if ((r.data as { recorded?: boolean } | null)?.recorded) out.recorded++;
   }
-  out.asked = state.plan.ask.length;
-  out.changed = out.recorded + out.setAside + out.undone > 0;
+  // 2b. purchases: a debit that fits one fund is recorded as an estimated purchase; the rest is asked (bankSaleNeeds)
+  for (const b of state.buys.record) {
+    const err = await recordBankPurchase(db, householdId, b);
+    if (err === null) out.bought++;
+    else if (err !== '') out.errors.push(`purchase: ${err}`);
+  }
+  out.asked = state.plan.ask.length + state.buys.ask.length;
+  out.changed = out.recorded + out.bought + out.setAside + out.undone > 0;
   return out;
+}
+
+interface PosCount {
+  units: number | string | null;
+  units_as_of: string | null;
+  invested: number | string | null;
+  provenance: string | null;
+}
+
+/**
+ * Records a purchase estimated from a bank debit: the line (source 'bank', its reference the bank line's, so it is made once and a
+ * fund statement covering the day sets it aside) and the fund's units, their date and the amount invested moved on by it. Returns
+ * null when recorded, '' when passed over on purpose (made already, or a later unit count is on file), else the error.
+ */
+async function recordBankPurchase(
+  db: SupabaseClient,
+  householdId: string,
+  b: {
+    fundId: string;
+    date: string;
+    amount: number;
+    nav: number;
+    units: number;
+    ref: string;
+    note: string;
+  },
+): Promise<string | null> {
+  const made = await db
+    .from('mf_transactions')
+    .select('id')
+    .eq('household_id', householdId)
+    .eq('asset_id', b.fundId)
+    .eq('source_ref', b.ref)
+    .limit(1);
+  if (made.error) return made.error.message;
+  if ((made.data ?? []).length > 0) return '';
+  const pos = await db
+    .from('mf_positions')
+    .select('units, units_as_of, invested, provenance')
+    .eq('household_id', householdId)
+    .eq('asset_id', b.fundId)
+    .maybeSingle();
+  if (pos.error) return pos.error.message;
+  const p = pos.data as PosCount | null;
+  if (!p) return '';
+  if (p.units_as_of && p.units_as_of > b.date) return '';
+  const ins = await db.from('mf_transactions').insert({
+    household_id: householdId,
+    asset_id: b.fundId,
+    txn_on: b.date,
+    kind: 'purchase',
+    amount: b.amount,
+    units: b.units,
+    nav: b.nav,
+    balance_units: null,
+    description: b.note.slice(0, 200),
+    source: BANK_SALE_SOURCE,
+    source_ref: b.ref,
+  });
+  if (ins.error) return ins.error.message;
+  if (p.units !== null) {
+    const up = await db
+      .from('mf_positions')
+      .update({
+        units: Math.round((Number(p.units) + b.units) * 10_000) / 10_000,
+        units_as_of: b.date,
+        invested: Math.round((Number(p.invested ?? 0) + b.amount) * 100) / 100,
+        provenance: BANK_SALE_SOURCE,
+      })
+      .eq('household_id', householdId)
+      .eq('asset_id', b.fundId);
+    if (up.error) return up.error.message;
+  }
+  return null;
+}
+
+/** Takes an estimated purchase's units and money back off the fund while its count is still the one the purchase wrote. */
+async function takeBackPurchase(
+  db: SupabaseClient,
+  householdId: string,
+  line: TxnRow,
+): Promise<string | null> {
+  const pos = await db
+    .from('mf_positions')
+    .select('units, units_as_of, invested, provenance')
+    .eq('household_id', householdId)
+    .eq('asset_id', line.asset_id)
+    .maybeSingle();
+  if (pos.error) return pos.error.message;
+  const p = pos.data as PosCount | null;
+  if (!p || p.provenance !== BANK_SALE_SOURCE || p.units_as_of !== line.txn_on || p.units === null)
+    return null;
+  const up = await db
+    .from('mf_positions')
+    .update({
+      units: Math.max(0, Math.round((Number(p.units) - Number(line.units)) * 10_000) / 10_000),
+      invested: Math.max(
+        0,
+        Math.round((Number(p.invested ?? 0) - Math.abs(Number(line.amount ?? 0))) * 100) / 100,
+      ),
+    })
+    .eq('household_id', householdId)
+    .eq('asset_id', line.asset_id);
+  return up.error ? up.error.message : null;
 }
 
 /** The daily check: everything read afresh, then step 1 and 2 (the job rebuilds the movements and the history when it changed). */

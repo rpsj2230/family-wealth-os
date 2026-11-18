@@ -73,6 +73,7 @@ export async function rebuildStatementMoves(
     classified: picture.classified,
   }).catch((e: Error): BankSaleSync => ({
     recorded: 0,
+    bought: 0,
     setAside: 0,
     undone: 0,
     asked: 0,

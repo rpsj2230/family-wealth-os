@@ -4,10 +4,12 @@ import {
   bankSalesToSetAside,
   fundHouse,
   narrationNames,
+  planBankPurchases,
   planBankSales,
   saleNav,
   unitsHeldOn,
   type BankSaleFund,
+  type BankPurchaseLine,
   type BankSaleLine,
 } from './fund-bank-sale';
 import { matchLines } from './fund-import-diff';
@@ -297,5 +299,105 @@ describe('a fund statement and an estimated sale', () => {
     );
     expect(m.fresh).toHaveLength(1);
     expect(m.unmatched).toHaveLength(0);
+  });
+});
+
+describe('planBankPurchases', () => {
+  const debit = (over: Partial<BankPurchaseLine> = {}): BankPurchaseLine => ({
+    id: 'deb-1',
+    accountId: 'acct-1',
+    ownerId: 'ragini',
+    date: '2026-11-18',
+    amount: 99_995,
+    narration: 'ACH DR INDIAN CLEARING CORP NIPPON INDIA MF',
+    ...over,
+  });
+  const buySettings = { ...settings, stampDutyPct: 0.00005 };
+  const nippon = fund({
+    assetId: 'nippon',
+    ownerId: 'ragini',
+    names: ['Nippon India Small Cap Fund'],
+    navs: navsAt(200),
+  });
+  const bandhan = fund({
+    assetId: 'bandhan',
+    ownerId: 'ragini',
+    names: ['Bandhan Small Cap Fund'],
+    navs: navsAt(50),
+  });
+
+  it('records a debit to a fund house as an estimated purchase of the one fund of that house', () => {
+    const plan = planBankPurchases({
+      lines: [debit()],
+      funds: [nippon, bandhan],
+      recordedRefs: new Set(),
+      settings: buySettings,
+    });
+    expect(plan.ask).toEqual([]);
+    expect(plan.record).toHaveLength(1);
+    const r = plan.record[0]!;
+    expect(r).toMatchObject({ fundId: 'nippon', date: '2026-11-18', amount: 99_995, nav: 200 });
+    // the amount less stamp duty, at the day's price
+    expect(r.units).toBeCloseTo((99_995 * (1 - 0.00005)) / 200, 4);
+    expect(r.ref).toBe(bankSaleRef('deb-1'));
+  });
+
+  it('records a line once, and leaves a fund a statement already covers for that day', () => {
+    expect(
+      planBankPurchases({
+        lines: [debit()],
+        funds: [nippon],
+        recordedRefs: new Set([bankSaleRef('deb-1')]),
+        settings: buySettings,
+      }).record,
+    ).toEqual([]);
+    const covered = { ...nippon, coveredTo: '2026-11-20' };
+    const plan = planBankPurchases({
+      lines: [debit()],
+      funds: [covered],
+      recordedRefs: new Set(),
+      settings: buySettings,
+    });
+    expect(plan.record).toEqual([]);
+    expect(plan.ask).toHaveLength(1);
+  });
+
+  it('asks when the narration names no house and several funds fit; takes the one bought before for that amount', () => {
+    const plain = debit({ narration: 'ACH DR INDIAN CLEARING CORP' });
+    const ask = planBankPurchases({
+      lines: [plain],
+      funds: [nippon, bandhan],
+      recordedRefs: new Set(),
+      settings: buySettings,
+    });
+    expect(ask.record).toEqual([]);
+    expect(ask.ask[0]!.candidates.sort()).toEqual(['bandhan', 'nippon']);
+    const before = {
+      ...bandhan,
+      lines: [{ date: '2026-10-06', units: 1999.9, source: 'csv', amount: 99_995 }],
+    };
+    const pick = planBankPurchases({
+      lines: [plain],
+      funds: [nippon, before],
+      recordedRefs: new Set(),
+      settings: buySettings,
+    });
+    expect(pick.record.map((r) => r.fundId)).toEqual(['bandhan']);
+  });
+
+  it('passes over a SIP instalment the plan already assumed', () => {
+    const sip = {
+      ...nippon,
+      lines: [{ date: '2026-11-17', units: 50, source: 'estimate', amount: 10_000 }],
+    };
+    const plan = planBankPurchases({
+      lines: [debit({ amount: 10_000 })],
+      funds: [sip],
+      recordedRefs: new Set(),
+      settings: buySettings,
+    });
+    expect(plan.record).toEqual([]);
+    expect(plan.ask).toEqual([]);
+    expect(plan.passed['a SIP instalment already assumed']).toBe(1);
   });
 });

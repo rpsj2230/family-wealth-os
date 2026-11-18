@@ -104,7 +104,7 @@ export interface ClassifyContext {
     date: string;
     amount: number;
     side: 'buy' | 'sell';
-    /** an estimated sale made from this very credit (fund-bank-sale.ts), not yet on a fund statement */
+    /** an estimated sale or purchase made from this very bank line (fund-bank-sale.ts), not yet on a fund statement */
     estimated?: boolean;
   }[];
   /**
@@ -763,7 +763,15 @@ export function classifyLines(lines: StmtLine[], ctx: ClassifyContext): Classifi
     usedFund.add(i);
     const fund = ctx.fundTxns[i]!.assetId ?? null;
     const whose = ctx.fundTxns[i]!.ownerId === l.ownerId ? 'your' : 'another person’s';
-    if (l.amount < 0) set(l, 'fund_buy', `A fund purchase of this amount is in ${whose} CAS`, fund);
+    if (l.amount < 0)
+      set(
+        l,
+        'fund_buy',
+        ctx.fundTxns[i]!.estimated
+          ? 'Recorded as an estimated fund purchase until the fund statement'
+          : `A fund purchase of this amount is in ${whose} CAS`,
+        fund,
+      );
     else if (ctx.fundTxns[i]!.estimated)
       set(l, 'fund_sell', 'Recorded as an estimated fund sale until the fund statement', fund);
     else set(l, 'fund_sell', `A fund sale of this amount is in ${whose} CAS`, fund);

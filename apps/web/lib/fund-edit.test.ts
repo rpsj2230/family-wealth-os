@@ -298,9 +298,10 @@ describe('buildTxn', () => {
     expect(buildTxn(ok, TODAY).values).toMatchObject({ amount: '5000', nav: '125.5', units: '' });
     expect(buildTxn({ ...ok, nav: '', units: '39.8' }, TODAY).problems).toEqual([]);
   });
-  it('refuses a missing amount, both units and price missing, a future date and an unknown type', () => {
+  it('refuses a missing amount, a future date and an unknown type', () => {
     expect(buildTxn({ ...ok, amount: '' }, TODAY).problems).toContain('the amount');
-    expect(buildTxn({ ...ok, nav: '' }, TODAY).problems).toContain('units or the price per unit');
+    // neither units nor a price is fine: the day's published price is looked up when it is saved
+    expect(buildTxn({ ...ok, nav: '' }, TODAY).problems).toEqual([]);
     expect(buildTxn({ ...ok, date: '2027-01-01' }, TODAY).problems).toContain(
       'the date (today or earlier)',
     );

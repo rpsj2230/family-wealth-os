@@ -371,7 +371,8 @@ test.describe('Investments (public sample)', () => {
       .getByLabel(/Amount/)
       .first()
       .fill('5000');
-    await expect(txn.getByRole('alert')).toContainText('units or the price per unit');
+    // a date and an amount are enough: the day's published price is used when the units and price are left empty
+    await expect(txn.getByRole('button', { name: 'Add the transaction' })).toBeEnabled();
     await txn.getByLabel(/Price per unit/).fill('241.08');
     await txn.getByRole('button', { name: 'Add the transaction' }).click();
     await expect(txn.getByRole('status')).toContainText('nothing is saved');
