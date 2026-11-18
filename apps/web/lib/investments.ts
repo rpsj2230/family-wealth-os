@@ -49,6 +49,7 @@ import {
   type SeriesPoint,
   type TaxRuleSet,
   benchmarkLabel,
+  fileFolioOf,
   addDaysIso,
   addMonthsIso,
   PERF_PERIODS,
@@ -107,6 +108,11 @@ export interface FundRow {
   /** the same, for the range being looked at (every day, week or month end); equals `history` for 3 years and All */
   trend: SeriesPoint[];
   folioLast4: string | null;
+  /**
+   * every folio the fund's lines are in, by its last four characters as the statement or file wrote it (a fund bought twice can sit
+   * in two folios); the saved folio alone when no line names one
+   */
+  folios: string[];
   category: FundCategory;
   amc: string | null;
   taxClass: FundTaxClass;
@@ -254,6 +260,33 @@ export function navWindowStart(
   const longest = Math.max(...PERF_PERIODS.map((p) => p.months ?? 0));
   const days = [addMonthsIso(today, -longest), ...firsts.filter((d): d is string => !!d)].sort();
   return addDaysIso(days[0]!, -(Math.max(navGapDays, 12) + 40));
+}
+
+/**
+ * The folios a fund's lines are in, by their last four characters: the statement lines' folios, else a transactions file's
+ * ("Purchase (folio 1234567/89)"), else the folio saved on the fund.
+ */
+export function foliosOf(
+  lines: readonly { folio?: string | null; description?: string | null }[],
+  saved: string | null,
+): string[] {
+  const tail = (f: string) => f.replace(/[^0-9A-Za-z]/g, '').slice(-4);
+  const of = (pick: (l: (typeof lines)[number]) => string | null | undefined) =>
+    [
+      ...new Set(
+        lines
+          .map(pick)
+          .filter((f): f is string => !!f && tail(f) !== '')
+          .map(tail),
+      ),
+    ].sort();
+  // a statement and a file can spell one folio differently (with or without its check digits), so one source is used: the
+  // statement's when it names any, else the file's
+  const fromStatement = of((l) => l.folio);
+  if (fromStatement.length > 0) return fromStatement;
+  const fromFile = of((l) => fileFolioOf(l.description));
+  if (fromFile.length > 0) return fromFile;
+  return saved ? [saved] : [];
 }
 
 async function readInvestmentView(
@@ -636,6 +669,7 @@ async function readInvestmentView(
       history,
       trend,
       folioLast4: p.folio_last4 ?? null,
+      folios: foliosOf(cas, p.folio_last4 ?? null),
       category: fundCategory(p.fund_name, scheme?.category ?? null),
       amc: amcLabel(scheme?.amc ?? null),
       taxClass: fundTaxClass(p.fund_name, scheme?.category ?? null).class,

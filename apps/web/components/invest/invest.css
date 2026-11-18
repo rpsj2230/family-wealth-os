@@ -267,6 +267,23 @@
   container-type: inline-size;
   overflow-x: auto;
 }
+/* the fund page's own-money periods: the period names its row; its date sits under it */
+table.ownperiods th[scope='row'] {
+  text-align: left;
+  font-weight: 600;
+  white-space: nowrap;
+}
+table.ownperiods td.num {
+  white-space: nowrap;
+}
+@container (max-width: 560px) {
+  .cmpwrap table.ownperiods th[scope='row'] {
+    display: block;
+    grid-column: 1 / -1;
+    padding: 0;
+    border: 0;
+  }
+}
 .gainline,
 .narrow-only {
   display: none;

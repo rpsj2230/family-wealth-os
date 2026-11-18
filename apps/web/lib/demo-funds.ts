@@ -475,6 +475,7 @@ function buildRow(
       ? { label: 'Automatic, 23 Oct', kind: 'auto' }
       : { label: 'You, 28 Sep', kind: 'manual' },
     folioLast4: s.folio,
+    folios: s.folio ? [s.folio] : [],
     category: fundCategory(s.name, cat),
     amc: amcLabel(s.amc),
     taxClass: fundTaxClass(s.name, cat).class,

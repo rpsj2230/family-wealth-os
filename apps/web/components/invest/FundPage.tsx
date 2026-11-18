@@ -95,8 +95,8 @@ function xirrWords(
 /** The holder's own money over each period: the value at the start, money in and out, the current value, the profit and the return. */
 function OwnPeriods({ rows }: { rows: FundReturns['own'] }) {
   return (
-    <div className="tablewrap">
-      <table className="data ownperiods">
+    <div className="cmpwrap">
+      <table className="tbl lines cmp ownperiods">
         <caption className="sr-only">Your money in this fund over each period</caption>
         <thead>
           <tr>
@@ -443,7 +443,11 @@ export function FundPage({
         <LedgerChip chip={f.ledger.chip} />
         <span className="muted small">
           {planWords[f.plan]}
-          {f.folioLast4 ? ` · folio …${f.folioLast4}` : ''}
+          {(f.folios ?? []).length > 1
+            ? ` · ${f.folios.length} folios: ${f.folios.map((x) => `…${x}`).join(', ')}`
+            : f.folioLast4 || f.folios?.[0]
+              ? ` · folio …${f.folios?.[0] ?? f.folioLast4}`
+              : ''}
         </span>
       </div>
       <Tabs
