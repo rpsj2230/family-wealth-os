@@ -259,6 +259,7 @@ export function fileFolioOf(description: string | null | undefined): string | nu
  * statement folio's first line says units were already held before it (its opening), and the lines of exactly one file folio all
  * come before that line and add up to those units, the file's lines are that folio's history and join it: the units are then
  * counted once, not once by the file's lines and again by the statement's balance. Other file folios keep their own running total.
+ * A file prints one running balance for the whole fund, so once its lines are split by folio that balance is dropped.
  */
 export function withFolios<
   T extends {
@@ -307,10 +308,14 @@ export function withFolios<
     );
     if (fits.length === 1) joined.set(fits[0]![0], folio);
   }
+  // a file prints one running balance for the whole fund, across its folios: once its lines are split by folio, or joined to a
+  // statement's folio, that balance is not the folio's, so it is left out (the statement's own balances and the sums stand)
+  const split = files.size > 1 || joined.size > 0;
   return lines.map((l) => {
     const k = fileKey(l);
     if (!k) return l;
-    return { ...l, folio: joined.get(k) ?? k };
+    const folio = joined.get(k) ?? k;
+    return split ? { ...l, folio, balance: null } : { ...l, folio };
   });
 }
 

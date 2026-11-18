@@ -65,11 +65,6 @@ export async function GET(request: Request) {
           console.log(
             `fund repair: ${rp.swapped} lines with units and price swapped back, ${rp.duplicatesSetAside} file lines a statement repeats set aside, ${rp.countsSet} unit counts set from the statement balances, ${rp.investedSet} amounts invested cut to the cost of the units still held${rp.errors.length ? `; errors: ${rp.errors.join('; ')}` : ''}`,
           );
-        // temporary: the funds still out after the repair, with the lines that look like the cause (no amounts, no names)
-        for (const u of rp.plan.unexplained)
-          console.log(
-            `fund check: ${u.assetId.slice(0, 6)} lines minus count ${u.diff}; lines of that size: ${u.suspects.join('; ') || 'none'}`,
-          );
         const fs = await refreshBankFundSales(db, h.id as string);
         if (fs.changed || fs.errors.length)
           console.log(

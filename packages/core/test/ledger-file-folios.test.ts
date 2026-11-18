@@ -57,4 +57,48 @@ describe('a transactions file and a fund statement for the same folio', () => {
     const lines = axis().map((l) => (l.source === 'cas' ? { ...l, balance: 1_500 } : l));
     expect(withFolios(lines, 0.001).filter((l) => l.folio === '8540')).toHaveLength(1);
   });
+
+  it("ignores a file's running balance, which is the whole fund's, once its lines are split by folio", () => {
+    // two folios in one file, each line printing the fund's running total (as an app export does), and no statement line
+    const line = (date: string, units: number, balance: number, folio: string): LedgerLine => ({
+      date,
+      units,
+      amount: Math.round(units * 50),
+      balance,
+      source: 'csv',
+      description: `Purchase (folio ${folio})`,
+    });
+    const lines = [
+      line('2026-01-27', 2_090.765, 2_090.765, '6235'),
+      line('2026-02-05', 1_000, 3_090.765, '8250319/48'),
+      line('2026-10-05', 706.588, 3_797.353, '8250319/48'),
+    ];
+    expect(ledgerEnds(lines, 0.001).closing ?? lines.reduce((a, l) => a + l.units, 0)).toBeCloseTo(
+      3_797.353,
+      3,
+    );
+    const v = ledgerCheck({
+      lines,
+      tolerance,
+      position: { units: 3_797.353, unitsAsOf: '2026-11-17', invested: null, startedOn: null },
+    });
+    expect(v.positionDiffers).toBe(false);
+    expect(v.breaks).toEqual([]);
+  });
+
+  it('shows no gap between the file and a later statement sale when the file prints the fund total', () => {
+    let total = 0;
+    const lines = axis().map((l) => {
+      if (l.source !== 'csv') return l;
+      total += l.units;
+      return { ...l, balance: Math.round(total * 1000) / 1000 };
+    });
+    const v = ledgerCheck({
+      lines,
+      tolerance,
+      position: { units: 4_506.309, unitsAsOf: '2026-11-17', invested: null, startedOn: null },
+    });
+    expect(v.breaks).toEqual([]);
+    expect(v.positionDiffers).toBe(false);
+  });
 });

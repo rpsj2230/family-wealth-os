@@ -48,11 +48,6 @@ export interface FundRepairPlan {
   counts: { assetId: string; before: number; units: number; asOf: string }[];
   /** the cost of units sold left in the amount invested: it becomes the cost of the units still held (first in, first out) */
   invested: { assetId: string; before: number; after: number }[];
-  /**
-   * funds whose lines still do not reach the count after the repair: the difference and the lines whose units are that difference
-   * (the likely repeat), by source, day and folio ending only, for the job's log
-   */
-  unexplained: { assetId: string; diff: number; suspects: string[] }[];
 }
 
 const TOL = 0.0015;
@@ -134,13 +129,7 @@ export function planFundRepair(
   lines: readonly RepairLine[],
   positions: readonly RepairPosition[],
 ): FundRepairPlan {
-  const plan: FundRepairPlan = {
-    swaps: [],
-    duplicates: [],
-    counts: [],
-    invested: [],
-    unexplained: [],
-  };
+  const plan: FundRepairPlan = { swaps: [], duplicates: [], counts: [], invested: [] };
   const byAsset = new Map<string, RepairLine[]>();
   for (const l of lines) pushTo(byAsset, l.assetId, { ...l });
 
@@ -285,25 +274,6 @@ export function planFundRepair(
         });
         units = r3(Math.max(0, sum));
       }
-    }
-
-    // what is still out, for the log
-    if (units !== null && Math.abs(sum - units) > 0.002) {
-      const diff = r3(sum - units);
-      const tail = (x: RepairLine) => {
-        const f = folio(x).replace(/[^0-9]/g, '');
-        return f ? `…${f.slice(-4)}` : '-';
-      };
-      plan.unexplained.push({
-        assetId,
-        diff,
-        suspects: all
-          .filter((x) => Math.abs(Math.abs(x.units) - Math.abs(diff)) <= 0.002)
-          .map(
-            (x) =>
-              `${x.source ?? '?'} ${x.date} folio ${tail(x)}${x.balance !== null ? ' with balance' : ''}${dupRefs.has(x.ref) ? ' (set aside now)' : ''}`,
-          ),
-      });
     }
 
     // 4. the amount invested still holding the cost of units sold: it equals everything ever put in, or the cost of what was held
