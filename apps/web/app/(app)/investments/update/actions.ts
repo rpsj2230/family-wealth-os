@@ -96,14 +96,23 @@ export async function addFundTransaction(
       };
     priced = true;
   }
+  const kind = String(f.get('kind') ?? '');
+  // a purchase's units are bought with the amount less stamp duty (Settings > Tax harvesting): worked out here when only the price
+  // is known, so the units are what the fund house allots, not the amount over the price
+  let unitsToSave = all || units === null || Number.isNaN(units) ? null : units;
+  let stamp = 0;
+  if (unitsToSave === null && !all && price !== null && price > 0 && BUY_KINDS.has(kind)) {
+    stamp = (await loadSettings(supabase as unknown as SupabaseClient)).config.harvest.stampDutyPct;
+    unitsToSave = Math.round(((amount * (1 - stamp)) / price) * 1000) / 1000;
+  }
   const res = await supabase.rpc('add_fund_transaction', {
     p_household: householdId,
     p_asset: asset,
     p: {
       date,
-      kind: String(f.get('kind') ?? ''),
+      kind,
       amount,
-      units: all || Number.isNaN(units) ? null : units,
+      units: unitsToSave,
       nav: price,
       all,
     },
@@ -117,10 +126,15 @@ export async function addFundTransaction(
     message: all
       ? 'Sale of every unit added: the fund is closed and its SIP stopped from that day. The profit is booked profit in the fund’s sales.'
       : priced
-        ? `Transaction added at the published price of ${price} (the units are estimated until the fund statement); units and amount invested updated.`
-        : 'Transaction added; units and amount invested updated.',
+        ? `Transaction added at the published price of ${price}${stamp > 0 ? `, ${unitsToSave} units after stamp duty` : ''} (estimated until the fund statement); units and amount invested updated.`
+        : stamp > 0
+          ? `Transaction added: ${unitsToSave} units, after stamp duty; units and amount invested updated.`
+          : 'Transaction added; units and amount invested updated.',
   };
 }
+
+/** Kinds that buy units, on which stamp duty is taken from the amount before the units are allotted. */
+const BUY_KINDS = new Set(['purchase', 'sip', 'switch_in']);
 
 /** The fund's published price for a day: the first within the Settings gap from it, else the last before it within the gap. */
 async function publishedPrice(

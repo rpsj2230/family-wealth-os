@@ -111,8 +111,12 @@ export async function syncSipEstimates(
 
   // the SIP date set on each fund (Settings), per household
   const days = new Map<string, Record<string, number>>();
-  for (const hh of new Set(positions.map((p) => p.household_id)))
-    days.set(hh, (await loadSettings(db, hh)).config.sipDays);
+  const stampOf = new Map<string, number>();
+  for (const hh of new Set(positions.map((p) => p.household_id))) {
+    const { config } = await loadSettings(db, hh);
+    days.set(hh, config.sipDays);
+    stampOf.set(hh, config.harvest.stampDutyPct);
+  }
 
   const report: SipEstimateReport = { funds: 0, added: 0, removed: 0 };
   for (const p of positions) {
@@ -140,7 +144,10 @@ export async function syncSipEstimates(
             date: i.date,
             amount: i.amount,
             nav: n.nav,
-            units: Math.round((i.amount / n.nav) * 10_000) / 10_000,
+            // the instalment less stamp duty buys the units
+            units:
+              Math.round(((i.amount * (1 - (stampOf.get(p.household_id) ?? 0))) / n.nav) * 10_000) /
+              10_000,
           });
       }
     }
