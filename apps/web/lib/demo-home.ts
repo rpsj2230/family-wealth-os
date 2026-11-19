@@ -208,7 +208,8 @@ export function demoHomeInput(range: HomeRange): HomeInput {
       id: 'g1',
       name: 'Education fund',
       kind: 'education',
-      target: 4_000_000,
+      // on track in the sample: a little ahead of its cost, not past the "ahead" margin
+      target: 4_250_000,
       date: '2033-06-01',
       allocated: 2_100_000,
       monthly: 40_000,
