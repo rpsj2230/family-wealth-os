@@ -44,6 +44,8 @@ export interface FundTrack {
   category?: CategoryKey | null;
   /** what the units held cost as a share of their value today (invested ÷ value), for the tax on the gain; absent = 1 */
   costRatio?: number | null;
+  /** the scheme's whole-month returns by calendar month ('2024-03'), for the simulation; absent = not simulated */
+  monthly?: Record<string, number> | null;
 }
 
 export type FundTracks = ReadonlyMap<string, FundTrack>;
@@ -59,8 +61,8 @@ export function schemeTrack(
   navs: IndexPoint[],
   today: string,
   opts: { gapDays: number; volMonths: number; minMonths: number },
-): Pick<FundTrack, 'record' | 'vol'> {
-  if (navs.length < 2) return { record: null, vol: null };
+): Pick<FundTrack, 'record' | 'vol' | 'monthly'> {
+  if (navs.length < 2) return { record: null, vol: null, monthly: null };
   const table = trailingTable(navs, today, { gapDays: opts.gapDays, annualiseAfterMonths: 12 });
   const spans = table
     .map((t) => t.r)
@@ -71,7 +73,9 @@ export function schemeTrack(
     .map((r) => ({ rate: r.annualised, years: yearsBetween(r.from, r.to) }))
     .filter((s) => s.years >= 0.95)
     .sort((a, b) => b.years - a.years);
-  const risk = riskStats(monthlyReturns(navs, today), {
+  const months = monthlyReturns(navs, today);
+  const whole = months.filter((m) => !m.partial && m.ret !== null && Number.isFinite(m.ret));
+  const risk = riskStats(months, {
     months: opts.volMonths,
     minMonths: opts.minMonths,
     riskFree: 0,
@@ -79,6 +83,9 @@ export function schemeTrack(
   return {
     record: spans[0] ? { rate: spans[0].rate, years: Math.round(spans[0].years * 10) / 10 } : null,
     vol: risk?.volatility ?? null,
+    monthly: whole.length
+      ? Object.fromEntries(whole.map((m) => [m.month.slice(0, 7), m.ret as number]))
+      : null,
   };
 }
 

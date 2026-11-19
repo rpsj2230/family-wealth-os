@@ -50,6 +50,7 @@ export * from './goal-summary';
 export * from './goal-forecast';
 export * from './goal-guide';
 export * from './goal-tools';
+export * from './goal-sim';
 export * from './fund-category';
 export * from './fund-timeline';
 export * from './fund-stats';

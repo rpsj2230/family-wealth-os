@@ -11,7 +11,7 @@
  */
 import { formatInr, formatInrCompact } from './money';
 import { CATEGORY_LABEL, type CategoryKey } from './fund-category';
-import { glideShare, goalGrossValues, type GoalGlide, type GoalPlan } from './goals';
+import { glideShare, goalCostAt, goalGrossValues, type GoalGlide, type GoalPlan } from './goals';
 
 export interface SuitSettings {
   suitShortYears: number;
@@ -256,7 +256,7 @@ export function goalPath(plan: GoalPlan, vol: number | null): GoalPathPoint[] {
       value: v,
       low: v * Math.exp(-z * sd),
       high: v * Math.exp(z * sd),
-      cost: plan.targetToday! * Math.pow(1 + plan.inflation, t),
+      cost: goalCostAt(plan, t),
     };
   });
 }

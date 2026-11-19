@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { goalPayoutsFrom, goalPriorityFrom } from '@fwos/core';
 import { loadContext } from '@/lib/data';
 
 const uuid = /^[0-9a-f-]{36}$/;
@@ -52,8 +53,46 @@ export async function updateGoal(formData: FormData) {
   if (name) patch.name = name;
   const kind = String(formData.get('kind') ?? '');
   if (KINDS.includes(kind)) patch.kind = kind;
-  const { supabase } = await loadContext();
+  const { supabase, householdId } = await loadContext();
   await supabase.from('goals').update(patch).eq('id', id);
+  // paid over several years: kept in the settings document (config goalPayouts), as the goals table has no column for it
+  if (formData.has('payoutYears') && householdId) {
+    const n = Math.round(Number(String(formData.get('payoutYears') ?? '').trim() || '1'));
+    const r = await supabase.from('household_config').select('config').maybeSingle();
+    const prior = ((r.data as { config?: unknown } | null)?.config ?? {}) as Record<
+      string,
+      unknown
+    >;
+    const all = goalPayoutsFrom(prior.goalPayouts);
+    if (Number.isInteger(n) && n >= 2 && n <= 30) all[id] = n;
+    else delete all[id];
+    await supabase.from('household_config').upsert({
+      household_id: householdId,
+      config: { ...prior, goalPayouts: all },
+      updated_at: new Date().toISOString(),
+    });
+  }
+  revalidatePath('/goals');
+}
+
+/** Saves the monthly SIP budget for all goals and each goal's priority (config goalBudget, goalPriority). */
+export async function saveGoalBudget(formData: FormData) {
+  const { supabase, householdId } = await loadContext();
+  if (!householdId) return;
+  const budget = money(formData.get('budget')) ?? 0;
+  const r = await supabase.from('household_config').select('config').maybeSingle();
+  const prior = ((r.data as { config?: unknown } | null)?.config ?? {}) as Record<string, unknown>;
+  const priority = goalPriorityFrom(prior.goalPriority);
+  for (const [k, v] of formData.entries()) {
+    const m = /^priority-(.+)$/.exec(k);
+    if (m && uuid.test(m[1]!) && (v === 'essential' || v === 'important' || v === 'nice'))
+      priority[m[1]!] = v;
+  }
+  await supabase.from('household_config').upsert({
+    household_id: householdId,
+    config: { ...prior, goalBudget: Math.max(0, budget), goalPriority: priority },
+    updated_at: new Date().toISOString(),
+  });
   revalidatePath('/goals');
 }
 

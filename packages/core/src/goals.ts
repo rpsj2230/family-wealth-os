@@ -95,7 +95,26 @@ export interface GoalPlan {
   glide?: GoalGlide | null;
   /** tax and exit load taken off when the money is taken out on the date (absent = before tax) */
   tax?: GoalTaxAtEnd | null;
+  /** the goal is paid over this many years from its date (fees for a 4-year course), not in one sum; absent or 1 = one sum */
+  payoutYears?: number;
   today: string;
+}
+
+/**
+ * What a goal needs on a day `years` from today: one sum (its cost then), or for a goal paid over several years the sum that, set
+ * aside on that day and still earning (the end share of the glide in growth, the rest at the safe rate), pays each year's share of
+ * the cost as it falls due, each share rising with the goal's inflation. Never less than nothing.
+ */
+export function goalCostAt(g: GoalPlan, years: number): number {
+  const target = g.targetToday ?? 0;
+  const n = Math.max(1, Math.round(g.payoutYears ?? 1));
+  if (n === 1) return target * Math.pow(1 + g.inflation, years);
+  const end = g.glide ? g.glide.endShare : 1;
+  const r = end * g.annualReturn + (1 - end) * (g.glide?.safeReturn ?? g.annualReturn);
+  let total = 0;
+  for (let k = 0; k < n; k++)
+    total += ((target / n) * Math.pow(1 + g.inflation, years + k)) / Math.pow(1 + r, k);
+  return Math.max(0, total);
 }
 
 /**
@@ -265,7 +284,7 @@ export function projectGoal(g: GoalPlan): GoalProjection {
   const years = (Date.parse(g.targetDate) - Date.parse(g.today)) / (365.25 * 86_400_000);
   if (years <= 0) return { ...none('past_due', 'The target date has passed.'), yearsLeft: years };
   const months = Math.round(years * 12);
-  const futureCost = g.targetToday * Math.pow(1 + g.inflation, years);
+  const futureCost = goalCostAt(g, years);
   const w = walkGoal(g, months, g.allocatedNow, g.monthlyContribution);
   const basis = g.tax?.basisNow ?? g.allocatedNow;
   const projected = netAt(w, months, g.tax, basis);
@@ -328,7 +347,7 @@ export function goalPace(g: GoalPlan, horizonYears = 50): GoalPace {
   const values = goalValues(g, horizonYears * 12);
   let reach: number | null = null;
   for (let m = 0; m < values.length; m++) {
-    if (values[m]! >= g.targetToday * Math.pow(1 + g.inflation, m / 12)) {
+    if (values[m]! >= goalCostAt(g, m / 12)) {
       reach = m;
       break;
     }

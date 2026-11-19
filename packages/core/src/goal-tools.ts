@@ -9,6 +9,7 @@
  */
 import { chanceToHit, effectiveYears } from './goal-forecast';
 import { goalWhatIf, projectGoal, type GoalPlan } from './goals';
+import { simulateGoal } from './goal-sim';
 
 export interface PlanChance {
   /** the chance the money reaches the cost on the date; null when the swing is unknown or the goal has no target */
@@ -24,7 +25,12 @@ export interface PlanChance {
 }
 
 /** The chance and figures of a plan, worked out the way the goal card does (projectGoal, goalWhatIf, chanceToHit). */
-export function planChance(plan: GoalPlan, vol: number | null, spread = 0.02): PlanChance {
+export function planChance(
+  plan: GoalPlan,
+  vol: number | null,
+  spread = 0.02,
+  sim?: { monthly: readonly number[]; runs: number; seed: number } | null,
+): PlanChance {
   const proj = projectGoal(plan);
   if (proj.status === 'no_target' || proj.status === 'past_due')
     return {
@@ -38,8 +44,17 @@ export function planChance(plan: GoalPlan, vol: number | null, spread = 0.02): P
   const w = goalWhatIf(plan, { spread, actualReturn: null });
   const years = proj.yearsLeft ?? 0;
   const horizon = effectiveYears(plan.allocatedNow, plan.monthlyContribution, years);
+  // simulated from the funds' real monthly returns when the goal has them, else the formula
+  const simulated =
+    sim && sim.runs > 0
+      ? simulateGoal(plan, sim.monthly, { runs: sim.runs, seed: sim.seed })
+      : null;
   return {
-    chance: w ? chanceToHit(plan.annualReturn, vol, w.neededReturn, horizon) : null,
+    chance: simulated
+      ? simulated.chance
+      : w
+        ? chanceToHit(plan.annualReturn, vol, w.neededReturn, horizon)
+        : null,
     needed: w?.neededReturn ?? null,
     projected: proj.projectedValue,
     futureCost: proj.futureCost,
@@ -91,12 +106,13 @@ export function moneyIdeas(
     plan: GoalPlan;
     vol: number | null;
     behind: boolean;
+    sim?: { monthly: readonly number[]; runs: number; seed: number } | null;
   }[],
   spread = 0.02,
 ): MoneyIdea[] {
   const behind = goals.filter((g) => g.behind && g.plan.targetDate && g.plan.targetToday);
   if (behind.length === 0) return [];
-  const base = new Map(behind.map((g) => [g.id, planChance(g.plan, g.vol, spread)]));
+  const base = new Map(behind.map((g) => [g.id, planChance(g.plan, g.vol, spread, g.sim)]));
   const out: (MoneyIdea & { score: number })[] = [];
   for (const s of sources) {
     if (!(s.amount > 0)) continue;
@@ -105,7 +121,7 @@ export function moneyIdeas(
       // money free only after the goal's date is no help to it
       if (s.on && g.plan.targetDate && s.on >= g.plan.targetDate) continue;
       const before = base.get(g.id)!;
-      const after = planChance(withMoney(g.plan, s.amount, s.on), g.vol, spread);
+      const after = planChance(withMoney(g.plan, s.amount, s.on), g.vol, spread, g.sim);
       const score =
         before.chance !== null && after.chance !== null
           ? after.chance - before.chance
@@ -205,4 +221,97 @@ export function goalHistoryFrom(raw: unknown): GoalHistory {
     if (points.length) out[id] = points;
   }
   return out;
+}
+
+// ------------------------------------------------------------------------------------------------
+// The SIP budget split
+// ------------------------------------------------------------------------------------------------
+export type GoalPriority = 'essential' | 'important' | 'nice';
+
+export const PRIORITY_RANK: Record<GoalPriority, number> = { essential: 0, important: 1, nice: 2 };
+
+export interface BudgetRow {
+  id: string;
+  name: string;
+  priority: GoalPriority;
+  date: string | null;
+  /** the SIP a month flowing to it now */
+  now: number;
+  /** the SIP a month that puts it on track (the projection's middle reaching the cost) */
+  need: number;
+  /** what the budget gives it */
+  suggested: number;
+  /** with the suggested SIP */
+  result: PlanChance;
+}
+
+export interface BudgetSplit {
+  budget: number;
+  /** the SIPs a month all goals need to be on track */
+  needAll: number;
+  /** what the budget leaves after every goal is on track; 0 when it falls short */
+  spare: number;
+  /** what the budget is short of putting every goal on track; 0 when it covers them */
+  short: number;
+  rows: BudgetRow[];
+}
+
+/**
+ * A monthly SIP budget split across the goals: essential goals first, then important, then nice to have, the nearest date first
+ * within each; each gets the SIP that puts it on track, or what is left. A goal with no target or date is left out. Each row's
+ * result is worked out the way its card is (planChance, with the simulation when the goal has one).
+ */
+export function splitBudget(
+  budget: number,
+  goals: readonly {
+    id: string;
+    name: string;
+    priority: GoalPriority;
+    plan: GoalPlan;
+    vol: number | null;
+    sim?: { monthly: readonly number[]; runs: number; seed: number } | null;
+  }[],
+  spread = 0.02,
+): BudgetSplit {
+  const live = goals
+    .filter(
+      (g) => g.plan.targetDate && g.plan.targetToday && projectGoal(g.plan).yearsLeft !== null,
+    )
+    .filter((g) => (projectGoal(g.plan).yearsLeft ?? 0) > 0)
+    .map((g) => {
+      const p = projectGoal(g.plan);
+      const need = Math.max(
+        0,
+        g.plan.monthlyContribution + (p.gap && p.gap > 0 ? (p.requiredMonthlyExtra ?? 0) : 0),
+      );
+      return { ...g, need: Math.ceil(need / 100) * 100 };
+    })
+    .sort(
+      (a, b) =>
+        PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] ||
+        (a.plan.targetDate ?? '').localeCompare(b.plan.targetDate ?? ''),
+    );
+  let left = Math.max(0, budget);
+  const rows: BudgetRow[] = live.map((g) => {
+    const suggested = Math.min(g.need, left);
+    left -= suggested;
+    return {
+      id: g.id,
+      name: g.name,
+      priority: g.priority,
+      date: g.plan.targetDate,
+      now: Math.round(g.plan.monthlyContribution),
+      need: g.need,
+      suggested,
+      result: planChance({ ...g.plan, monthlyContribution: suggested }, g.vol, spread, g.sim),
+    };
+  });
+  const needAll = live.reduce((a, g) => a + g.need, 0);
+  return {
+    budget,
+    needAll,
+    spare: Math.max(0, budget - needAll),
+    short: Math.max(0, needAll - budget),
+    rows,
+  };
 }

@@ -229,6 +229,7 @@ export async function buildDigestInput(
           costs: { rules: st.rules, exitLoadPct: cfg.harvest.exitLoadPct },
           names: new Map(assetRows.map((a) => [a.id, a.nickname])),
           history: cfg.goalHistory,
+          payouts: cfg.goalPayouts,
           spare: goalSpareOf(assetRows, l.fdRows),
           today: opts.date,
         });

@@ -1,11 +1,18 @@
-import { goalShareOf, isCounted, sipToGoal, summariseGoals } from '@fwos/core';
+import { goalShareOf, isCounted, sipToGoal, splitBudget, summariseGoals } from '@fwos/core';
 import { goalSpareOf, loadSettings } from '@fwos/data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadContext } from '@/lib/data';
 import { DEFAULT_INFLATION, fundReturnsOf } from '@/lib/goals-view';
 import { loadInvestmentView } from '@/lib/investments';
 import { loadPortfolio } from '@/lib/portfolio-data';
-import { createGoal, deleteGoal, removeAllocation, setAllocation, updateGoal } from './actions';
+import {
+  createGoal,
+  deleteGoal,
+  removeAllocation,
+  saveGoalBudget,
+  setAllocation,
+  updateGoal,
+} from './actions';
 import { GoalsView, parseGoalTab, type FreeHolding, type SipCheck } from './GoalsView';
 import type { GoalModel } from './Parts';
 
@@ -85,6 +92,7 @@ export default async function GoalsPage({
     costs: { rules: settings.rules, exitLoadPct: settings.config.harvest.exitLoadPct },
     names: nick,
     history: settings.config.goalHistory,
+    payouts: settings.config.goalPayouts,
     spare: goalSpareOf(assetRows, fdRows),
     today: todayIso,
   });
@@ -140,6 +148,9 @@ export default async function GoalsPage({
       history: s.history ?? [],
       trend: s.trend ?? null,
       ideas: s.ideas ?? [],
+      sim: s.sim ?? null,
+      simInput: s.simInput ?? null,
+      payoutYears: settings.config.goalPayouts[s.id] ?? 1,
     };
   });
 
@@ -207,6 +218,28 @@ export default async function GoalsPage({
       base="/goals"
       error={e}
       sipCheck={sipCheck}
+      budget={{
+        // until a budget is saved, today's SIPs to the goals are the budget
+        split: splitBudget(
+          settings.config.goalBudget > 0
+            ? settings.config.goalBudget
+            : Math.round(sipCheck.toGoals),
+          summaries
+            .filter((s) => s.plan)
+            .map((s) => ({
+              id: s.id,
+              name: s.name,
+              priority: settings.config.goalPriority[s.id] ?? 'important',
+              plan: s.plan!,
+              vol: s.forecast?.vol ?? null,
+              sim: s.simInput ?? null,
+            })),
+          assume.scenarioSpread,
+        ),
+        saved: settings.config.goalBudget > 0,
+        priorities: settings.config.goalPriority,
+        save: saveGoalBudget,
+      }}
       addGoal={createGoal}
       setAllocation={setAllocation}
       actions={{ update: updateGoal, remove: deleteGoal, removeAllocation, setAllocation }}

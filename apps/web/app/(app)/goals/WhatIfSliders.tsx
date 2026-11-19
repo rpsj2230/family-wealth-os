@@ -28,6 +28,7 @@ export function WhatIfSliders({
   vol,
   spread,
   inflationPct,
+  sim,
   save,
 }: {
   goalId: string;
@@ -36,6 +37,8 @@ export function WhatIfSliders({
   spread: number;
   /** the goal's own inflation as typed ('' = the default), sent back unchanged when the target or date is saved */
   inflationPct: string;
+  /** the goal's simulation (its funds' real monthly returns), so the chance here is worked out as on the card */
+  sim?: { monthly: number[]; runs: number; seed: number } | null;
   /** absent on the public sample */
   save?: ((f: FormData) => Promise<void>) | undefined;
 }) {
@@ -47,7 +50,7 @@ export function WhatIfSliders({
   const [shift, setShift] = useState(0);
   const [target, setTarget] = useState(baseTarget);
 
-  const base = useMemo(() => planChance(plan, vol, spread), [plan, vol, spread]);
+  const base = useMemo(() => planChance(plan, vol, spread, sim), [plan, vol, spread, sim]);
   const date = plan.targetDate ? addYears(plan.targetDate, shift) : null;
   const now = useMemo(
     () =>
@@ -62,8 +65,9 @@ export function WhatIfSliders({
         },
         vol,
         spread,
+        sim,
       ),
-    [plan, vol, spread, sip, stepUp, ret, target, date],
+    [plan, vol, spread, sim, sip, stepUp, ret, target, date],
   );
   if (!plan.targetDate || !plan.targetToday) return null;
 

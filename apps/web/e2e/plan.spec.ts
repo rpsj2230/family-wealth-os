@@ -268,8 +268,23 @@ test.describe('Goals (public sample)', () => {
     await expect(result).toContainText(/\(now \d+%\)/);
     await wi.getByRole('button', { name: 'Reset' }).click();
     await expect(result).toContainText('✕ Falls short');
+    // batch 3: simulated on the funds' real returns, paid over four years, the SIP budget split
+    await expect(edu.getByTestId('goal-basis')).toContainText(
+      /The chance and the likely range come from 1,000 paths simulated month by month on these funds’ real returns over the last 60 months/,
+    );
+    await expect(edu.getByTestId('goal-plan-notes')).toContainText(
+      /Paid over 4 years from Aug 2036/,
+    );
+    const budget = page.getByTestId('goal-budget');
+    await budget.getByText(/Split a monthly SIP budget across the goals/).click();
+    const bt = budget.getByTestId('goal-budget-table');
+    await expect(bt.getByRole('row', { name: /Sample overseas education/ })).toBeVisible();
+    await expect(budget).toContainText(/Putting every goal on track takes ₹[\d,]+ a month/);
+    await expect(
+      bt.getByRole('combobox', { name: 'Priority of Sample overseas education' }),
+    ).toHaveValue('essential');
     await expect(page.getByTestId('goal-sip-check')).toContainText(
-      /You invest ₹45,000 a month in SIPs; ₹31,000 of it is tagged to goals/,
+      /You invest ₹87,000 a month in SIPs; ₹73,000 of it is tagged to goals/,
     );
     await expect(page.getByTestId('goal-sip-check')).toContainText('Sample Mid Cap Fund');
     await expect(edu.getByText(/late\.|not reached within/)).toBeVisible();

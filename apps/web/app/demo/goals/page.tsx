@@ -5,6 +5,7 @@ import {
   goalOutlook,
   historyChange,
   moneyIdeas,
+  splitBudget,
   projectGoal,
   returnFor,
   type CategoryKey,
@@ -33,6 +34,21 @@ interface SampleTrack {
   record: { rate: number; years: number };
   vol: number;
   category: CategoryKey;
+  /** invented whole-month returns, for the simulation */
+  monthly?: Record<string, number>;
+  /** paid over this many years from the date */
+  payoutYears?: number;
+}
+
+/** Five years of invented monthly returns: a steady climb with ups and downs and one sharp fall, like a real equity fund. */
+function sampleMonths(scale: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (let k = 0; k < 60; k++) {
+    const d = new Date(Date.UTC(2021, 9 + k, 1));
+    const r = k === 29 ? -0.2 : k === 30 ? 0.09 : 0.011 + 0.045 * Math.sin(k * 1.7) * scale;
+    out[d.toISOString().slice(0, 7)] = r;
+  }
+  return out;
 }
 
 const goal = (
@@ -55,6 +71,7 @@ const goal = (
     allocatedNow: allocated,
     monthlyContribution: monthly,
     annualReturn: returnFor(years),
+    ...(track?.payoutYears ? { payoutYears: track.payoutYears } : {}),
     today: TODAY,
   };
   // the same arithmetic as the signed-in page: the expected return from the fund's record, the own return and the market anchor
@@ -78,6 +95,7 @@ const goal = (
               xirr: track.own.rate,
               startedOn: started.toISOString().slice(0, 10),
               record: track.record,
+              monthly: track.monthly ?? null,
               vol: track.vol,
               category: track.category,
               costRatio: 0.8,
@@ -123,6 +141,9 @@ const goal = (
       ? sampleHistory(o.chance, o.plan, TODAY)
       : { history: [], trend: null }),
     // an invented deposit maturing soon, put to this goal when it is behind
+    sim: o.sim,
+    simInput: o.simInput,
+    payoutYears: track?.payoutYears ?? 1,
     ideas:
       track && projectGoal(o.plan).status === 'shortfall'
         ? moneyIdeas(
@@ -135,7 +156,7 @@ const goal = (
                 href: '/demo/deposits',
               },
             ],
-            [{ id, name, plan: o.plan, vol: o.forecast.vol, behind: true }],
+            [{ id, name, plan: o.plan, vol: o.forecast.vol, behind: true, sim: o.simInput }],
           )
         : [],
   };
@@ -175,17 +196,19 @@ const GOALS: GoalModel[] = [
     6_000_000,
     '2036-08-01',
     0.09,
-    1_450_000,
-    12_000,
+    2_500_000,
+    35_000,
     [
-      { assetId: 'a1', name: 'Sample Flexi Cap Fund', pct: 60, share: 900_000 },
-      { assetId: 'a2', name: 'Sample Index Fund', pct: 50, share: 550_000 },
+      { assetId: 'a1', name: 'Sample Flexi Cap Fund', pct: 60, share: 1_500_000 },
+      { assetId: 'a2', name: 'Sample Index Fund', pct: 50, share: 1_000_000 },
     ],
     {
       own: { rate: 0.134, months: 14 },
       record: { rate: 0.142, years: 5 },
       vol: 0.16,
       category: 'flexi',
+      monthly: sampleMonths(1),
+      payoutYears: 4,
     },
   ),
   goal('g2', 'Sample wedding', 'marriage', 2_500_000, '2031-02-01', 0.07, 2_300_000, 8_000, [
@@ -214,8 +237,8 @@ const GOALS: GoalModel[] = [
   ),
 ];
 const SIP_CHECK: SipCheck = {
-  total: 45_000,
-  toGoals: 31_000,
+  total: 87_000,
+  toGoals: 73_000,
   untagged: [{ assetId: 'a8', name: 'Sample Mid Cap Fund', monthly: 14_000 }],
 };
 
@@ -254,6 +277,22 @@ export default async function DemoGoals({
         base="/demo/goals"
         title="Goals (sample)"
         sipCheck={SIP_CHECK}
+        budget={{
+          split: splitBudget(
+            SIP_CHECK.toGoals,
+            GOALS.filter((g) => g.plan).map((g) => ({
+              id: g.id,
+              name: g.name,
+              priority:
+                g.kind === 'education' ? 'essential' : g.kind === 'marriage' ? 'important' : 'nice',
+              plan: g.plan!,
+              vol: g.vol ?? null,
+              sim: g.simInput ?? null,
+            })),
+          ),
+          saved: false,
+          priorities: { g1: 'essential', g5: 'essential', g2: 'important' },
+        }}
       />
     </main>
   );

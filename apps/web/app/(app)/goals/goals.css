@@ -755,3 +755,55 @@
   gap: 8px;
   margin: 8px 0 4px;
 }
+
+/* The SIP budget split */
+.gl-budget {
+  margin-bottom: 14px;
+}
+.gl-budget summary {
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+}
+.gl-budget[open] summary {
+  margin-bottom: 10px;
+}
+.gl-budget-sum {
+  margin: 0 0 8px;
+  line-height: 1.5;
+}
+.gl-budget-in {
+  display: grid;
+  gap: 4px;
+  max-width: 280px;
+  margin-bottom: 10px;
+  font-size: 0.85rem;
+}
+.gl-budget-tbl {
+  width: 100%;
+  font-size: 0.85rem;
+}
+.gl-budget-tbl th,
+.gl-budget-tbl td {
+  padding: 5px 6px;
+  vertical-align: top;
+}
+.gl-budget-tbl tbody th {
+  font-weight: 500;
+  text-align: left;
+}
+.gl-budget form > .btn,
+.gl-budget > .btn {
+  margin-top: 10px;
+}
+
+.gl-budget-tbl tbody th {
+  min-width: 9.5rem;
+}
+.gl-budget-tbl tbody th select {
+  display: block;
+  margin-top: 4px;
+  width: 100%;
+}

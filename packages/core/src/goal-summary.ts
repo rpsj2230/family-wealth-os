@@ -15,6 +15,7 @@ import {
   type SuitNote,
 } from './goal-guide';
 import { RULES, rulesFor, type TaxRuleSet } from './tax';
+import { goalMonthlyReturns, seedOf, simulateGoal } from './goal-sim';
 import { maturityAmountOf, type StoredDeposit } from './deposit-contract';
 import { formatInrCompact } from './money';
 import {
@@ -120,6 +121,10 @@ export interface GoalSummary {
   trend?: GoalHistoryChange | null;
   /** money no goal has claimed (a deposit maturing soon, a fund) that would help this goal most, with its effect */
   ideas?: MoneyIdea[];
+  /** how the chance was worked out: simulated paths from the funds' real returns, or null for the formula */
+  sim?: { runs: number; historyMonths: number } | null;
+  /** what the simulation ran on, for the what-if sliders */
+  simInput?: { monthly: number[]; runs: number; seed: number } | null;
 }
 
 export interface GoalOwnReturn {
@@ -151,6 +156,66 @@ export interface GoalOutlook {
   alerts: GoalAlert[];
   /** the money year by year to the date with its likely band, against the cost */
   path: GoalPathPoint[];
+  /** how the chance and the band were worked out: simulated paths and the months of history they drew from; null = the formula */
+  sim: { runs: number; historyMonths: number } | null;
+  /** what the simulation ran on, so a what-if can run it again the same way */
+  simInput: { monthly: number[]; runs: number; seed: number } | null;
+}
+
+/**
+ * The goal's growth return for each month of its funds' shared history, weighted by what each holds for it plus a year of its SIP;
+ * money outside funds earns the short-horizon rate in every month. Null when the funds have too little history.
+ */
+function goalSeries(
+  holdings: readonly { assetId: string; share: number; sipMonthly: number }[],
+  tracks: FundTracks | undefined,
+  as: GoalAssumptions,
+): number[] | null {
+  if (!tracks) return null;
+  const w = (h: { share: number; sipMonthly: number }) =>
+    Math.max(0, h.share) + 12 * Math.max(0, h.sipMonthly);
+  const total = holdings.reduce((a, h) => a + w(h), 0);
+  if (total <= 0) return null;
+  const funds = holdings
+    .filter((h) => tracks.get(h.assetId)?.monthly)
+    .map((h) => ({
+      weight: w(h),
+      months: new Map(Object.entries(tracks.get(h.assetId)!.monthly!)),
+    }));
+  const fundWeight = funds.reduce((a, f) => a + f.weight, 0);
+  // a holding that is a fund without a price history leaves the goal to the formula
+  const unpriced = holdings.some(
+    (h) => tracks.has(h.assetId) && !tracks.get(h.assetId)?.monthly && w(h) > 0,
+  );
+  if (unpriced || fundWeight <= 0) return null;
+  const series = goalMonthlyReturns(funds, as.simMinMonths);
+  if (!series) return null;
+  const f = fundWeight / total;
+  const safe = Math.pow(1 + as.returnShort, 1 / 12) - 1;
+  return series.map((r) => f * r + (1 - f) * safe);
+}
+
+/** The steady yearly return that lands the money (after tax) on `value` on the date; null when outside 50% either way. */
+function rateFor(plan: GoalPlan, value: number): number | null {
+  let lo = -0.5;
+  let hi = 0.5;
+  const at = (r: number) => projectGoal({ ...plan, annualReturn: r }).projectedValue ?? 0;
+  if (at(lo) > value || at(hi) < value) return null;
+  for (let i = 0; i < 50; i++) {
+    const mid = (lo + hi) / 2;
+    if (at(mid) < value) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+/** The chart's band from the simulation's 10th and 90th percentile each year, when there is one. */
+function withSimBand(
+  path: GoalPathPoint[],
+  sim: { bands: { month: number; p10: number; p90: number }[] } | null,
+): GoalPathPoint[] {
+  if (!sim || sim.bands.length !== path.length) return path;
+  return path.map((p, k) => ({ ...p, low: sim.bands[k]!.p10, high: sim.bands[k]!.p90 }));
 }
 
 /** What the projection takes off on the date: the tax rules (Settings, per financial year) and the exit load. */
@@ -201,7 +266,20 @@ export function goalOutlook(
     : null;
   const plan: GoalPlan = { ...anchorPlan, annualReturn: forecast.expected, glide, tax };
   const horizonYears = effectiveYears(plan.allocatedNow, plan.monthlyContribution, years);
-  const range = returnRange(forecast.expected, forecast.vol, horizonYears);
+  // the goal simulated from its funds' real monthly returns, when they share enough price history (Settings: simRuns, simMinMonths)
+  const series = goalSeries(holdings, tracks, as);
+  const simInput =
+    series && as.simRuns > 0 && plan.targetDate && years > 0
+      ? { monthly: series, runs: as.simRuns, seed: seedOf(`${meta.id}|${plan.targetDate}`) }
+      : null;
+  const sim = simInput ? simulateGoal(plan, simInput.monthly, simInput) : null;
+  // the cautious and hopeful returns: the steady rates that land on the simulation's 10th and 90th percentile (else the formula)
+  const range = sim
+    ? {
+        cautious: rateFor(plan, sim.p10) ?? forecast.expected,
+        hopeful: rateFor(plan, sim.p90) ?? forecast.expected,
+      }
+    : returnRange(forecast.expected, forecast.vol, horizonYears);
   const raw = tracks
     ? goalFundsReturn(
         holdings.map((h) => ({
@@ -217,9 +295,11 @@ export function goalOutlook(
     actualReturn: raw?.rate ?? null,
     range,
   });
-  const chance = whatIf
-    ? chanceToHit(forecast.expected, forecast.vol, whatIf.neededReturn, horizonYears)
-    : null;
+  const chance = sim
+    ? sim.chance
+    : whatIf
+      ? chanceToHit(forecast.expected, forecast.vol, whatIf.neededReturn, horizonYears)
+      : null;
   const guideHoldings = holdings.map((h) => {
     const t = tracks?.get(h.assetId);
     return {
@@ -260,7 +340,9 @@ export function goalOutlook(
           as,
         )
       : [],
-    path: dated ? goalPath(plan, forecast.vol) : [],
+    path: dated ? withSimBand(goalPath(plan, forecast.vol), sim) : [],
+    sim: sim ? { runs: sim.runs, historyMonths: sim.historyMonths } : null,
+    simInput,
   };
 }
 
@@ -337,6 +419,8 @@ export function summariseGoals(i: {
   names?: ReadonlyMap<string, string>;
   /** the saved monthly readings (config goalHistory), for the trend */
   history?: GoalHistory;
+  /** goals paid over several years (config goalPayouts) */
+  payouts?: Readonly<Record<string, number>>;
   /** deposits still running and funds, whose money no goal has claimed may be suggested for a goal that is behind */
   spare?: {
     deposits: { assetId: string; label: string; deposit: StoredDeposit }[];
@@ -377,6 +461,7 @@ export function summariseGoals(i: {
       monthlyContribution: monthly,
       annualReturn: returnFor(years, as),
       sipStepUp: as.sipStepUp,
+      ...(i.payouts?.[g.id] ? { payoutYears: i.payouts[g.id] } : {}),
       today: i.today,
     };
     const o = goalOutlook(anchorPlan, holdings, i.fundReturns, as, i.costs ?? {}, {
@@ -405,6 +490,8 @@ export function summariseGoals(i: {
       glide: o.glide,
       alerts: o.alerts,
       path: o.path,
+      sim: o.sim,
+      simInput: o.simInput,
       ...trendOf(i.history, g.id, o.chance, proj.fundedPct, allocated, i.today, as.historyMonths),
     };
   });
@@ -466,6 +553,7 @@ function withIdeas(
         plan: g.plan!,
         vol: g.forecast?.vol ?? null,
         behind: g.proj.status === 'shortfall',
+        sim: g.simInput ?? null,
       })),
     as.scenarioSpread,
   );

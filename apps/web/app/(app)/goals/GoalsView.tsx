@@ -1,5 +1,13 @@
 import Link from 'next/link';
-import { formatInr, goalCardFigures, goalProgress, goalsOverview } from '@fwos/core';
+import {
+  formatInr,
+  goalCardFigures,
+  goalProgress,
+  goalsOverview,
+  type BudgetSplit,
+  type GoalPriority,
+} from '@fwos/core';
+import { BudgetPanel } from './BudgetPanel';
 import { PageHead } from '@/components/PageHead';
 import { Tabs } from '@/components/Tabs';
 import { cardLength, orderCardsByLength } from '@/lib/goal-card-order';
@@ -50,6 +58,7 @@ export function GoalsView({
   setAllocation,
   title = 'Goals',
   sipCheck,
+  budget,
 }: {
   goals: GoalModel[];
   choices: FreeHolding[];
@@ -62,6 +71,15 @@ export function GoalsView({
   title?: string;
   /** every running SIP against the part of it that flows to a goal; the funds whose SIP (or part of it) serves no goal */
   sipCheck?: SipCheck | undefined;
+  /** the monthly SIP budget split across the goals, with the saved priorities */
+  budget?:
+    | {
+        split: BudgetSplit;
+        saved: boolean;
+        priorities: Readonly<Record<string, GoalPriority>>;
+        save?: ((f: FormData) => Promise<void>) | undefined;
+      }
+    | undefined;
 }) {
   const figs = goals.map((g) => goalCardFigures({ proj: g.proj, allocated: g.allocated }));
   const progress = goals.map((g) =>
@@ -126,6 +144,15 @@ export function GoalsView({
           )}
           . Tag it to a goal on the fund’s Edit to count it.
         </p>
+      )}
+
+      {budget && (
+        <BudgetPanel
+          split={budget.split}
+          saved={budget.saved}
+          priorities={budget.priorities}
+          save={budget.save}
+        />
       )}
 
       <section className="kpis gl-kpis" aria-label="All goals together">

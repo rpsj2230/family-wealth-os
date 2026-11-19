@@ -98,6 +98,12 @@ export interface GoalModel {
   trend?: GoalHistoryChange | null;
   /** money no goal has claimed that would help this goal most */
   ideas?: MoneyIdea[];
+  /** the chance came from simulated paths on the funds' real returns: how many and over how many months; null = formula */
+  sim?: { runs: number; historyMonths: number } | null;
+  /** what the simulation ran on, for the sliders */
+  simInput?: { monthly: number[]; runs: number; seed: number } | null;
+  /** paid over this many years from the date (1 = one sum) */
+  payoutYears?: number;
   funds: GoalFund[];
 }
 
@@ -334,8 +340,10 @@ function ForecastBasis({ g }: { g: GoalModel }) {
         A longer record counts for more and a short one for little; the market rate carries the
         rest, because a fund’s best years rarely repeat for decades.
         {b.held && ' A fund’s blend went past the ceiling in Settings and was held there.'}
-        {f.vol !== null &&
-          ` The likely range comes from how much these funds have swung (${pctOf(f.vol)} a year) and narrows the longer the money stays invested.`}{' '}
+        {g.sim
+          ? ` The chance and the likely range come from ${g.sim.runs.toLocaleString('en-IN')} paths simulated month by month on these funds’ real returns over the last ${g.sim.historyMonths} months (bad months and crashes included), centred on the expected return, with the move into safer funds and the tax on the date.`
+          : f.vol !== null &&
+            ` The likely range comes from how much these funds have swung (${pctOf(f.vol)} a year) and narrows the longer the money stays invested.`}{' '}
         <Link href="/settings?tab=rules#goal-assumptions">Change how much each counts</Link>
       </p>
     </details>
@@ -470,7 +478,11 @@ function GoalChart({ g }: { g: GoalModel }) {
               ]
             : []),
         ]}
-        note="Before tax; the figures above are after tax on the date. The band comes from how much these funds have swung."
+        note={
+          g.sim
+            ? `Before tax; the figures above are after tax on the date. The band is the middle 80% of ${g.sim.runs.toLocaleString('en-IN')} paths simulated on these funds’ real returns.`
+            : 'Before tax; the figures above are after tax on the date. The band comes from how much these funds have swung.'
+        }
       />
     </div>
   );
@@ -481,6 +493,13 @@ function PlanNotes({ g }: { g: GoalModel }) {
   const tax = g.proj.taxAtEnd ?? 0;
   const gl = g.glide;
   const notes: ReactNode[] = [];
+  if (g.payoutYears && g.payoutYears > 1)
+    notes.push(
+      <li key="payout">
+        Paid over <b>{g.payoutYears} years</b> from {monthYear(g.targetDate as string)}: the amount
+        needed then is what pays each year’s share as it falls due, the rest still earning.
+      </li>,
+    );
   if (tax > 0.5)
     notes.push(
       <li key="tax">
@@ -710,6 +729,7 @@ function PaceBox({
           vol={g.vol ?? null}
           spread={g.spread ?? 0.02}
           inflationPct={g.inflationPct}
+          sim={g.simInput ?? null}
           save={save}
         />
       )}
@@ -931,6 +951,15 @@ export function GoalCard({
                     inputMode="decimal"
                     defaultValue={g.inflationPct}
                     placeholder={`${g.defaultInflationPct} (default)`}
+                  />
+                </label>
+                <label>
+                  Paid over (years)
+                  <input
+                    name="payoutYears"
+                    inputMode="numeric"
+                    defaultValue={g.payoutYears && g.payoutYears > 1 ? String(g.payoutYears) : ''}
+                    placeholder="1 (one sum)"
                   />
                 </label>
               </div>

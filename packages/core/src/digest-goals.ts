@@ -5,7 +5,7 @@
  * words, the "ahead" threshold (Settings), the delay in months and the monthly top-up that closes a retirement gap.
  */
 import type { GoalSummary } from './goal-summary';
-import { futureValue, goalValues, type GoalPlan } from './goals';
+import { futureValue, goalCostAt, goalValues, type GoalPlan } from './goals';
 import {
   ageOn,
   monthsToRetire,
@@ -61,6 +61,8 @@ export interface DigestGoalCard {
     record: { rate: number; years: number } | null;
     /** the change in the chance since the month before (0.05 = 5 points) and that month; null without an earlier reading */
     chanceMove: { by: number; since: string } | null;
+    /** the chance came from paths simulated from the funds' real monthly returns: how many, over how many months; null = formula */
+    simulated: { runs: number; months: number } | null;
   };
   /** what the projection allows for: tax and exit load taken off on the date, the move into safer funds, holdings that do not suit */
   outlook?: {
@@ -72,6 +74,8 @@ export interface DigestGoalCard {
     glideMove: number;
     /** the holdings that do not suit how far away the goal is */
     notes: string[];
+    /** paid over this many years from the date (1 = one sum) */
+    payoutYears: number;
   };
   /** behind only: the ways to hit it on time, any one of them */
   ways?: { monthly: number; stepUp: number | null; lumpToday: number | null; ret: number | null };
@@ -95,8 +99,7 @@ export function delayMonths(plan: GoalPlan, horizonMonths = 360): number | null 
   const months = Math.round(years * 12);
   // the projection's own engine (SIP raise, glide to safer funds, tax on the date), one walk to the horizon
   const values = goalValues(plan, months + horizonMonths);
-  const covered = (m: number) =>
-    values[m]! >= plan.targetToday! * Math.pow(1 + plan.inflation, m / 12);
+  const covered = (m: number) => values[m]! >= goalCostAt(plan, m / 12);
   if (covered(months)) return 0;
   for (let m = months + 1; m <= months + horizonMonths; m++) if (covered(m)) return m - months;
   return null;
@@ -166,6 +169,7 @@ export function goalCard(g: GoalSummary, aheadMargin: number): DigestGoalCard {
         chance: g.chance ?? null,
         chanceMove:
           g.trend && g.trend.chance !== null ? { by: g.trend.chance, since: g.trend.since } : null,
+        simulated: g.sim ? { runs: g.sim.runs, months: g.sim.historyMonths } : null,
         record: g.forecast?.basis.record
           ? { rate: g.forecast.basis.record.rate, years: g.forecast.basis.record.years }
           : null,
@@ -177,6 +181,7 @@ export function goalCard(g: GoalSummary, aheadMargin: number): DigestGoalCard {
         glideFrom: g.glide?.startsOn ?? null,
         glideMove: g.glide?.toMove ?? 0,
         notes: (g.suitability ?? []).map((n) => n.text),
+        payoutYears: g.plan.payoutYears ?? 1,
       }
     : undefined;
   const common = {

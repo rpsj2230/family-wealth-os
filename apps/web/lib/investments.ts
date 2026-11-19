@@ -139,7 +139,7 @@ export interface FundRow {
   /** the fund's own price return over each period, from its published prices; empty without a price history */
   navReturns: { def: PeriodDef; r: TrailingReturn | null }[];
   /** the scheme's track record (its longest full span's yearly return) and its volatility, for the goal forecast; absent on samples */
-  track?: Pick<FundTrack, 'record' | 'vol'>;
+  track?: Pick<FundTrack, 'record' | 'vol' | 'monthly'>;
   /** the fund valued on every month end, the start of each period and today: the input of the performance figures */
   perf: SeriesPoint[];
   /** the fund valued on each day the profit-by-period figures are measured on (see periodDates in core): a few points, not the history */

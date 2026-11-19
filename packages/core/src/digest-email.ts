@@ -471,7 +471,7 @@ function goalReturnsRow(g: DigestGoalCard): string {
     ),
   ].join('')}</tr>${
     r.chance !== null
-      ? `<tr><td colspan="3" class="mu" style="padding:0 0 2px 0;font:12px/17px ${FONT};color:${L.mute}"><strong class="ink" style="color:${r.chance >= 0.65 ? L.up : r.chance >= 0.4 ? L.warn : L.down}">${Math.round(r.chance * 100)}% chance</strong> to hit it on time, from how much these funds have swung.${r.chanceMove ? ` <span class="ink" style="color:${r.chanceMove.by >= 0 ? L.up : L.down}">${esc(chanceMoveWords(r.chanceMove))}</span>` : ''}</td></tr>`
+      ? `<tr><td colspan="3" class="mu" style="padding:0 0 2px 0;font:12px/17px ${FONT};color:${L.mute}"><strong class="ink" style="color:${r.chance >= 0.65 ? L.up : r.chance >= 0.4 ? L.warn : L.down}">${Math.round(r.chance * 100)}% chance</strong> to hit it on time, ${r.simulated ? `from ${r.simulated.runs.toLocaleString('en-IN')} paths simulated on these funds’ real returns over ${r.simulated.months} months` : 'from how much these funds have swung'}.${r.chanceMove ? ` <span class="ink" style="color:${r.chanceMove.by >= 0 ? L.up : L.down}">${esc(chanceMoveWords(r.chanceMove))}</span>` : ''}</td></tr>`
       : ''
   }</table></td></tr>`;
 }
@@ -481,6 +481,10 @@ function goalOutlookRows(g: DigestGoalCard): string {
   const o = g.outlook;
   if (!o) return '';
   const lines: string[] = [];
+  if (o.payoutYears > 1)
+    lines.push(
+      `Paid over ${o.payoutYears} years from the date; the amount needed is what pays each year’s share as it falls due.`,
+    );
   if (o.taxAtEnd !== null && o.taxAtEnd > 0)
     lines.push(`After tax and exit load: ${esc(inr(o.taxAtEnd))} comes off on the date.`);
   if (o.glideMove > 0)

@@ -151,6 +151,12 @@ export interface AppConfig {
   sipDays: Record<string, number>;
   /** each goal's chance and projected share, one reading a month (written by the daily job; goal-tools.ts) */
   goalHistory: GoalHistory;
+  /** goals paid over several years from their date (a course's fees), by goal id: the number of years */
+  goalPayouts: Record<string, number>;
+  /** goals' priority for the SIP budget, by goal id */
+  goalPriority: Record<string, 'essential' | 'important' | 'nice'>;
+  /** the SIP a month the household can put to its goals in all (0 = not set) */
+  goalBudget: number;
   /** what the Goals page assumes when it projects a goal */
   goals: {
     /** a year's return expected on money for a goal 8 years or more away (a fraction) */
@@ -201,6 +207,10 @@ export interface AppConfig {
     ideaAlertDays: number;
     /** free money below this is not suggested for a goal */
     ideaMinAmount: number;
+    /** paths simulated from the funds' real monthly returns for each goal (0 = the formula only) */
+    simRuns: number;
+    /** months of shared price history needed before a goal is simulated */
+    simMinMonths: number;
   };
   /** Money at work: which money grows slowly, and the corpus it grows to */
   growth: {
@@ -557,6 +567,9 @@ export const DEFAULT_CONFIG: AppConfig = {
   goalSips: {},
   sipDays: {},
   goalHistory: {},
+  goalPayouts: {},
+  goalPriority: {},
+  goalBudget: 0,
   goals: {
     returnLong: 0.1,
     returnMid: 0.08,
@@ -585,6 +598,8 @@ export const DEFAULT_CONFIG: AppConfig = {
     maturityDays: 90,
     ideaAlertDays: 30,
     ideaMinAmount: 25_000,
+    simRuns: 1000,
+    simMinMonths: 24,
   },
   growth: { years: 20, goodMargin: 0.03, steps: [0.01, 0.02] },
   inbox: { trustedForwarders: [], forwardUtcOffsetHours: 8, findBankMailAnywhere: true },
@@ -911,6 +926,24 @@ export function goalSipsFrom(raw: unknown): Record<string, Record<string, number
 }
 
 /** The SIP dates saved on funds: fund ids and whole days 1 to 31; anything else is left out. */
+/** Saved payout years per goal, checked: whole years from 2 to 30 (1 is the default and is not kept). */
+export function goalPayoutsFrom(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [id, v] of Object.entries(raw as Record<string, unknown>))
+    if (typeof v === 'number' && Number.isInteger(v) && v >= 2 && v <= 30) out[id] = v;
+  return out;
+}
+
+/** Saved goal priorities, checked. */
+export function goalPriorityFrom(raw: unknown): Record<string, 'essential' | 'important' | 'nice'> {
+  const out: Record<string, 'essential' | 'important' | 'nice'> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [id, v] of Object.entries(raw as Record<string, unknown>))
+    if (v === 'essential' || v === 'important' || v === 'nice') out[id] = v;
+  return out;
+}
+
 export function sipDaysFrom(raw: unknown): Record<string, number> {
   const out: Record<string, number> = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
@@ -1055,6 +1088,9 @@ export function configFromJson(raw: unknown): AppConfig {
     goalSips: goalSipsFrom(r.goalSips),
     sipDays: sipDaysFrom(r.sipDays),
     goalHistory: goalHistoryFrom(r.goalHistory),
+    goalPayouts: goalPayoutsFrom(r.goalPayouts),
+    goalPriority: goalPriorityFrom(r.goalPriority),
+    goalBudget: num(r.goalBudget, d.goalBudget, 0, 100_000_000),
     goals: {
       returnLong: num(obj(r.goals).returnLong, d.goals.returnLong, 0, 0.3),
       returnMid: num(obj(r.goals).returnMid, d.goals.returnMid, 0, 0.3),
@@ -1083,6 +1119,8 @@ export function configFromJson(raw: unknown): AppConfig {
       maturityDays: Math.round(num(obj(r.goals).maturityDays, d.goals.maturityDays, 0, 730)),
       ideaAlertDays: Math.round(num(obj(r.goals).ideaAlertDays, d.goals.ideaAlertDays, 0, 365)),
       ideaMinAmount: num(obj(r.goals).ideaMinAmount, d.goals.ideaMinAmount, 0, 100_000_000),
+      simRuns: Math.round(num(obj(r.goals).simRuns, d.goals.simRuns, 0, 10_000)),
+      simMinMonths: Math.round(num(obj(r.goals).simMinMonths, d.goals.simMinMonths, 6, 240)),
     },
     growth: (() => {
       const g = obj(r.growth);

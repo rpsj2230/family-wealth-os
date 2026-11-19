@@ -62,6 +62,7 @@ export async function loadGoalSummaries(
     costs: { rules: settings.rules, exitLoadPct: settings.config.harvest.exitLoadPct },
     names: new Map(l.assetRows.map((a) => [a.id, a.nickname])),
     history: settings.config.goalHistory,
+    payouts: settings.config.goalPayouts,
     // deposits maturing soon and fund money no goal has claimed, suggested for goals that are behind
     spare: goalSpareOf(l.assetRows, l.fdRows),
     ...(fundReturns ? { fundReturns } : {}),
@@ -76,7 +77,7 @@ export function fundReturnsOf(view: {
       assetId: string;
       xirr: number | null;
       startedOn: string | null;
-      track?: Pick<FundTrack, 'record' | 'vol'>;
+      track?: Pick<FundTrack, 'record' | 'vol' | 'monthly'>;
       category?: { key: CategoryKey };
       invested?: number;
       value?: number;
@@ -94,6 +95,7 @@ export function fundReturnsOf(view: {
               startedOn: f.startedOn,
               record: f.track?.record ?? null,
               vol: f.track?.vol ?? null,
+              monthly: f.track?.monthly ?? null,
               category: f.category?.key ?? null,
               // what the units cost against their worth today, for the tax on the gain
               costRatio:
