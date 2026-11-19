@@ -204,3 +204,28 @@ describe('the SIP budget split', () => {
     expect(rich.rows[0]!.suggested).toBe(rich.rows[0]!.need);
   });
 });
+
+describe('a price history with a hole (first price, then the recent window)', () => {
+  it('gives no return for the month after the hole, so years of growth never count as one month', async () => {
+    const { monthlyReturns, schemeTrack, yearlyReturns } = await import('../src');
+    const navs = [
+      { date: '2013-01-31', value: 10 },
+      ...Array.from({ length: 30 }, (_, k) => {
+        const d = new Date(Date.UTC(2021, 7 + k + 1, 0));
+        return { date: d.toISOString().slice(0, 10), value: 40 * 1.01 ** k };
+      }),
+    ];
+    const months = monthlyReturns(navs, '2026-11-19');
+    const after = months.find((m) => m.month === '2021-08')!;
+    expect(after.ret).toBeNull();
+    expect(after.partial).toBe(true);
+    const whole = months.filter((m) => !m.partial && m.ret !== null);
+    expect(Math.max(...whole.map((m) => m.ret as number))).toBeCloseTo(0.01, 9);
+    const t = schemeTrack(navs, '2026-11-19', { gapDays: 10, volMonths: 60, minMonths: 12 });
+    expect(Object.values(t.monthly!).every((r) => Math.abs(r - 0.01) < 1e-9)).toBe(true);
+    expect(t.vol!).toBeLessThan(0.01);
+    const y2021 = yearlyReturns(navs, '2026-11-19', 'calendar').find((y) => y.key === '2021')!;
+    expect(y2021.partial).toBe(true);
+    expect(y2021.ret).toBeLessThan(0.1);
+  });
+});

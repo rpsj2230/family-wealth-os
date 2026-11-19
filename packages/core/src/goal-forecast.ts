@@ -74,8 +74,12 @@ export function schemeTrack(
     .filter((s) => s.years >= 0.95)
     .sort((a, b) => b.years - a.years);
   const months = monthlyReturns(navs, today);
-  const whole = months.filter((m) => !m.partial && m.ret !== null && Number.isFinite(m.ret));
-  const risk = riskStats(months, {
+  // whole months only, and none that moved more than half in a month: such a figure is a price error (a wrong NAV, a split), not
+  // a return, and would widen every range drawn from it
+  const whole = months.filter(
+    (m) => !m.partial && m.ret !== null && Number.isFinite(m.ret) && Math.abs(m.ret) <= 0.5,
+  );
+  const risk = riskStats(whole, {
     months: opts.volMonths,
     minMonths: opts.minMonths,
     riskFree: 0,

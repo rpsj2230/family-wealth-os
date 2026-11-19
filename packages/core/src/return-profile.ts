@@ -305,6 +305,12 @@ export function monthlyReturns(series: IndexPoint[], today: string): MonthReturn
         out.push({ month: m.month, ret: m.value / first.value - 1, partial: true });
       return;
     }
+    // a price history with a hole (a scheme's first price, then years later the recent window) has no return for the month after
+    // the hole: the change across the hole is years of growth, not one month's
+    if (monthsApart(prev.month, m.month) !== 1) {
+      out.push({ month: m.month, ret: null, partial: true });
+      return;
+    }
     out.push({
       month: m.month,
       ret: startValue !== null && startValue > 0 ? m.value / startValue - 1 : null,
@@ -348,8 +354,11 @@ export function yearlyReturns(series: IndexPoint[], today: string, kind: YearKin
     const last = list[list.length - 1]!;
     // the starting point is the last month end of the year before (or, for the first year, the first point)
     const startsIn = list[0]!;
-    const prior = ends[ends.indexOf(startsIn) - 1];
-    const start = prior ?? first;
+    const before = ends[ends.indexOf(startsIn) - 1];
+    // across a hole in the history the year is measured from its own first month end, and is partial
+    const gap = before !== undefined && monthsApart(before.month, startsIn.month) > 1;
+    const prior = gap ? undefined : before;
+    const start = gap ? startsIn : (prior ?? first);
     if (last.date <= start.date || !(start.value > 0)) continue;
     const startYearKey = prior ? yearKeyOf(prior.month, kind) : key;
     const complete =
