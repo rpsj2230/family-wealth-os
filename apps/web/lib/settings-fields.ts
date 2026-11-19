@@ -1372,8 +1372,8 @@ export const CONFIG_GROUPS: GroupSpec[] = [
       },
       {
         name: 'taxAtDate',
-        label: 'Take tax and exit load off what a goal gets on its date',
-        hint: 'Off by default. When on: long-term capital gains tax (the rate and yearly exemption of the goal’s year in Tax rules, with cess) on the gain, and the exit load (Tax-gain harvesting) on the last year’s instalments. Leave it off when the gains will not be taxed, for example an NRI claiming treaty relief with a Tax Residency Certificate.',
+        label: 'Deduct tax and exit load from what a goal gets on its date (ticked = deducted)',
+        hint: 'Unticked by default, so goals are shown before tax. When ticked: long-term capital gains tax (the rate and yearly exemption of the goal’s year in Tax rules, with cess) on the gain, and the exit load (Tax-gain harvesting) on the last year’s instalments. Leave it unticked when the gains will not be taxed, for example an NRI claiming treaty relief with a Tax Residency Certificate.',
         kind: 'check',
         path: ['goals', 'taxAtDate'],
       },
