@@ -15,7 +15,7 @@ import {
   Amt,
   GoalCard,
   KIND_OPTIONS,
-  VERDICT_LABEL,
+  VerdictBadge,
   monthYear,
   pctWords,
   type GoalActions,
@@ -302,9 +302,7 @@ export function GoalsView({
                             )}
                           </td>
                           <td data-label="Hit or miss">
-                            <span className={`gl-badge ${pr.verdict}`}>
-                              {VERDICT_LABEL[pr.verdict]}
-                            </span>
+                            <VerdictBadge verdict={g.verdict} fallback={pr.verdict} />
                             {pr.margin !== null && (
                               <div className="muted small">
                                 {pr.margin >= 0 ? 'spare ' : 'short '}

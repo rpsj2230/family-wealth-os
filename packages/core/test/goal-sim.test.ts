@@ -229,3 +229,25 @@ describe('a price history with a hole (first price, then the recent window)', ()
     expect(y2021.ret).toBeLessThan(0.1);
   });
 });
+
+describe('the near chance and the verdict', () => {
+  it('reaching 90% of the cost is likelier than reaching all of it', () => {
+    const r = simulateGoal(plan, history, { runs: 1000, seed: 9, near: 0.9 })!;
+    expect(r.chanceNear).toBeGreaterThanOrEqual(r.chance);
+  });
+
+  it('grades the verdict by the chance, with the thresholds from Settings', async () => {
+    const { goalVerdict, DEFAULT_GOAL_ASSUMPTIONS: S } = await import('../src');
+    expect(goalVerdict(0.8, 'shortfall', S).label).toBe('On track');
+    expect(goalVerdict(0.55, 'shortfall', S).label).toBe('Likely');
+    expect(goalVerdict(0.43, 'shortfall', S).label).toBe('Close call');
+    expect(goalVerdict(0.2, 'shortfall', S).label).toBe('Likely short');
+    expect(goalVerdict(null, 'on_track', S).label).toBe('On track');
+    expect(goalVerdict(0.5, 'no_target', S).key).toBe('none');
+  });
+
+  it('tax is off by default', async () => {
+    const { DEFAULT_CONFIG } = await import('../src');
+    expect(DEFAULT_CONFIG.goals.taxOn).toBe(false);
+  });
+});

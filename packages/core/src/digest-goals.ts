@@ -63,6 +63,10 @@ export interface DigestGoalCard {
     chanceMove: { by: number; since: string } | null;
     /** the chance came from paths simulated from the funds' real monthly returns: how many, over how many months; null = formula */
     simulated: { runs: number; months: number } | null;
+    /** the chance of reaching at least `share` of the cost (0.9 = nine tenths); null when unknown */
+    near: { chance: number; share: number } | null;
+    /** the verdict graded by the chance: "On track", "Likely", "Close call", "Likely short" */
+    verdict: string | null;
   };
   /** what the projection allows for: tax and exit load taken off on the date, the move into safer funds, holdings that do not suit */
   outlook?: {
@@ -170,6 +174,11 @@ export function goalCard(g: GoalSummary, aheadMargin: number): DigestGoalCard {
         chanceMove:
           g.trend && g.trend.chance !== null ? { by: g.trend.chance, since: g.trend.since } : null,
         simulated: g.sim ? { runs: g.sim.runs, months: g.sim.historyMonths } : null,
+        near:
+          g.chanceNear !== null && g.chanceNear !== undefined
+            ? { chance: g.chanceNear, share: g.plan.nearShare ?? 0.9 }
+            : null,
+        verdict: g.verdict?.label || null,
         record: g.forecast?.basis.record
           ? { rate: g.forecast.basis.record.rate, years: g.forecast.basis.record.years }
           : null,

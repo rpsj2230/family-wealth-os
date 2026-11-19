@@ -7,6 +7,7 @@ import {
   goalProgress,
   type GoalPace,
   type GoalProgress,
+  type GoalVerdict,
   type GoalProjection,
   type GlideCheck,
   type GoalHistoryChange,
@@ -78,6 +79,11 @@ export interface GoalModel {
   forecast?: GoalForecast | null;
   /** the chance the money reaches the cost on the date; null when the swing is unknown */
   chance?: number | null;
+  /** the chance it reaches at least `nearShare` of the cost on the date (0.9 = nine tenths); null when unknown */
+  chanceNear?: number | null;
+  nearShare?: number;
+  /** the verdict in words from the chance (On track, Likely, Close call, Likely short); null without a target */
+  verdict?: GoalVerdict | null;
   /** what money outside funds is taken to earn (Settings: the short-horizon market rate) */
   forecastShort?: number;
   /** holdings that do not suit how far away the goal is */
@@ -152,10 +158,38 @@ export function Amt({ v, className }: { v: number; className?: string }) {
 
 export const VERDICT_LABEL: Record<GoalProgress['verdict'], string> = {
   hit: 'Will hit',
-  miss: 'Will miss',
+  miss: 'Falls short',
   none: 'No target yet',
   past: 'Date passed',
 };
+
+const VERDICT_MARK: Record<GoalVerdict['key'], string> = {
+  ok: '✓',
+  likely: '✓',
+  close: '≈',
+  short: '✕',
+  none: '',
+};
+
+/** The goal's verdict as a pill: graded from the chance when there is one, else the projection's hit or miss. */
+export function VerdictBadge({
+  verdict,
+  fallback,
+  mark = false,
+}: {
+  verdict: GoalVerdict | null | undefined;
+  fallback: GoalProgress['verdict'];
+  mark?: boolean;
+}) {
+  if (!verdict || verdict.key === 'none' || fallback === 'none' || fallback === 'past')
+    return <span className={`gl-badge ${fallback}`}>{VERDICT_LABEL[fallback]}</span>;
+  return (
+    <span className={`gl-badge v-${verdict.key}`} data-testid="goal-verdict">
+      {mark ? `${VERDICT_MARK[verdict.key]} ` : ''}
+      {verdict.label}
+    </span>
+  );
+}
 
 const pctOf = (x: number) => `${(Math.round(x * 1000) / 10).toFixed(1)}%`;
 
@@ -672,12 +706,24 @@ function PaceBox({
   return (
     <section className={`gl-pace ${pr.verdict}`} aria-label={`${g.name}: at this pace`}>
       <div className="gl-pace-top">
-        <span className={`gl-badge ${hit ? 'ok' : 'bad'}`}>
-          {hit ? '✓ On track' : '✕ Will miss'}
-        </span>
+        {g.verdict ? (
+          <VerdictBadge verdict={g.verdict} fallback={pr.verdict} mark />
+        ) : (
+          <span className={`gl-badge ${hit ? 'ok' : 'bad'}`}>
+            {hit ? '✓ On track' : '✕ Falls short'}
+          </span>
+        )}
         {chance !== null && (
           <span className="gl-chance" data-testid="goal-chance">
-            <b>{Math.round(chance * 100)}%</b> chance to hit · {chanceWords(chance)}
+            <b>{Math.round(chance * 100)}%</b> chance of the full amount on time ·{' '}
+            {chanceWords(chance)}
+            {g.chanceNear !== null && g.chanceNear !== undefined && (
+              <>
+                {' '}
+                · <b>{Math.round(g.chanceNear * 100)}%</b> of at least{' '}
+                {Math.round((g.nearShare ?? 0.9) * 100)}% of it
+              </>
+            )}
           </span>
         )}
         <TrendBadge t={g.trend} />
@@ -790,7 +836,7 @@ export function GoalCard({
             )}
           </div>
         </div>
-        <span className={`gl-badge ${pr.verdict}`}>{VERDICT_LABEL[pr.verdict]}</span>
+        <VerdictBadge verdict={g.verdict} fallback={pr.verdict} />
       </div>
 
       <dl className="gl-figs">

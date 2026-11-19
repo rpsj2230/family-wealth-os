@@ -25,6 +25,8 @@ export interface GoalSimResult {
   historyMonths: number;
   /** the share of paths whose money (after tax) covers the cost on the date */
   chance: number;
+  /** the share of paths that cover at least `near` of the cost (0.9 = nine tenths) */
+  chanceNear: number;
   /** the money on the date (after tax) at the 10th, 50th and 90th percentile */
   p10: number;
   p50: number;
@@ -94,7 +96,7 @@ export function goalMonthlyReturns(funds: readonly SimFund[], minMonths: number)
 export function simulateGoal(
   plan: GoalPlan,
   monthly: readonly number[],
-  opts: { runs: number; seed: number },
+  opts: { runs: number; seed: number; near?: number },
 ): GoalSimResult | null {
   if (!plan.targetDate || !plan.targetToday || monthly.length < 2 || opts.runs < 1) return null;
   const years = (Date.parse(plan.targetDate) - Date.parse(plan.today)) / (365.25 * 86_400_000);
@@ -122,6 +124,8 @@ export function simulateGoal(
   const finals: number[] = [];
   const rand = seededRandom(opts.seed);
   let hits = 0;
+  let nearHits = 0;
+  const near = opts.near ?? 0.9;
   for (let run = 0; run < opts.runs; run++) {
     let v = plan.allocatedNow;
     let s = 0;
@@ -139,12 +143,14 @@ export function simulateGoal(
     }
     finals.push(net);
     if (net >= cost - 0.5) hits++;
+    if (net >= cost * near - 0.5) nearHits++;
   }
   finals.sort((a, b) => a - b);
   return {
     runs: opts.runs,
     historyMonths: monthly.length,
     chance: hits / opts.runs,
+    chanceNear: nearHits / opts.runs,
     p10: quantile(finals, 0.1),
     p50: quantile(finals, 0.5),
     p90: quantile(finals, 0.9),

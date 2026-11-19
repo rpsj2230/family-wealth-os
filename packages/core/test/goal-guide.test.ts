@@ -213,6 +213,8 @@ describe('summariseGoals with the glide, tax and guidance on', () => {
         ],
       ]),
       names: new Map([['sc', 'Sample Small Cap']]),
+      // tax is off by default; this test checks the tax on the date
+      assumptions: { ...DEFAULT_GOAL_ASSUMPTIONS, taxOn: true },
       today: TODAY,
     });
     expect(g!.plan!.glide).not.toBeNull();

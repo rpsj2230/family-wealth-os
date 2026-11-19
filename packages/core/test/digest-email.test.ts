@@ -874,7 +874,7 @@ describe('goals in the e-mail: evidence-based return, chance and the ways to hit
     const moved = { ...c, returns: { ...c.returns!, chanceMove: { by: 0.05, since: '2026-09' } } };
     const e = buildDigestEmail(base({ goals: [moved] }));
     expect(strip(e.html)).toMatch(/▲ 5 points since Sept? 2026/);
-    expect(e.text).toMatch(/% chance to hit \(▲ 5 points since Sept? 2026\)/);
+    expect(e.text).toMatch(/% chance to hit \(\d+% of 90%\+\) \(▲ 5 points since Sept? 2026\)/);
     const down = { ...c, returns: { ...c.returns!, chanceMove: { by: -0.02, since: '2026-09' } } };
     expect(strip(buildDigestEmail(base({ goals: [down] })).html)).toMatch(
       /▼ 2 points since Sept? 2026/,
@@ -887,11 +887,13 @@ describe('goals in the e-mail: evidence-based return, chance and the ways to hit
     expect(text).toMatch(/Expected return [\d.]+%/);
     expect(text).toMatch(/Your funds so far 13\.0%/);
     expect(text).toMatch(/Needed to hit [\d.]+%/);
-    expect(text).toMatch(/\d+% chance to hit it on time/);
+    expect(text).toMatch(
+      /\d+% chance to hit it on time \((on track|likely|close call|likely short)\), \d+% of reaching at least 90% of it/,
+    );
     expect(text).toMatch(/To hit it on time, any one of/);
     expect(text).toMatch(/raise the SIP by [\d.]+% every year/);
     expect(e.text).toMatch(
-      /College: Behind by .*needed [\d.]+% · \d+% chance to hit · to hit it: \+₹/,
+      /College: Behind by .*needed [\d.]+% · \d+% chance to hit \(\d+% of 90%\+\) · to hit it: \+₹/,
     );
   });
 });

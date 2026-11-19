@@ -107,6 +107,10 @@ export interface GoalSummary {
   forecast?: GoalForecast;
   /** the chance the money reaches the cost on the date; null when the swing is unknown */
   chance?: number | null;
+  /** the chance it reaches at least the "nearly there" share of the cost */
+  chanceNear?: number | null;
+  /** the verdict in words, graded by the chance */
+  verdict?: GoalVerdict;
   /** holdings that do not suit how far away the goal is */
   suitability?: SuitNote[];
   /** growth funds now against the glide's share; null without a glide */
@@ -146,6 +150,10 @@ export interface GoalOutlook {
   own: GoalOwnReturn | null;
   /** the chance the money reaches the cost on the date; null when the swing is unknown */
   chance: number | null;
+  /** the chance it reaches at least the "nearly there" share of the cost (Settings: nearShare) */
+  chanceNear: number | null;
+  /** the verdict in words, graded by the chance */
+  verdict: GoalVerdict;
   /** the years the money is invested for on average, which the range and the chance are worked over */
   horizonYears: number;
   /** the holdings that do not suit how far away the goal is */
@@ -218,6 +226,31 @@ function withSimBand(
   return path.map((p, k) => ({ ...p, low: sim.bands[k]!.p10, high: sim.bands[k]!.p90 }));
 }
 
+export interface GoalVerdict {
+  key: 'ok' | 'likely' | 'close' | 'short' | 'none';
+  label: string;
+}
+
+/**
+ * The verdict in words. With a chance: "On track" at or above `onTrackChance`, "Likely" from an even chance, "Close call" from
+ * `closeChance`, else "Likely short". Without one, the projection's own hit or miss.
+ */
+export function goalVerdict(
+  chance: number | null,
+  status: GoalProjection['status'],
+  as: Pick<GoalAssumptions, 'onTrackChance' | 'closeChance'>,
+): GoalVerdict {
+  if (status === 'no_target' || status === 'past_due') return { key: 'none', label: '' };
+  if (chance === null)
+    return status === 'on_track'
+      ? { key: 'ok', label: 'On track' }
+      : { key: 'short', label: 'Likely short' };
+  if (chance >= as.onTrackChance) return { key: 'ok', label: 'On track' };
+  if (chance >= 0.5) return { key: 'likely', label: 'Likely' };
+  if (chance >= as.closeChance) return { key: 'close', label: 'Close call' };
+  return { key: 'short', label: 'Likely short' };
+}
+
 /** What the projection takes off on the date: the tax rules (Settings, per financial year) and the exit load. */
 export interface GoalCosts {
   rules?: TaxRuleSet[];
@@ -264,13 +297,24 @@ export function goalOutlook(
         exitLoad: costs.exitLoadPct ?? DEFAULT_CONFIG.harvest.exitLoadPct,
       }
     : null;
-  const plan: GoalPlan = { ...anchorPlan, annualReturn: forecast.expected, glide, tax };
+  const plan: GoalPlan = {
+    ...anchorPlan,
+    annualReturn: forecast.expected,
+    glide,
+    tax,
+    nearShare: as.nearShare,
+  };
   const horizonYears = effectiveYears(plan.allocatedNow, plan.monthlyContribution, years);
   // the goal simulated from its funds' real monthly returns, when they share enough price history (Settings: simRuns, simMinMonths)
   const series = goalSeries(holdings, tracks, as);
   const simInput =
     series && as.simRuns > 0 && plan.targetDate && years > 0
-      ? { monthly: series, runs: as.simRuns, seed: seedOf(`${meta.id}|${plan.targetDate}`) }
+      ? {
+          monthly: series,
+          runs: as.simRuns,
+          seed: seedOf(`${meta.id}|${plan.targetDate}`),
+          near: as.nearShare,
+        }
       : null;
   const sim = simInput ? simulateGoal(plan, simInput.monthly, simInput) : null;
   // the cautious and hopeful returns: the steady rates that land on the simulation's 10th and 90th percentile (else the formula)
@@ -300,6 +344,22 @@ export function goalOutlook(
     : whatIf
       ? chanceToHit(forecast.expected, forecast.vol, whatIf.neededReturn, horizonYears)
       : null;
+  // the chance of reaching at least the "nearly there" share of the cost (Settings: nearShare)
+  const nearWhatIf =
+    !sim && whatIf && plan.targetToday
+      ? goalWhatIf(
+          { ...plan, targetToday: plan.targetToday * as.nearShare },
+          {
+            spread: as.scenarioSpread,
+            actualReturn: null,
+          },
+        )
+      : null;
+  const chanceNear = sim
+    ? sim.chanceNear
+    : nearWhatIf
+      ? chanceToHit(forecast.expected, forecast.vol, nearWhatIf.neededReturn, horizonYears)
+      : null;
   const guideHoldings = holdings.map((h) => {
     const t = tracks?.get(h.assetId);
     return {
@@ -322,6 +382,8 @@ export function goalOutlook(
     whatIf,
     own: raw ? { ...raw, reliable: raw.months !== null && raw.months >= as.reliableMonths } : null,
     chance,
+    chanceNear,
+    verdict: goalVerdict(chance, projectGoal(plan).status, as),
     horizonYears,
     suitability,
     glide: check,
@@ -486,6 +548,8 @@ export function summariseGoals(i: {
       own: o.own,
       forecast: o.forecast,
       chance: o.chance,
+      chanceNear: o.chanceNear,
+      verdict: o.verdict,
       suitability: o.suitability,
       glide: o.glide,
       alerts: o.alerts,

@@ -97,6 +97,8 @@ export interface GoalPlan {
   tax?: GoalTaxAtEnd | null;
   /** the goal is paid over this many years from its date (fees for a 4-year course), not in one sum; absent or 1 = one sum */
   payoutYears?: number;
+  /** the "nearly there" share of the cost the near chance is worked out for (Settings: nearShare) */
+  nearShare?: number;
   today: string;
 }
 

@@ -190,18 +190,22 @@ test.describe('Goals (public sample)', () => {
       await expect(all.getByText(k, { exact: true })).toBeVisible();
     const table = page.getByRole('table').first();
     await expect(table.getByRole('row', { name: /Sample overseas education/ })).toContainText(
-      'Will miss',
+      /Close call|Likely short/,
     );
-    await expect(table.getByRole('row', { name: /Sample wedding/ })).toContainText('Will hit');
+    await expect(table.getByRole('row', { name: /Sample wedding/ })).toContainText(
+      /On track|Likely/,
+    );
 
     const edu = page.locator('article.gl-card', { hasText: 'Sample overseas education' });
     for (const k of ['Goal', 'Collected', 'Left', 'Achieved'])
       await expect(edu.getByText(k, { exact: true })).toBeVisible();
     await expect(edu.getByRole('img', { name: /of the goal collected/ })).toBeVisible();
     await expect(edu.getByText(/Falls short by/)).toBeVisible();
-    await expect(edu.getByText('✕ Will miss')).toBeVisible();
+    // a graded verdict from the chance, never a flat "Will miss"
+    await expect(edu.getByText('Will miss')).toHaveCount(0);
+    await expect(edu.getByTestId('goal-verdict').first()).toHaveText(/Close call|Likely short/);
     await expect(edu.getByTestId('goal-chance')).toContainText(
-      /\d+% chance to hit · (Very unlikely|Unlikely|Even odds|Likely|Very likely)/,
+      /\d+% chance of the full amount on time · (Very unlikely|Unlikely|Even odds|Likely|Very likely) · \d+% of at least 90% of it/,
     );
     // the returns on one scale: expected, the funds' own so far, needed
     const rets = edu.getByTestId('goal-returns');
@@ -238,13 +242,14 @@ test.describe('Goals (public sample)', () => {
     await expect(chart.getByRole('img').first()).toBeVisible();
     await expect(chart).toContainText('Your money (likely)');
     await expect(chart).toContainText('Cost then');
-    // the plan notes: tax taken off and the move into safer funds
+    // the plan notes: no tax taken off by default (Settings), and the move into safer funds
     const notes = edu.getByTestId('goal-plan-notes');
-    await expect(notes).toContainText(/of tax and exit load comes off on the date/);
+    await expect(notes).not.toContainText(/of tax and exit load comes off on the date/);
     await expect(notes).toContainText(
       /the money moves step by step into safer funds, down to 20% in growth funds/,
     );
-    await expect(edu.getByText(/needed · \d+% · after tax/)).toBeVisible();
+    await expect(edu.getByText(/needed · \d+%/).first()).toBeVisible();
+    await expect(edu.getByText(/needed · \d+% · after tax/)).toHaveCount(0);
     // a small-cap fund for school fees a few years away is flagged
     const school = page.locator('article.gl-card', { hasText: 'Sample school fees' });
     await expect(school.getByTestId('goal-fit')).toContainText(

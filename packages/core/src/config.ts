@@ -211,6 +211,11 @@ export interface AppConfig {
     simRuns: number;
     /** months of shared price history needed before a goal is simulated */
     simMinMonths: number;
+    /** the "nearly there" share of a goal's cost: the chance of reaching at least this much is shown beside the full chance */
+    nearShare: number;
+    /** a goal is "on track" at or above this chance, "likely" from an even chance, a "close call" from `closeChance`, else short */
+    onTrackChance: number;
+    closeChance: number;
   };
   /** Money at work: which money grows slowly, and the corpus it grows to */
   growth: {
@@ -587,7 +592,7 @@ export const DEFAULT_CONFIG: AppConfig = {
     glideOn: true,
     glideYears: 5,
     glideEndShare: 0.2,
-    taxOn: true,
+    taxOn: false,
     suitShortYears: 3,
     suitVolatileYears: 7,
     suitCautiousYears: 10,
@@ -600,6 +605,9 @@ export const DEFAULT_CONFIG: AppConfig = {
     ideaMinAmount: 25_000,
     simRuns: 1000,
     simMinMonths: 24,
+    nearShare: 0.9,
+    onTrackChance: 0.7,
+    closeChance: 0.35,
   },
   growth: { years: 20, goodMargin: 0.03, steps: [0.01, 0.02] },
   inbox: { trustedForwarders: [], forwardUtcOffsetHours: 8, findBankMailAnywhere: true },
@@ -1121,6 +1129,9 @@ export function configFromJson(raw: unknown): AppConfig {
       ideaMinAmount: num(obj(r.goals).ideaMinAmount, d.goals.ideaMinAmount, 0, 100_000_000),
       simRuns: Math.round(num(obj(r.goals).simRuns, d.goals.simRuns, 0, 10_000)),
       simMinMonths: Math.round(num(obj(r.goals).simMinMonths, d.goals.simMinMonths, 6, 240)),
+      nearShare: num(obj(r.goals).nearShare, d.goals.nearShare, 0.5, 1),
+      onTrackChance: num(obj(r.goals).onTrackChance, d.goals.onTrackChance, 0.5, 1),
+      closeChance: num(obj(r.goals).closeChance, d.goals.closeChance, 0, 0.5),
     },
     growth: (() => {
       const g = obj(r.growth);

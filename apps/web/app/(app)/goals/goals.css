@@ -807,3 +807,21 @@
   margin-top: 4px;
   width: 100%;
 }
+
+/* The graded verdict: on track and likely in green, a close call in amber, likely short in red */
+.gl-badge.v-ok,
+.gl-badge.v-likely {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+.gl-badge.v-likely {
+  font-weight: 600;
+}
+.gl-badge.v-close {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+.gl-badge.v-short {
+  background: var(--bad-bg);
+  color: var(--fail);
+}
