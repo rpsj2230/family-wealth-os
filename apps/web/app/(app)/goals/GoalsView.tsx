@@ -86,6 +86,21 @@ export function GoalsView({
     goalProgress({ targetToday: g.targetToday, allocated: g.allocated, proj: g.proj }),
   );
   const all = goalsOverview(progress);
+  // the outlook of each goal with a target, graded from its chance as on its card (on track, likely, close call, likely short)
+  const graded = { ok: 0, likely: 0, close: 0, short: 0 };
+  goals.forEach((g, i) => {
+    const pr = progress[i]!;
+    if (pr.verdict === 'none' || pr.verdict === 'past') return;
+    const key =
+      g.verdict && g.verdict.key !== 'none' ? g.verdict.key : pr.verdict === 'hit' ? 'ok' : 'short';
+    graded[key] += 1;
+  });
+  const gradedParts = [
+    graded.ok > 0 ? `${graded.ok} on track` : null,
+    graded.likely > 0 ? `${graded.likely} likely` : null,
+    graded.close > 0 ? `${graded.close} close call${graded.close === 1 ? '' : 's'}` : null,
+    graded.short > 0 ? `${graded.short} likely short` : null,
+  ].filter((x): x is string => x !== null);
   const topUp = figs.reduce((s, f) => s + f.topUp, 0);
   const earmarked = goals.reduce((s, g) => s + g.allocated, 0);
   const free = choices.reduce((s, c) => s + c.freeValue, 0);
@@ -100,8 +115,20 @@ export function GoalsView({
         subtitle="Each goal’s amount on its date (its target in today’s prices, grown at its cost inflation), how much is collected for it, how much is left, and whether the current pace hits it on time. A holding can serve several goals; its value is counted once."
         pills={[
           { label: `${goals.length} goal${goals.length === 1 ? '' : 's'}`, tone: 'info' },
-          ...(all.hit > 0 ? [{ label: `${all.hit} will hit`, tone: 'ok' as const }] : []),
-          ...(all.miss > 0 ? [{ label: `${all.miss} will miss`, tone: 'warn' as const }] : []),
+          ...(graded.ok + graded.likely > 0
+            ? [{ label: `${graded.ok + graded.likely} on track or likely`, tone: 'ok' as const }]
+            : []),
+          ...(graded.close > 0
+            ? [
+                {
+                  label: `${graded.close} close call${graded.close === 1 ? '' : 's'}`,
+                  tone: 'warn' as const,
+                },
+              ]
+            : []),
+          ...(graded.short > 0
+            ? [{ label: `${graded.short} likely short`, tone: 'warn' as const }]
+            : []),
           ...(all.unset > 0
             ? [{ label: `${all.unset} need a target`, tone: 'warn' as const }]
             : []),
@@ -187,15 +214,16 @@ export function GoalsView({
           <div className="kpi-sub muted">to reach every goal</div>
         </article>
         <article
-          className={`kpi ${all.miss > 0 ? 'gl-kpi-miss' : all.hit > 0 ? 'gl-kpi-hit' : ''}`}
+          className={`kpi ${graded.short + graded.close > 0 ? 'gl-kpi-miss' : gradedParts.length > 0 ? 'gl-kpi-hit' : ''}`}
+          data-testid="goal-outlook-kpi"
         >
           <div className="kpi-label">At this pace</div>
-          <div className="kpi-value">
-            {all.hit} hit · {all.miss} miss
+          <div className="kpi-value gl-kpi-graded">
+            {gradedParts.length > 0 ? gradedParts.join(' · ') : '—'}
           </div>
           <div className="kpi-sub muted">
             {all.miss > 0
-              ? `${formatInr(topUp)} more a month hits every goal on time`
+              ? `${formatInr(topUp)} more a month brings every goal’s likely outcome up to its full cost`
               : all.hit > 0
                 ? 'every goal with a target is hit on time'
                 : 'set a target and a date to see this'}
@@ -250,7 +278,7 @@ export function GoalsView({
                       <th scope="col" className="num">
                         At this pace
                       </th>
-                      <th scope="col">Hit or miss</th>
+                      <th scope="col">Outlook</th>
                       <th scope="col" className="num">
                         To hit: a month
                       </th>
@@ -301,7 +329,7 @@ export function GoalsView({
                               </>
                             )}
                           </td>
-                          <td data-label="Hit or miss">
+                          <td data-label="Outlook">
                             <VerdictBadge verdict={g.verdict} fallback={pr.verdict} />
                             {pr.margin !== null && (
                               <div className="muted small">

@@ -512,11 +512,15 @@ function GoalChart({ g }: { g: GoalModel }) {
               ]
             : []),
         ]}
-        note={
+        note={`${
+          (g.proj.taxAtEnd ?? 0) > 0.5
+            ? 'Before tax until the date; the last point, on the date, is after tax, as in the figures above. '
+            : 'The last point is the goal’s date, with the same figures as above. '
+        }${
           g.sim
-            ? `Before tax; the figures above are after tax on the date. The band is the middle 80% of ${g.sim.runs.toLocaleString('en-IN')} paths simulated on these funds’ real returns.`
-            : 'Before tax; the figures above are after tax on the date. The band comes from how much these funds have swung.'
-        }
+            ? `The band is the middle 80% of ${g.sim.runs.toLocaleString('en-IN')} paths simulated on these funds’ real returns.`
+            : 'The band comes from how much these funds have swung.'
+        }`}
       />
     </div>
   );

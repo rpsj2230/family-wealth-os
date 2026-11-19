@@ -11,7 +11,14 @@
  */
 import { formatInr, formatInrCompact } from './money';
 import { CATEGORY_LABEL, type CategoryKey } from './fund-category';
-import { glideShare, goalCostAt, goalGrossValues, type GoalGlide, type GoalPlan } from './goals';
+import {
+  glideShare,
+  goalCostAt,
+  goalGrossValues,
+  projectGoal,
+  type GoalGlide,
+  type GoalPlan,
+} from './goals';
 
 export interface SuitSettings {
   suitShortYears: number;
@@ -234,6 +241,8 @@ export function goalPath(plan: GoalPlan, vol: number | null): GoalPathPoint[] {
     ...new Set([...Array.from({ length: Math.floor(months / 12) + 1 }, (_, k) => k * 12), months]),
   ];
   const z = 1.2815515655446004;
+  // the last point is the goal's own date, with the same money (after tax, when tax is taken off) and cost as the headline
+  const proj = projectGoal(plan);
   // the swing builds up month by month at the growth share of each month, so moving into safer funds stops the band widening
   // but never narrows what has already built up
   const spread: number[] = [0];
@@ -250,13 +259,14 @@ export function goalPath(plan: GoalPlan, vol: number | null): GoalPathPoint[] {
     const sd = vol === null || t <= 0 ? 0 : vol * Math.sqrt(spread[m]! * (teff / t));
     const d = new Date(`${plan.today}T00:00:00Z`);
     d.setUTCMonth(d.getUTCMonth() + m);
-    const v = gross[m]!;
+    const last = m === months;
+    const v = last ? (proj.projectedValue ?? gross[m]!) : gross[m]!;
     return {
-      date: d.toISOString().slice(0, 10),
+      date: last ? plan.targetDate! : d.toISOString().slice(0, 10),
       value: v,
       low: v * Math.exp(-z * sd),
       high: v * Math.exp(z * sd),
-      cost: goalCostAt(plan, t),
+      cost: last ? (proj.futureCost ?? goalCostAt(plan, years)) : goalCostAt(plan, t),
     };
   });
 }

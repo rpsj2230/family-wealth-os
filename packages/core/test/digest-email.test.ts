@@ -81,7 +81,7 @@ const goalsFor = (...g: Parameters<typeof summariseGoals>[0]['goals']) =>
     values: new Map([['a', 6_200_000]]),
     sips: new Map([['a', 40_000]]),
     // the card states these goals were drawn for: no glide into safer funds and no tax on the date (tested on their own elsewhere)
-    assumptions: { ...DEFAULT_GOAL_ASSUMPTIONS, glideOn: false, taxOn: false },
+    assumptions: { ...DEFAULT_GOAL_ASSUMPTIONS, glideOn: false, taxAtDate: false },
     today: '2026-10-27',
   });
 

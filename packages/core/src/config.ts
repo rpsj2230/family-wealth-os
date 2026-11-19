@@ -186,8 +186,9 @@ export interface AppConfig {
     glideOn: boolean;
     glideYears: number;
     glideEndShare: number;
-    /** take tax on the gain (the year's equity rules, with cess) and the exit load off what a goal gets on its date */
-    taxOn: boolean;
+    /** take tax on the gain (the year's equity rules, with cess) and the exit load off what a goal gets on its date. Off by default.
+     * (An earlier key, `taxOn`, defaulted to on; it is no longer read, so a household that saved it then starts with tax off.) */
+    taxAtDate: boolean;
     /** suitability: a growth fund for a goal under `suitShortYears` away, a small/mid-cap or sector fund under `suitVolatileYears`,
      * and a debt fund for a goal `suitCautiousYears` or more away are flagged */
     suitShortYears: number;
@@ -592,7 +593,7 @@ export const DEFAULT_CONFIG: AppConfig = {
     glideOn: true,
     glideYears: 5,
     glideEndShare: 0.2,
-    taxOn: false,
+    taxAtDate: false,
     suitShortYears: 3,
     suitVolatileYears: 7,
     suitCautiousYears: 10,
@@ -1116,7 +1117,7 @@ export function configFromJson(raw: unknown): AppConfig {
       glideOn: bool(obj(r.goals).glideOn, d.goals.glideOn),
       glideYears: num(obj(r.goals).glideYears, d.goals.glideYears, 0, 20),
       glideEndShare: num(obj(r.goals).glideEndShare, d.goals.glideEndShare, 0, 1),
-      taxOn: bool(obj(r.goals).taxOn, d.goals.taxOn),
+      taxAtDate: bool(obj(r.goals).taxAtDate, d.goals.taxAtDate),
       suitShortYears: num(obj(r.goals).suitShortYears, d.goals.suitShortYears, 0, 20),
       suitVolatileYears: num(obj(r.goals).suitVolatileYears, d.goals.suitVolatileYears, 0, 30),
       suitCautiousYears: num(obj(r.goals).suitCautiousYears, d.goals.suitCautiousYears, 1, 50),

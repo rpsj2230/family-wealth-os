@@ -825,3 +825,9 @@
   background: var(--bad-bg);
   color: var(--fail);
 }
+
+/* The graded counts can run to three parts: keep them readable in the tile */
+.gl-kpi-graded {
+  font-size: 1.05rem;
+  line-height: 1.35;
+}

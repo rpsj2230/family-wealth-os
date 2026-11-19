@@ -220,10 +220,15 @@ function rateFor(plan: GoalPlan, value: number): number | null {
 /** The chart's band from the simulation's 10th and 90th percentile each year, when there is one. */
 function withSimBand(
   path: GoalPathPoint[],
-  sim: { bands: { month: number; p10: number; p90: number }[] } | null,
+  sim: { bands: { month: number; p10: number; p90: number }[]; p10: number; p90: number } | null,
 ): GoalPathPoint[] {
   if (!sim || sim.bands.length !== path.length) return path;
-  return path.map((p, k) => ({ ...p, low: sim.bands[k]!.p10, high: sim.bands[k]!.p90 }));
+  // the last point is on the date, on the headline's footing (after tax when it is taken off): the simulation's own final band
+  return path.map((p, k) =>
+    k === path.length - 1
+      ? { ...p, low: sim.p10, high: sim.p90 }
+      : { ...p, low: sim.bands[k]!.p10, high: sim.bands[k]!.p90 },
+  );
 }
 
 export interface GoalVerdict {
@@ -282,7 +287,7 @@ export function goalOutlook(
       ? { startYears: as.glideYears, endShare: as.glideEndShare, safeReturn: as.returnShort }
       : null;
   const rule =
-    as.taxOn && anchorPlan.targetDate
+    as.taxAtDate && anchorPlan.targetDate
       ? rulesFor(anchorPlan.targetDate, costs.rules ?? RULES)
       : null;
   const basisNow = holdings.reduce((a, h) => {

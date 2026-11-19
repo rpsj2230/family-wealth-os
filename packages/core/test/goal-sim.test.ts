@@ -248,6 +248,12 @@ describe('the near chance and the verdict', () => {
 
   it('tax is off by default', async () => {
     const { DEFAULT_CONFIG } = await import('../src');
-    expect(DEFAULT_CONFIG.goals.taxOn).toBe(false);
+    expect(DEFAULT_CONFIG.goals.taxAtDate).toBe(false);
+  });
+
+  it('an old saved tax switch (taxOn: true) no longer turns tax on; the new switch does', async () => {
+    const { configFromJson } = await import('../src');
+    expect(configFromJson({ goals: { taxOn: true } }).goals.taxAtDate).toBe(false);
+    expect(configFromJson({ goals: { taxAtDate: true } }).goals.taxAtDate).toBe(true);
   });
 });

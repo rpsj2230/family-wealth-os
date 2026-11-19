@@ -188,6 +188,10 @@ test.describe('Goals (public sample)', () => {
     const all = page.getByRole('region', { name: 'All goals together' });
     for (const k of ['All goals', 'Collected', 'Left to collect', 'At this pace'])
       await expect(all.getByText(k, { exact: true })).toBeVisible();
+    // the pace tile is graded like the cards, never a flat hit/miss count
+    const outlook = page.getByTestId('goal-outlook-kpi');
+    await expect(outlook).toContainText(/on track|likely|close call/);
+    await expect(outlook).not.toContainText(/\d+ miss/);
     const table = page.getByRole('table').first();
     await expect(table.getByRole('row', { name: /Sample overseas education/ })).toContainText(
       /Close call|Likely short/,

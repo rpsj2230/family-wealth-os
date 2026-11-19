@@ -172,7 +172,11 @@ describe('the chart path', () => {
     expect(p).toHaveLength(11);
     expect(p[0]!.low).toBeCloseTo(p[0]!.value, 6);
     expect(p[5]!.high - p[5]!.low).toBeGreaterThan(p[1]!.high - p[1]!.low);
-    expect(p[10]!.cost).toBeCloseTo(5_000_000 * 1.08 ** 10, 0);
+    // the last point is the goal's own date, with the headline's money and cost
+    expect(p[10]!.cost / (5_000_000 * 1.08 ** 10)).toBeCloseTo(1, 3);
+    expect(p[10]!.date).toBe(base.targetDate);
+    expect(p[10]!.cost).toBeCloseTo(projectGoal({ ...base, glide }).futureCost!, 0);
+    expect(p[10]!.value).toBeCloseTo(projectGoal({ ...base, glide }).projectedValue!, 0);
     expect(goalPath({ ...base, targetDate: null }, 0.16)).toEqual([]);
     // moving into safer funds stops the band widening, but does not undo what has built up (new instalments, which have not had
     // time to swing, may thin it a little)
@@ -214,7 +218,7 @@ describe('summariseGoals with the glide, tax and guidance on', () => {
       ]),
       names: new Map([['sc', 'Sample Small Cap']]),
       // tax is off by default; this test checks the tax on the date
-      assumptions: { ...DEFAULT_GOAL_ASSUMPTIONS, taxOn: true },
+      assumptions: { ...DEFAULT_GOAL_ASSUMPTIONS, taxAtDate: true },
       today: TODAY,
     });
     expect(g!.plan!.glide).not.toBeNull();
@@ -225,5 +229,9 @@ describe('summariseGoals with the glide, tax and guidance on', () => {
     expect(g!.glide!.toMove).toBeGreaterThan(0);
     expect(g!.alerts!.map((a) => a.key)).toContain('goal-glide-c');
     expect(g!.path!.length).toBeGreaterThan(1);
+    // with tax on, the chart's last point (on the date) is the after-tax headline, not the money before tax
+    const last = g!.path![g!.path!.length - 1]!;
+    expect(last.value).toBeCloseTo(g!.proj.projectedValue!, 0);
+    expect(last.cost).toBeCloseTo(g!.proj.futureCost!, 0);
   });
 });
