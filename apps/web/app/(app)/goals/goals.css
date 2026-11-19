@@ -670,3 +670,88 @@
   font-size: 0.85rem;
   line-height: 1.45;
 }
+
+/* Trend since last month, money ideas, what-if sliders */
+.gl-trend {
+  font-size: 0.78rem;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.gl-trend.up {
+  color: var(--ok-fg);
+}
+.gl-trend.down {
+  color: var(--warn-fg);
+}
+.gl-ideas {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--ok-fg);
+  border-radius: 8px;
+  padding: 7px 10px;
+  display: grid;
+  gap: 4px;
+}
+.gl-ideas ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+.gl-whatif summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.gl-whatif[open] {
+  background: var(--card);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.gl-wi-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px 12px;
+  margin: 8px 0;
+}
+.gl-wi-grid label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82rem;
+  margin-top: 6px;
+}
+.gl-wi-grid label b {
+  font-variant-numeric: tabular-nums;
+}
+.gl-wi-grid input[type='range'] {
+  width: 100%;
+  min-height: 28px;
+}
+.gl-wi-out {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  font-size: 0.88rem;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.gl-wi-out.ok {
+  background: var(--ok-bg);
+}
+.gl-wi-out.bad {
+  background: var(--warn-bg);
+}
+.gl-wi-verdict {
+  font-weight: 700;
+}
+.gl-wi-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 4px;
+}

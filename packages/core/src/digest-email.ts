@@ -426,6 +426,20 @@ const TILE_LABEL: Record<string, string> = {
   others: 'In other',
 };
 
+/** "▲ 5 points since Oct 2026", or '' when the chance did not move. */
+function chanceMoveWords(m: { by: number; since: string } | null): string {
+  if (!m) return '';
+  const pts = Math.round(m.by * 100);
+  if (pts === 0) return `unchanged since ${monthName(m.since)}`;
+  return `${pts > 0 ? '▲' : '▼'} ${Math.abs(pts)} point${Math.abs(pts) === 1 ? '' : 's'} since ${monthName(m.since)}`;
+}
+const monthName = (ym: string) =>
+  new Date(`${ym}-01T00:00:00Z`).toLocaleDateString('en-GB', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+
 /** A yearly rate as the goal cards write it: 21.5%. */
 const pct1 = (r: number) => `${(Math.round(r * 1000) / 10).toFixed(1)}%`;
 
@@ -457,7 +471,7 @@ function goalReturnsRow(g: DigestGoalCard): string {
     ),
   ].join('')}</tr>${
     r.chance !== null
-      ? `<tr><td colspan="3" class="mu" style="padding:0 0 2px 0;font:12px/17px ${FONT};color:${L.mute}"><strong class="ink" style="color:${r.chance >= 0.65 ? L.up : r.chance >= 0.4 ? L.warn : L.down}">${Math.round(r.chance * 100)}% chance</strong> to hit it on time, from how much these funds have swung.</td></tr>`
+      ? `<tr><td colspan="3" class="mu" style="padding:0 0 2px 0;font:12px/17px ${FONT};color:${L.mute}"><strong class="ink" style="color:${r.chance >= 0.65 ? L.up : r.chance >= 0.4 ? L.warn : L.down}">${Math.round(r.chance * 100)}% chance</strong> to hit it on time, from how much these funds have swung.${r.chanceMove ? ` <span class="ink" style="color:${r.chanceMove.by >= 0 ? L.up : L.down}">${esc(chanceMoveWords(r.chanceMove))}</span>` : ''}</td></tr>`
       : ''
   }</table></td></tr>`;
 }
@@ -824,7 +838,7 @@ function goalText(g: DigestGoalCard): string {
       : '';
   const r = g.returns;
   const rates = r
-    ? `return expected ${pct1(r.assumed)}${r.own !== null ? `, funds so far ${pct1(r.own)}` : ''}, needed ${r.needed === null ? 'out of reach' : pct1(r.needed)}${r.chance !== null ? ` · ${Math.round(r.chance * 100)}% chance to hit` : ''}`
+    ? `return expected ${pct1(r.assumed)}${r.own !== null ? `, funds so far ${pct1(r.own)}` : ''}, needed ${r.needed === null ? 'out of reach' : pct1(r.needed)}${r.chance !== null ? ` · ${Math.round(r.chance * 100)}% chance to hit${r.chanceMove ? ` (${chanceMoveWords(r.chanceMove)})` : ''}` : ''}`
     : '';
   const w = g.state === 'behind' ? g.ways : undefined;
   const tail = w

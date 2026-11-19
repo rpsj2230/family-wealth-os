@@ -869,6 +869,18 @@ describe('goals in the e-mail: evidence-based return, chance and the ways to hit
     expect(c.ways!.ret!).toBeGreaterThan(c.returns!.assumed);
   });
 
+  it('says how the chance moved since the month before', () => {
+    const c = goalCard(s, 0.1);
+    const moved = { ...c, returns: { ...c.returns!, chanceMove: { by: 0.05, since: '2026-09' } } };
+    const e = buildDigestEmail(base({ goals: [moved] }));
+    expect(strip(e.html)).toMatch(/▲ 5 points since Sept? 2026/);
+    expect(e.text).toMatch(/% chance to hit \(▲ 5 points since Sept? 2026\)/);
+    const down = { ...c, returns: { ...c.returns!, chanceMove: { by: -0.02, since: '2026-09' } } };
+    expect(strip(buildDigestEmail(base({ goals: [down] })).html)).toMatch(
+      /▼ 2 points since Sept? 2026/,
+    );
+  });
+
   it('the e-mail and its text say it', () => {
     const e = buildDigestEmail(base({ goals: [goalCard(s, 0.1)] }));
     const text = strip(e.html);

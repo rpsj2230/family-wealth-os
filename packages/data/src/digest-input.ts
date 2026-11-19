@@ -29,6 +29,7 @@ import { classifyContext, loadStatements, stmtLinesOf } from './statement-store'
 import { pageAll } from './paging';
 import { loadPositionInput } from './position';
 import { loadSettings } from './settings';
+import { goalSpareOf } from './goal-history';
 import { loadRatesContext } from './rates';
 import { loadHarvestPositions } from './harvest';
 import { unpricedFunds } from './price-source';
@@ -227,6 +228,8 @@ export async function buildDigestInput(
           // the tax rules of each goal's year and the exit load, taken off on the date
           costs: { rules: st.rules, exitLoadPct: cfg.harvest.exitLoadPct },
           names: new Map(assetRows.map((a) => [a.id, a.nickname])),
+          history: cfg.goalHistory,
+          spare: goalSpareOf(assetRows, l.fdRows),
           today: opts.date,
         });
 

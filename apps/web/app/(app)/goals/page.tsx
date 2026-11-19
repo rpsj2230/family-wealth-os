@@ -1,5 +1,5 @@
 import { goalShareOf, isCounted, sipToGoal, summariseGoals } from '@fwos/core';
-import { loadSettings } from '@fwos/data';
+import { goalSpareOf, loadSettings } from '@fwos/data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadContext } from '@/lib/data';
 import { DEFAULT_INFLATION, fundReturnsOf } from '@/lib/goals-view';
@@ -21,18 +21,19 @@ export default async function GoalsPage({
   const { supabase, householdId } = await loadContext();
   if (!householdId) return <p>Create your household on the dashboard first.</p>;
   const loading = loadPortfolio(supabase);
-  const [{ today, portfolio, assetRows }, goals, allocs, sips, settings, inv] = await Promise.all([
-    loading,
-    supabase
-      .from('goals')
-      .select('id, name, kind, target_amount, target_date, inflation_rate')
-      .order('name'),
-    supabase.from('goal_allocations').select('goal_id, asset_id, method, value'),
-    supabase.from('mf_positions').select('asset_id, sip_monthly, sip_stopped'),
-    loadSettings(supabase as unknown as SupabaseClient),
-    // each fund's own return so far (XIRR) and its scheme's record and swing, the same as on Investments
-    loading.then((l) => loadInvestmentView(supabase, l)),
-  ]);
+  const [{ today, portfolio, assetRows, fdRows }, goals, allocs, sips, settings, inv] =
+    await Promise.all([
+      loading,
+      supabase
+        .from('goals')
+        .select('id, name, kind, target_amount, target_date, inflation_rate')
+        .order('name'),
+      supabase.from('goal_allocations').select('goal_id, asset_id, method, value'),
+      supabase.from('mf_positions').select('asset_id, sip_monthly, sip_stopped'),
+      loadSettings(supabase as unknown as SupabaseClient),
+      // each fund's own return so far (XIRR) and its scheme's record and swing, the same as on Investments
+      loading.then((l) => loadInvestmentView(supabase, l)),
+    ]);
   const splits = settings.config.goalSips;
   // Settings → Goal assumptions: the market anchor by horizon, the yearly SIP raise and how far each fund's evidence is trusted
   const assume = settings.config.goals;
@@ -83,6 +84,8 @@ export default async function GoalsPage({
     fundReturns: fundReturnsOf(inv),
     costs: { rules: settings.rules, exitLoadPct: settings.config.harvest.exitLoadPct },
     names: nick,
+    history: settings.config.goalHistory,
+    spare: goalSpareOf(assetRows, fdRows),
     today: todayIso,
   });
   const rowOf = new Map((goals.data ?? []).map((g) => [g.id as string, g]));
@@ -131,6 +134,12 @@ export default async function GoalsPage({
       path: s.path ?? [],
       glideYears: assume.glideOn ? assume.glideYears : 0,
       glideEndShare: assume.glideEndShare,
+      plan: s.plan ?? null,
+      vol: s.forecast?.vol ?? null,
+      spread: assume.scenarioSpread,
+      history: s.history ?? [],
+      trend: s.trend ?? null,
+      ideas: s.ideas ?? [],
     };
   });
 

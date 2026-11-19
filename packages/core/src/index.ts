@@ -49,6 +49,7 @@ export * from './goal-card';
 export * from './goal-summary';
 export * from './goal-forecast';
 export * from './goal-guide';
+export * from './goal-tools';
 export * from './fund-category';
 export * from './fund-timeline';
 export * from './fund-stats';

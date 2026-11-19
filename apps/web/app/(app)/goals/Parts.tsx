@@ -9,6 +9,10 @@ import {
   type GoalProgress,
   type GoalProjection,
   type GlideCheck,
+  type GoalHistoryChange,
+  type GoalHistoryPoint,
+  type GoalPlan,
+  type MoneyIdea,
   type GoalForecast,
   type GoalPathPoint,
   type SuitNote,
@@ -17,6 +21,7 @@ import {
 } from '@fwos/core';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import { PlotChart } from '@/components/PlotChart';
+import { WhatIfSliders } from './WhatIfSliders';
 import './goals.css';
 
 export const KIND_OPTIONS: [string, string][] = [
@@ -84,6 +89,15 @@ export interface GoalModel {
   /** Settings: the years before the date the glide begins (0 = no glide) and the growth share left on the date */
   glideYears?: number;
   glideEndShare?: number;
+  /** the plan the projection used, for the what-if sliders; the funds' swing and the scenario spread with it */
+  plan?: GoalPlan | null;
+  vol?: number | null;
+  spread?: number;
+  /** the monthly readings (this month's included) and the change since the month before */
+  history?: GoalHistoryPoint[];
+  trend?: GoalHistoryChange | null;
+  /** money no goal has claimed that would help this goal most */
+  ideas?: MoneyIdea[];
   funds: GoalFund[];
 }
 
@@ -531,8 +545,101 @@ function FitNotes({ g }: { g: GoalModel }) {
   );
 }
 
+/** "▲ 5 points since Oct 2026": how the chance moved since the month before. */
+function TrendBadge({ t }: { t: GoalHistoryChange | null | undefined }) {
+  if (!t || t.chance === null) return null;
+  const pts = Math.round(t.chance * 100);
+  const since = new Date(`${t.since}-01T00:00:00Z`).toLocaleDateString('en-GB', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+  return (
+    <span className={`gl-trend ${pts > 0 ? 'up' : pts < 0 ? 'down' : ''}`} data-testid="goal-trend">
+      {pts === 0
+        ? `unchanged since ${since}`
+        : `${pts > 0 ? '▲' : '▼'} ${Math.abs(pts)} pt${Math.abs(pts) === 1 ? '' : 's'} since ${since}`}
+    </span>
+  );
+}
+
+/** The goal's chance and projected share, one reading a month, once there are two. */
+function HistoryChart({ g }: { g: GoalModel }) {
+  const h = g.history ?? [];
+  if (h.length < 2) return null;
+  return (
+    <details className="gl-scen" data-testid="goal-history">
+      <summary>Progress month by month ({h.length} months)</summary>
+      <PlotChart
+        unit="pct"
+        caption={`${g.name}: the chance of hitting it and the projected share of its cost, month by month`}
+        series={[
+          {
+            key: 'chance',
+            name: 'Chance of hitting it',
+            colour: 'var(--viz-1)',
+            points: h
+              .filter((p) => p.chance !== null)
+              .map((p) => ({ date: `${p.m}-01`, value: p.chance as number })),
+          },
+          {
+            key: 'pct',
+            name: 'Projected share of the cost',
+            colour: 'var(--viz-3)',
+            dashed: true,
+            points: h
+              .filter((p) => p.pct !== null)
+              .map((p) => ({ date: `${p.m}-01`, value: p.pct as number })),
+          },
+        ]}
+      />
+    </details>
+  );
+}
+
+/** Money no goal has claimed that would help this goal: a deposit maturing soon, a fund's free value. */
+function IdeasList({ g }: { g: GoalModel }) {
+  const ideas = g.ideas ?? [];
+  if (ideas.length === 0) return null;
+  return (
+    <div className="gl-ideas" data-testid="goal-ideas">
+      <span className="gl-fix-h">Money that could help this goal</span>
+      <ul>
+        {ideas.map((x) => (
+          <li key={x.source.key}>
+            <Link href={x.source.href}>{x.source.label}</Link>:{' '}
+            <b>
+              <Amt v={x.source.amount} />
+            </b>{' '}
+            put towards it{' '}
+            {x.before.chance !== null && x.after.chance !== null ? (
+              <>
+                lifts its chance from {Math.round(x.before.chance * 100)}% to{' '}
+                <b className="gl-ok">{Math.round(x.after.chance * 100)}%</b>
+              </>
+            ) : (
+              <>
+                cuts the shortfall to <Amt v={Math.max(0, x.after.gap ?? 0)} />
+              </>
+            )}
+            .
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** Where the pace takes a goal: hit or miss and the chance, the returns behind it, what it takes, and the what-if table. */
-function PaceBox({ g, pr }: { g: GoalModel; pr: GoalProgress }) {
+function PaceBox({
+  g,
+  pr,
+  save,
+}: {
+  g: GoalModel;
+  pr: GoalProgress;
+  save?: ((f: FormData) => Promise<void>) | undefined;
+}) {
   const f = goalCardFigures({ proj: g.proj, allocated: g.allocated });
   if (pr.verdict === 'none' || pr.verdict === 'past')
     return (
@@ -554,6 +661,7 @@ function PaceBox({ g, pr }: { g: GoalModel; pr: GoalProgress }) {
             <b>{Math.round(chance * 100)}%</b> chance to hit · {chanceWords(chance)}
           </span>
         )}
+        <TrendBadge t={g.trend} />
       </div>
       <span className="gl-pace-h">At this pace, by {monthYear(g.targetDate as string)}</span>
       <p className="gl-pace-big">
@@ -592,8 +700,20 @@ function PaceBox({ g, pr }: { g: GoalModel; pr: GoalProgress }) {
       <GoalChart g={g} />
       <ReturnScale g={g} />
       {!hit && <WaysToHit g={g} topUp={f.topUp} />}
+      <IdeasList g={g} />
       <PlanNotes g={g} />
       <FitNotes g={g} />
+      {g.plan && (
+        <WhatIfSliders
+          goalId={g.id}
+          plan={g.plan}
+          vol={g.vol ?? null}
+          spread={g.spread ?? 0.02}
+          inflationPct={g.inflationPct}
+          save={save}
+        />
+      )}
+      <HistoryChart g={g} />
       <ForecastBasis g={g} />
       {g.whatIf && g.whatIf.scenarios.length > 0 && <ReturnTable g={g} rows={g.whatIf.scenarios} />}
       <p className="gl-assume">
@@ -697,7 +817,7 @@ export function GoalCard({
         </div>
       )}
 
-      <PaceBox g={g} pr={pr} />
+      <PaceBox g={g} pr={pr} save={actions?.update} />
 
       <div>
         <p className="gl-sub">Where the collected money sits</p>

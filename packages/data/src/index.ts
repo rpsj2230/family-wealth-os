@@ -682,6 +682,7 @@ function mergeNavs(
     .map(([date, nav]) => ({ date, nav }));
 }
 export * from './digest-input';
+export * from './goal-history';
 export * from './nav-history';
 export * from './harvest';
 export * from './columns';

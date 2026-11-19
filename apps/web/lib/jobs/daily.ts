@@ -12,6 +12,7 @@ import nodemailer from 'nodemailer';
 import { buildDigest, withHome } from '@fwos/core';
 import {
   buildDigestInput,
+  saveGoalHistory,
   buildHandbookDoc,
   householdClient,
   ensureHarvestTasks,
@@ -278,6 +279,24 @@ export async function runDailyJob(
           undefined,
           { earnedDays: [dig.weekDays, dig.monthDays] },
         );
+        // each goal's chance and projected share, one reading a month, for the trend on the Goals page and in this e-mail
+        if (home)
+          try {
+            const g = await saveGoalHistory(
+              db,
+              householdId,
+              home.goals.list.map((x) => ({
+                id: x.id,
+                chance: x.chance ?? null,
+                pct: x.proj.fundedPct,
+                saved: x.allocated,
+              })),
+              d,
+            );
+            log(`Goal progress: ${g.goals} goal(s), ${g.saved ? 'recorded' : 'unchanged'} this month.`);
+          } catch (e) {
+            log(`Goal progress not recorded: ${(e as Error).message}`);
+          }
         // totals only: whether Home's net worth is the one the summary read itself
         log(
           home

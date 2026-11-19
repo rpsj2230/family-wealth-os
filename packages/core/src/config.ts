@@ -8,6 +8,7 @@ import { parsePriceLine } from './ai-cost';
 import { parsePlatformRule } from './fund-platform';
 import { parseBenchmarkRule } from './fund-benchmark';
 import { LIQUIDITY_KINDS, type LiquidityKind } from './liquidity-kinds';
+import { goalHistoryFrom, type GoalHistory } from './goal-tools';
 export { effectiveRules, fyBoundsOf, type EffectiveRules } from './tax';
 
 export interface AppConfig {
@@ -148,6 +149,8 @@ export interface AppConfig {
    * fund not listed uses the day of its last instalment on a statement, else its start date's day.
    */
   sipDays: Record<string, number>;
+  /** each goal's chance and projected share, one reading a month (written by the daily job; goal-tools.ts) */
+  goalHistory: GoalHistory;
   /** what the Goals page assumes when it projects a goal */
   goals: {
     /** a year's return expected on money for a goal 8 years or more away (a fraction) */
@@ -190,6 +193,14 @@ export interface AppConfig {
     glideTolerance: number;
     /** the month (1-12) the yearly SIP raise is due, when one is assumed */
     stepUpMonth: number;
+    /** months of each goal's progress kept */
+    historyMonths: number;
+    /** deposits maturing within this many days are suggested for goals that are behind */
+    maturityDays: number;
+    /** a deposit maturing within this many days raises an alert when it would help a goal */
+    ideaAlertDays: number;
+    /** free money below this is not suggested for a goal */
+    ideaMinAmount: number;
   };
   /** Money at work: which money grows slowly, and the corpus it grows to */
   growth: {
@@ -545,6 +556,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   reports: { saved: [] },
   goalSips: {},
   sipDays: {},
+  goalHistory: {},
   goals: {
     returnLong: 0.1,
     returnMid: 0.08,
@@ -569,6 +581,10 @@ export const DEFAULT_CONFIG: AppConfig = {
     chanceAlert: 0.5,
     glideTolerance: 0.1,
     stepUpMonth: 4,
+    historyMonths: 60,
+    maturityDays: 90,
+    ideaAlertDays: 30,
+    ideaMinAmount: 25_000,
   },
   growth: { years: 20, goodMargin: 0.03, steps: [0.01, 0.02] },
   inbox: { trustedForwarders: [], forwardUtcOffsetHours: 8, findBankMailAnywhere: true },
@@ -1038,6 +1054,7 @@ export function configFromJson(raw: unknown): AppConfig {
     reports: { saved: savedReportsFrom(obj(r.reports).saved) },
     goalSips: goalSipsFrom(r.goalSips),
     sipDays: sipDaysFrom(r.sipDays),
+    goalHistory: goalHistoryFrom(r.goalHistory),
     goals: {
       returnLong: num(obj(r.goals).returnLong, d.goals.returnLong, 0, 0.3),
       returnMid: num(obj(r.goals).returnMid, d.goals.returnMid, 0, 0.3),
@@ -1062,6 +1079,10 @@ export function configFromJson(raw: unknown): AppConfig {
       chanceAlert: num(obj(r.goals).chanceAlert, d.goals.chanceAlert, 0, 1),
       glideTolerance: num(obj(r.goals).glideTolerance, d.goals.glideTolerance, 0, 1),
       stepUpMonth: Math.round(num(obj(r.goals).stepUpMonth, d.goals.stepUpMonth, 1, 12)),
+      historyMonths: Math.round(num(obj(r.goals).historyMonths, d.goals.historyMonths, 1, 240)),
+      maturityDays: Math.round(num(obj(r.goals).maturityDays, d.goals.maturityDays, 0, 730)),
+      ideaAlertDays: Math.round(num(obj(r.goals).ideaAlertDays, d.goals.ideaAlertDays, 0, 365)),
+      ideaMinAmount: num(obj(r.goals).ideaMinAmount, d.goals.ideaMinAmount, 0, 100_000_000),
     },
     growth: (() => {
       const g = obj(r.growth);

@@ -250,6 +250,24 @@ test.describe('Goals (public sample)', () => {
     await expect(school.getByTestId('goal-fit')).toContainText(
       /Sample Small Cap Fund \(Small cap\) swings sharply/,
     );
+    // batch 2: the trend since last month, the money ideas, the progress chart and the what-if sliders
+    await expect(edu.getByTestId('goal-trend')).toContainText(/▲ \d+ pts? since/);
+    await expect(edu.getByTestId('goal-ideas')).toContainText(
+      /Sample Jan Bank FD-5521, maturing 12 Jan 2027: ₹5\.20 L put towards it lifts its chance from \d+% to \d+%/,
+    );
+    await edu.getByText(/Progress month by month \(3 months\)/).click();
+    await expect(edu.getByTestId('goal-history').getByRole('img').first()).toBeVisible();
+    await expect(edu.getByTestId('goal-history')).toContainText('Chance of hitting it');
+    await edu.getByText(/Try changes: SIP, yearly raise/).click();
+    const wi = edu.getByTestId('goal-whatif');
+    const result = wi.getByTestId('goal-whatif-result');
+    await expect(result).toContainText('✕ Falls short');
+    await wi.getByLabel(/SIP a month/).fill('36000');
+    await wi.getByLabel(/Raise the SIP each year by/).fill('15');
+    await expect(result).toContainText(/✓ Hits the goal|Chance \d+% \(now \d+%\)/);
+    await expect(result).toContainText(/\(now \d+%\)/);
+    await wi.getByRole('button', { name: 'Reset' }).click();
+    await expect(result).toContainText('✕ Falls short');
     await expect(page.getByTestId('goal-sip-check')).toContainText(
       /You invest ₹45,000 a month in SIPs; ₹31,000 of it is tagged to goals/,
     );

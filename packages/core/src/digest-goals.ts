@@ -59,6 +59,8 @@ export interface DigestGoalCard {
     chance: number | null;
     /** the funds' own track record behind the expected return, when one counted: its rate and years */
     record: { rate: number; years: number } | null;
+    /** the change in the chance since the month before (0.05 = 5 points) and that month; null without an earlier reading */
+    chanceMove: { by: number; since: string } | null;
   };
   /** what the projection allows for: tax and exit load taken off on the date, the move into safer funds, holdings that do not suit */
   outlook?: {
@@ -162,6 +164,8 @@ export function goalCard(g: GoalSummary, aheadMargin: number): DigestGoalCard {
         ownReliable: g.own?.reliable ?? false,
         needed: g.whatIf?.neededReturn ?? null,
         chance: g.chance ?? null,
+        chanceMove:
+          g.trend && g.trend.chance !== null ? { by: g.trend.chance, since: g.trend.since } : null,
         record: g.forecast?.basis.record
           ? { rate: g.forecast.basis.record.rate, years: g.forecast.basis.record.years }
           : null,

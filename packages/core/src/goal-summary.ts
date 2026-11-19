@@ -15,6 +15,34 @@ import {
   type SuitNote,
 } from './goal-guide';
 import { RULES, rulesFor, type TaxRuleSet } from './tax';
+import { maturityAmountOf, type StoredDeposit } from './deposit-contract';
+import { formatInrCompact } from './money';
+import {
+  historyChange,
+  moneyIdeas,
+  recordGoalHistory,
+  type MoneyIdea,
+  type MoneySource,
+  type GoalHistory,
+  type GoalHistoryChange,
+  type GoalHistoryPoint,
+} from './goal-tools';
+
+/** The goal's readings with this month's put in, and the change since the month before. */
+function trendOf(
+  history: GoalHistory | undefined,
+  id: string,
+  chance: number | null,
+  pct: number | null,
+  saved: number,
+  today: string,
+  keep: number,
+): { history: GoalHistoryPoint[]; trend: GoalHistoryChange | null } {
+  const points =
+    recordGoalHistory({ [id]: history?.[id] ?? [] }, [{ id, chance, pct, saved }], today, keep)
+      .history[id] ?? [];
+  return { history: points, trend: historyChange(points, today) };
+}
 import {
   chanceToHit,
   effectiveYears,
@@ -86,6 +114,12 @@ export interface GoalSummary {
   alerts?: GoalAlert[];
   /** the money year by year to the date with its likely band, against the cost */
   path?: GoalPathPoint[];
+  /** the goal's monthly readings, this month's included */
+  history?: GoalHistoryPoint[];
+  /** how the chance and the projected share moved since the month before; null without an earlier reading */
+  trend?: GoalHistoryChange | null;
+  /** money no goal has claimed (a deposit maturing soon, a fund) that would help this goal most, with its effect */
+  ideas?: MoneyIdea[];
 }
 
 export interface GoalOwnReturn {
@@ -301,11 +335,18 @@ export function summariseGoals(i: {
   costs?: GoalCosts;
   /** each holding's name, for the suitability notes */
   names?: ReadonlyMap<string, string>;
+  /** the saved monthly readings (config goalHistory), for the trend */
+  history?: GoalHistory;
+  /** deposits still running and funds, whose money no goal has claimed may be suggested for a goal that is behind */
+  spare?: {
+    deposits: { assetId: string; label: string; deposit: StoredDeposit }[];
+    funds: { assetId: string; label: string }[];
+  };
   today: string;
 }): GoalSummary[] {
   const as = i.assumptions ?? DEFAULT_GOAL_ASSUMPTIONS;
   const shareOf = goalShareOf(i.allocations, i.values);
-  return i.goals.map((g) => {
+  const list = i.goals.map((g) => {
     let allocated = 0;
     let monthly = 0;
     const holdings: { assetId: string; share: number; sipMonthly: number; name: string }[] = [];
@@ -364,6 +405,88 @@ export function summariseGoals(i: {
       glide: o.glide,
       alerts: o.alerts,
       path: o.path,
+      ...trendOf(i.history, g.id, o.chance, proj.fundedPct, allocated, i.today, as.historyMonths),
     };
+  });
+  return withIdeas(list, i, as);
+}
+
+/**
+ * Money no goal has claimed, put to the goal behind it would help most: a deposit maturing within the window (from its maturity
+ * day) and a fund's unclaimed value (from now). Each idea sits on the goal it helps; a deposit maturing soon also raises an alert.
+ */
+function withIdeas(
+  list: GoalSummary[],
+  i: Parameters<typeof summariseGoals>[0],
+  as: GoalAssumptions,
+): GoalSummary[] {
+  if (!i.spare) return list;
+  const claimed = new Map<string, number>();
+  const shareOf = goalShareOf(i.allocations, i.values);
+  for (const a of i.allocations) claimed.set(a.assetId, (claimed.get(a.assetId) ?? 0) + shareOf(a));
+  const freeShare = (assetId: string) => {
+    const v = Math.max(0, i.values.get(assetId) ?? 0);
+    return v > 0 ? Math.max(0, v - (claimed.get(assetId) ?? 0)) / v : 0;
+  };
+  const until = new Date(Date.parse(`${i.today}T00:00:00Z`) + as.maturityDays * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  const niceDay = (d: string) =>
+    new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+  const sources: MoneySource[] = [
+    ...i.spare.deposits
+      .filter((d) => d.deposit.maturity_on > i.today && d.deposit.maturity_on <= until)
+      .map((d) => ({
+        key: `fd-${d.assetId}`,
+        label: `${d.label}, maturing ${niceDay(d.deposit.maturity_on)}`,
+        amount: maturityAmountOf(d.deposit) * freeShare(d.assetId),
+        on: d.deposit.maturity_on,
+        href: `/asset/${d.assetId}`,
+      })),
+    ...i.spare.funds.map((f) => ({
+      key: `fund-${f.assetId}`,
+      label: `${f.label} (not set aside for any goal)`,
+      amount: Math.max(0, i.values.get(f.assetId) ?? 0) * freeShare(f.assetId),
+      on: null,
+      href: `/asset/${f.assetId}`,
+    })),
+  ].filter((x) => x.amount >= Math.max(1, as.ideaMinAmount));
+  const ideas = moneyIdeas(
+    sources,
+    list
+      .filter((g) => g.plan)
+      .map((g) => ({
+        id: g.id,
+        name: g.name,
+        plan: g.plan!,
+        vol: g.forecast?.vol ?? null,
+        behind: g.proj.status === 'shortfall',
+      })),
+    as.scenarioSpread,
+  );
+  const alertBy = new Date(Date.parse(`${i.today}T00:00:00Z`) + as.ideaAlertDays * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  return list.map((g) => {
+    const mine = ideas.filter((x) => x.goalId === g.id);
+    if (mine.length === 0) return g;
+    const alerts = mine
+      .filter((x) => x.source.on !== null && x.source.on <= alertBy)
+      .map((x) => ({
+        key: `goal-idea-${g.id}-${x.source.key}`,
+        tone: 'info' as const,
+        text: `${x.source.label}: ${formatInrCompact(x.source.amount)} towards ${g.name} would ${
+          x.before.chance !== null && x.after.chance !== null
+            ? `lift its chance from ${Math.round(x.before.chance * 100)}% to ${Math.round(x.after.chance * 100)}%`
+            : `cut its shortfall to ${formatInrCompact(Math.max(0, x.after.gap ?? 0))}`
+        }.`,
+        href: `/goals#goal-${g.id}`,
+      }));
+    return { ...g, ideas: mine, alerts: [...(g.alerts ?? []), ...alerts] };
   });
 }

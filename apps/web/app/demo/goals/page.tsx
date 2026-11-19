@@ -3,6 +3,8 @@ import Link from 'next/link';
 import {
   DEFAULT_GOAL_ASSUMPTIONS,
   goalOutlook,
+  historyChange,
+  moneyIdeas,
   projectGoal,
   returnFor,
   type CategoryKey,
@@ -113,8 +115,57 @@ const goal = (
     path: o.path,
     glideYears: DEFAULT_GOAL_ASSUMPTIONS.glideYears,
     glideEndShare: DEFAULT_GOAL_ASSUMPTIONS.glideEndShare,
+    plan: o.plan,
+    vol: o.forecast.vol,
+    spread: DEFAULT_GOAL_ASSUMPTIONS.scenarioSpread,
+    // three invented monthly readings, this month's being the live figure
+    ...(track && o.chance !== null
+      ? sampleHistory(o.chance, o.plan, TODAY)
+      : { history: [], trend: null }),
+    // an invented deposit maturing soon, put to this goal when it is behind
+    ideas:
+      track && projectGoal(o.plan).status === 'shortfall'
+        ? moneyIdeas(
+            [
+              {
+                key: 'fd-sample',
+                label: 'Sample Jan Bank FD-5521, maturing 12 Jan 2027',
+                amount: 520_000,
+                on: '2027-01-12',
+                href: '/demo/deposits',
+              },
+            ],
+            [{ id, name, plan: o.plan, vol: o.forecast.vol, behind: true }],
+          )
+        : [],
   };
 };
+
+/** Three months of invented readings ending with today's, and the change since the month before. */
+function sampleHistory(chance: number, plan: GoalPlan, today: string) {
+  const pct = projectGoal(plan).fundedPct ?? 0;
+  const ms = [-2, -1, 0].map((k) => {
+    const d = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
+    d.setUTCMonth(d.getUTCMonth() + k);
+    return d.toISOString().slice(0, 7);
+  });
+  const history = [
+    {
+      m: ms[0]!,
+      chance: Math.max(0, chance - 0.06),
+      pct: pct - 0.03,
+      saved: plan.allocatedNow * 0.95,
+    },
+    {
+      m: ms[1]!,
+      chance: Math.max(0, chance - 0.04),
+      pct: pct - 0.02,
+      saved: plan.allocatedNow * 0.97,
+    },
+    { m: ms[2]!, chance, pct, saved: plan.allocatedNow },
+  ];
+  return { history, trend: historyChange(history, today) };
+}
 
 const GOALS: GoalModel[] = [
   goal(

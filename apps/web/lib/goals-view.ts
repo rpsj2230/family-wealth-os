@@ -7,7 +7,7 @@ import {
   type CategoryKey,
   type GoalSummary,
 } from '@fwos/core';
-import { loadSettings, type LoadedPortfolio } from '@fwos/data';
+import { goalSpareOf, loadSettings, type LoadedPortfolio } from '@fwos/data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Ctx } from './data';
 
@@ -61,6 +61,9 @@ export async function loadGoalSummaries(
     // the tax rules of each goal's year and the exit load, taken off on the date
     costs: { rules: settings.rules, exitLoadPct: settings.config.harvest.exitLoadPct },
     names: new Map(l.assetRows.map((a) => [a.id, a.nickname])),
+    history: settings.config.goalHistory,
+    // deposits maturing soon and fund money no goal has claimed, suggested for goals that are behind
+    spare: goalSpareOf(l.assetRows, l.fdRows),
     ...(fundReturns ? { fundReturns } : {}),
     today: l.today.toISOString().slice(0, 10),
   });
