@@ -179,7 +179,10 @@ export interface AppConfig {
     ownFullMonths: number;
     /** a fund's expected return is held within these (fractions a year) */
     minExpected: number;
+    /** a fund expected above this is flagged on its goal; also the ceiling when `capExpected` is on */
     maxExpected: number;
+    /** hold each fund's expected return at `maxExpected`; off by default (no ceiling) */
+    capExpected: boolean;
     /** months of a scheme's monthly returns its volatility is measured over */
     volMonths: number;
     /** move a goal's money into safer funds as its date nears: from `glideYears` out, down to `glideEndShare` in growth on the date */
@@ -589,6 +592,7 @@ export const DEFAULT_CONFIG: AppConfig = {
     ownFullMonths: 60,
     minExpected: 0,
     maxExpected: 0.15,
+    capExpected: false,
     volMonths: 60,
     glideOn: true,
     glideYears: 5,
@@ -1113,6 +1117,7 @@ export function configFromJson(raw: unknown): AppConfig {
       ownFullMonths: num(obj(r.goals).ownFullMonths, d.goals.ownFullMonths, 1, 360),
       minExpected: num(obj(r.goals).minExpected, d.goals.minExpected, -0.2, 0.3),
       maxExpected: num(obj(r.goals).maxExpected, d.goals.maxExpected, 0, 0.5),
+      capExpected: bool(obj(r.goals).capExpected, d.goals.capExpected),
       volMonths: num(obj(r.goals).volMonths, d.goals.volMonths, 12, 240),
       glideOn: bool(obj(r.goals).glideOn, d.goals.glideOn),
       glideYears: num(obj(r.goals).glideYears, d.goals.glideYears, 0, 20),

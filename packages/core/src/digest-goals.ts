@@ -16,6 +16,20 @@ import {
 } from './retirement';
 import { inr, monthsText, niceDate, plainPct } from './digest-format';
 
+/** "65% of it rests on funds expected above 15.0% a year; if they make only 15.0% it comes to ₹2.6 Cr (88% of the cost)." */
+function aboveFlagNote(g: GoalSummary): string[] {
+  const b = g.forecast?.basis;
+  if (!b || b.aboveShare <= 0.005) return [];
+  const flag = `${(Math.round(b.flagAt * 1000) / 10).toFixed(1)}%`;
+  const x = g.ifAtFlag;
+  return [
+    `${Math.round(b.aboveShare * 100)}% of it rests on funds expected above ${flag} a year` +
+      (x && x.projected !== null && x.fundedPct !== null
+        ? `; if they make only ${flag} it comes to ${inr(x.projected)} (${Math.round(x.fundedPct * 100)}% of the cost).`
+        : '.'),
+  ];
+}
+
 export type PaceState = 'on_track' | 'ahead' | 'behind' | 'no_data' | 'past_due';
 
 export interface DigestGoalCard {
@@ -189,7 +203,7 @@ export function goalCard(g: GoalSummary, aheadMargin: number): DigestGoalCard {
         taxAtEnd: g.plan.tax ? (p.taxAtEnd ?? 0) : null,
         glideFrom: g.glide?.startsOn ?? null,
         glideMove: g.glide?.toMove ?? 0,
-        notes: (g.suitability ?? []).map((n) => n.text),
+        notes: [...(g.suitability ?? []).map((n) => n.text), ...aboveFlagNote(g)],
         payoutYears: g.plan.payoutYears ?? 1,
       }
     : undefined;

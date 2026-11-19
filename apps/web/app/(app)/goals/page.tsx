@@ -139,6 +139,7 @@ export default async function GoalsPage({
       chanceNear: s.chanceNear ?? null,
       nearShare: assume.nearShare,
       verdict: s.verdict ?? null,
+      ifAtFlag: s.ifAtFlag ?? null,
       forecastShort: assume.returnShort,
       suitability: s.suitability ?? [],
       glide: s.glide ?? null,

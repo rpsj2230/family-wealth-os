@@ -8,7 +8,8 @@
  *    one's own returns says little about the next fifteen;
  *  - a long-term market anchor by horizon (Settings), which carries the rest, so that a hot streak is not projected forever (past
  *    returns tend to fade towards the market's long-run rate).
- * The blend is kept within `minExpected` and `maxExpected`. A holding that is not a fund (a deposit, an account) earns the
+ * The blend is kept at or above `minExpected`; it is held at `maxExpected` only when `capExpected` is on (off by default, so a
+ * fund with a strong long record is projected at what its evidence says, and is flagged above `maxExpected` instead). A holding that is not a fund (a deposit, an account) earns the
  * short-horizon anchor and carries no swing.
  *
  * The uncertainty is each scheme's own volatility (the spread of its monthly returns, per year). Over T years the yearly rate
@@ -27,7 +28,10 @@ export interface ForecastSettings {
   ownMaxWeight: number;
   ownFullMonths: number;
   minExpected: number;
+  /** the level above which a fund's expected return is flagged; also the ceiling when `capExpected` is on */
   maxExpected: number;
+  /** hold each fund's expected return at `maxExpected` (a ceiling); off = no ceiling */
+  capExpected: boolean;
   /** the short-horizon anchor: what money that is not in a fund is taken to earn */
   returnShort: number;
 }
@@ -96,6 +100,10 @@ export function schemeTrack(
 export interface FundExpectation {
   /** the yearly return expected */
   rate: number;
+  /** the blend before the floor and any ceiling */
+  raw: number;
+  /** expected above the flag level (`maxExpected`) */
+  above: boolean;
   /** how much of it is the scheme's record, the person's own return and the market anchor (they add up to 1) */
   weights: { record: number; own: number; anchor: number };
   /** the blend went past the floor or the ceiling and was held there */
@@ -124,11 +132,13 @@ export function fundExpectation(
       : 0;
   const wAnchor = Math.max(0, 1 - wRec - wOwn);
   const raw = wRec * (t?.record?.rate ?? 0) + wOwn * (t?.xirr ?? 0) + wAnchor * anchor;
-  const rate = clamp(raw, s.minExpected, s.maxExpected);
+  const rate = clamp(raw, s.minExpected, s.capExpected ? s.maxExpected : Infinity);
   return {
     rate,
+    raw,
     weights: { record: wRec, own: wOwn, anchor: wAnchor },
     held: Math.abs(rate - raw) > 1e-9,
+    above: rate > s.maxExpected + 1e-9,
   };
 }
 
@@ -150,7 +160,30 @@ export interface GoalForecast {
     nonFundShare: number;
     /** some fund's blend was held at the floor or ceiling */
     held: boolean;
+    /** each fund of the goal, its share of the goal's weight and how its expected return was built, biggest first */
+    funds: FundBasis[];
+    /** the share of the goal's weight in funds expected above `maxExpected` (the flag level) */
+    aboveShare: number;
+    /** the flag level (Settings), and whether it is also a ceiling */
+    flagAt: number;
+    capped: boolean;
   };
+}
+
+/** One fund in a goal's forecast. */
+export interface FundBasis {
+  assetId: string;
+  /** its share of the goal's weight (money for the goal plus a year of its SIP) */
+  share: number;
+  /** the expected return used, and the blend before any ceiling */
+  rate: number;
+  raw: number;
+  record: { rate: number; years: number } | null;
+  own: { rate: number; months: number } | null;
+  weights: { record: number; own: number; anchor: number };
+  /** expected above the flag level */
+  above: boolean;
+  held: boolean;
 }
 
 /**
@@ -179,6 +212,10 @@ export function goalForecast(
         anchorWeight: 1,
         nonFundShare: 0,
         held: false,
+        funds: [],
+        aboveShare: 0,
+        flagAt: s.maxExpected,
+        capped: s.capExpected,
       },
     };
   let expected = 0;
@@ -193,6 +230,7 @@ export function goalForecast(
   let anchorW = 0;
   let nonFund = 0;
   let held = false;
+  const funds: FundBasis[] = [];
   for (const h of items) {
     const share = h.w / total;
     const t = tracks.get(h.assetId);
@@ -206,6 +244,18 @@ export function goalForecast(
     const e = fundExpectation(t, anchor, today, s);
     expected += share * e.rate;
     held ||= e.held;
+    const months = t.startedOn ? Math.round(yearsBetween(t.startedOn, today) * 12) : 0;
+    funds.push({
+      assetId: h.assetId,
+      share,
+      rate: e.rate,
+      raw: e.raw,
+      record: e.weights.record > 0 && t.record ? t.record : null,
+      own: e.weights.own > 0 && t.xirr !== null ? { rate: t.xirr, months } : null,
+      weights: e.weights,
+      above: e.above,
+      held: e.held,
+    });
     anchorW += share * e.weights.anchor;
     if (t.record && e.weights.record > 0) {
       recRate += share * e.weights.record * t.record.rate;
@@ -234,6 +284,10 @@ export function goalForecast(
       anchorWeight: fundShare > 0 ? anchorW : 0,
       nonFundShare: nonFund,
       held,
+      funds: funds.sort((a, b) => b.share - a.share),
+      aboveShare: funds.filter((f) => f.above).reduce((a, f) => a + f.share, 0),
+      flagAt: s.maxExpected,
+      capped: s.capExpected,
     },
   };
 }

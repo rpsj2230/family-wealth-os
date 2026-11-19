@@ -120,7 +120,11 @@ test.describe('Settings (public sample)', () => {
     await expect(goals.getByLabel(/A fund’s own track record counts for at most/)).toHaveValue(
       '50',
     );
-    await expect(goals.getByLabel(/A fund’s expected return is never above/)).toHaveValue('15');
+    await expect(goals.getByLabel(/Flag a fund whose expected return is above/)).toHaveValue('15');
+    // no ceiling by default: a fund is projected at what its evidence says
+    await expect(
+      goals.getByLabel(/hold every fund’s expected return at that level/),
+    ).not.toBeChecked();
     // the day clubbing counts from has its own card
     await expect(
       page.locator('#trail').getByLabel(/Count money moved between you for clubbing from/),

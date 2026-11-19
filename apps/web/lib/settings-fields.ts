@@ -1308,13 +1308,20 @@ export const CONFIG_GROUPS: GroupSpec[] = [
       },
       {
         name: 'maxExpected',
-        label: 'A fund’s expected return is never above',
-        hint: 'A ceiling, so that a fund on a hot streak is not projected at that pace for decades.',
+        label: 'Flag a fund whose expected return is above',
+        hint: 'Each goal lists its funds with their expected return; those above this are marked, so you can see which goals lean on them.',
         kind: 'pct',
         path: ['goals', 'maxExpected'],
         unit: '% a year',
         min: 0,
         max: 50,
+      },
+      {
+        name: 'capExpected',
+        label: 'Also hold every fund’s expected return at that level (a ceiling)',
+        hint: 'Off by default: each fund is projected at what its record, your own return and the market rate say. Tick it for a more cautious projection.',
+        kind: 'check',
+        path: ['goals', 'capExpected'],
       },
       {
         name: 'volMonths',

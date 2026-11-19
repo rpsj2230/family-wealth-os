@@ -831,3 +831,66 @@
   font-size: 1.05rem;
   line-height: 1.35;
 }
+
+/* Each fund's expected return on a goal; funds above the flag level are marked */
+.gl-fundrates {
+  margin: 10px 0;
+}
+.gl-fundrates-tbl th[scope='row'] {
+  font-weight: 600;
+}
+.gl-fundrates-tbl tr.gl-above td:last-child b {
+  color: var(--warn-fg);
+}
+.gl-flag {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 650;
+  color: var(--warn-fg);
+  white-space: nowrap;
+}
+.gl-fundrates-note {
+  font-size: 0.85rem;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 8px 0 0;
+}
+/* On a phone: each fund's name on its own line, its three figures labelled underneath */
+@media (max-width: 560px) {
+  .gl-fundrates-tbl thead {
+    display: none;
+  }
+  .gl-fundrates-tbl,
+  .gl-fundrates-tbl tbody {
+    display: block;
+    width: 100%;
+  }
+  .gl-fundrates-tbl tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 8px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line, rgba(127, 127, 127, 0.25));
+  }
+  .gl-fundrates-tbl th[scope='row'] {
+    grid-column: 1 / -1;
+    text-align: left;
+    padding: 0 0 4px;
+    border: 0;
+  }
+  .gl-fundrates-tbl td {
+    text-align: left;
+    padding: 0;
+    border: 0;
+  }
+  .gl-fundrates-tbl td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+}

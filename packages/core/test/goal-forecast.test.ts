@@ -6,6 +6,7 @@ import {
   fundExpectation,
   goalForecast,
   goalOutlook,
+  projectGoal,
   normalCdf,
   returnRange,
   schemeTrack,
@@ -32,14 +33,21 @@ describe("a fund's expected return", () => {
     expect(e.held).toBe(false);
   });
 
-  it('a hot record is held at the ceiling; no data at all is the anchor', () => {
-    const hot = fundExpectation(
-      { xirr: 0.6, startedOn: '2016-01-01', record: { rate: 0.6, years: 12 }, vol: 0.3 },
-      0.1,
-      TODAY,
-      S,
-    );
+  it('a hot record is flagged, not held, by default; held at the level only when the ceiling is on', () => {
+    const track = {
+      xirr: 0.6,
+      startedOn: '2016-01-01',
+      record: { rate: 0.6, years: 12 },
+      vol: 0.3,
+    };
+    const free = fundExpectation(track, 0.1, TODAY, S);
+    expect(S.capExpected).toBe(false);
+    expect(free.rate).toBeCloseTo(0.5 * 0.6 + 0.2 * 0.6 + 0.3 * 0.1, 9);
+    expect(free.held).toBe(false);
+    expect(free.above).toBe(true);
+    const hot = fundExpectation(track, 0.1, TODAY, { ...S, capExpected: true });
     expect(hot.rate).toBe(S.maxExpected);
+    expect(hot.raw).toBeCloseTo(free.rate, 9);
     expect(hot.held).toBe(true);
     expect(fundExpectation(undefined, 0.1, TODAY, S).rate).toBe(0.1);
   });
@@ -68,6 +76,45 @@ describe("a goal's forecast", () => {
     expect(f.basis.nonFundShare).toBeCloseTo(1 / 3, 9);
     expect(f.basis.record!.rate).toBeCloseTo(0.15, 9);
     expect(f.basis.own!.months).toBe(14);
+  });
+
+  it('lists each fund with its expected return, biggest first, and the share of the goal in funds above the flag level', () => {
+    const t2 = new Map<string, FundTrack>([
+      ...tracks,
+      ['hot', { xirr: 0.3, startedOn: '2020-01-01', record: { rate: 0.28, years: 10 }, vol: 0.25 }],
+    ]);
+    const f = goalForecast(
+      [
+        { assetId: 'eq', share: 300_000, sipMonthly: 0 },
+        { assetId: 'hot', share: 900_000, sipMonthly: 0 },
+      ],
+      t2,
+      0.1,
+      TODAY,
+      S,
+    );
+    expect(f.basis.funds.map((x) => x.assetId)).toEqual(['hot', 'eq']);
+    const hot = f.basis.funds[0]!;
+    expect(hot.rate).toBeCloseTo(0.5 * 0.28 + 0.2 * 0.3 + 0.3 * 0.1, 9);
+    expect(hot.above).toBe(true);
+    expect(hot.held).toBe(false);
+    expect(hot.record).toEqual({ rate: 0.28, years: 10 });
+    expect(f.basis.aboveShare).toBeCloseTo(0.75, 9);
+    expect(f.basis.flagAt).toBe(S.maxExpected);
+    expect(f.basis.capped).toBe(false);
+    // with the ceiling on, the same fund is held at the level and the goal's expected return falls
+    const capped = goalForecast(
+      [
+        { assetId: 'eq', share: 300_000, sipMonthly: 0 },
+        { assetId: 'hot', share: 900_000, sipMonthly: 0 },
+      ],
+      t2,
+      0.1,
+      TODAY,
+      { ...S, capExpected: true },
+    );
+    expect(capped.basis.funds[0]!.rate).toBe(S.maxExpected);
+    expect(capped.expected).toBeLessThan(f.expected);
   });
 
   it('without tracks it is the anchor with an unknown swing', () => {
@@ -161,6 +208,21 @@ describe('the goal outlook', () => {
     const cautious = o.whatIf!.scenarios.find((r) => r.kind === 'cautious')!;
     const range = returnRange(o.forecast.expected, 0.18, o.horizonYears)!;
     expect(cautious.rate).toBeCloseTo(range.cautious, 9);
+  });
+
+  it('with a fund expected above the flag level, shows the goal with that fund held at the level', () => {
+    const tracks = new Map<string, FundTrack>([
+      ['hot', { xirr: 0.25, startedOn: '2016-01-01', record: { rate: 0.24, years: 10 }, vol: 0.2 }],
+    ]);
+    const holdings = [{ assetId: 'hot', share: 1_000_000, sipMonthly: 50_000 }];
+    const o = goalOutlook(anchorPlan, holdings, tracks, S);
+    expect(o.plan.annualReturn).toBeGreaterThan(S.maxExpected);
+    expect(o.ifAtFlag!.expected).toBeCloseTo(S.maxExpected, 9);
+    expect(o.ifAtFlag!.projected!).toBeLessThan(projectGoal(o.plan).projectedValue!);
+    // with the ceiling on, there is nothing above the level to show
+    expect(
+      goalOutlook(anchorPlan, holdings, tracks, { ...S, capExpected: true }).ifAtFlag,
+    ).toBeNull();
   });
 
   it('without tracks the anchor is used and the chance is unknown', () => {

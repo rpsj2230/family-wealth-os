@@ -84,6 +84,13 @@ export interface GoalModel {
   nearShare?: number;
   /** the verdict in words from the chance (On track, Likely, Close call, Likely short); null without a target */
   verdict?: GoalVerdict | null;
+  /** the goal with its funds that are expected above the flag level held at that level; null when none are (or a ceiling is on) */
+  ifAtFlag?: {
+    expected: number;
+    projected: number | null;
+    fundedPct: number | null;
+    gap: number | null;
+  } | null;
   /** what money outside funds is taken to earn (Settings: the short-horizon market rate) */
   forecastShort?: number;
   /** holdings that do not suit how far away the goal is */
@@ -368,12 +375,14 @@ function ForecastBasis({ g }: { g: GoalModel }) {
           </ul>
         </>
       )}
+      <FundRates g={g} />
       <p className="muted small">
         {b.nonFundShare > 0.005 &&
           `${Math.round(b.nonFundShare * 100)}% of this goal’s money is in deposits or accounts, taken to earn ${pctOf(g.forecastShort ?? 0)} a year. `}
         A longer record counts for more and a short one for little; the market rate carries the
         rest, because a fund’s best years rarely repeat for decades.
         {b.held && ' A fund’s blend went past the ceiling in Settings and was held there.'}
+        {!b.capped && ' There is no ceiling: each fund counts at what its evidence says.'}
         {g.sim
           ? ` The chance and the likely range come from ${g.sim.runs.toLocaleString('en-IN')} paths simulated month by month on these funds’ real returns over the last ${g.sim.historyMonths} months (bad months and crashes included), centred on the expected return, with the move into safer funds and the tax on the date.`
           : f.vol !== null &&
@@ -381,6 +390,96 @@ function ForecastBasis({ g }: { g: GoalModel }) {
         <Link href="/settings?tab=rules#goal-assumptions">Change how much each counts</Link>
       </p>
     </details>
+  );
+}
+
+/**
+ * Each fund of the goal with its expected return and what it is built from, biggest first. Funds expected above the flag level
+ * (Settings) are marked, with what the goal comes to if they make only that much, so a goal that leans on them can be adjusted.
+ */
+function FundRates({ g }: { g: GoalModel }) {
+  const b = g.forecast?.basis;
+  if (!b || b.funds.length === 0) return null;
+  const names = new Map(g.funds.map((f) => [f.assetId, f.name]));
+  const flag = pctOf(b.flagAt);
+  const x = g.ifAtFlag;
+  return (
+    <div className="gl-fundrates" data-testid="goal-fund-rates">
+      <div className="tablewrap">
+        <table className="tbl gl-fundrates-tbl">
+          <thead>
+            <tr>
+              <th scope="col">Fund</th>
+              <th scope="col" className="num">
+                Record
+              </th>
+              <th scope="col" className="num">
+                Yours
+              </th>
+              <th scope="col" className="num">
+                Expected
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {b.funds.map((f) => (
+              <tr key={f.assetId} className={f.above ? 'gl-above' : undefined}>
+                <th scope="row">
+                  {names.get(f.assetId) ?? 'A fund'}
+                  <span className="gl-scen-k muted">{Math.round(f.share * 100)}% of this goal</span>
+                </th>
+                <td className="num" data-label="Record">
+                  {f.record ? (
+                    <>
+                      {pctOf(f.record.rate)}
+                      <span className="gl-scen-k muted">
+                        {Math.round(f.record.years * 10) / 10} yrs
+                      </span>
+                    </>
+                  ) : (
+                    '—'
+                  )}
+                </td>
+                <td className="num" data-label="Yours">
+                  {f.own ? (
+                    <>
+                      {pctOf(f.own.rate)}
+                      <span className="gl-scen-k muted">{spanWords(f.own.months)}</span>
+                    </>
+                  ) : (
+                    '—'
+                  )}
+                </td>
+                <td className="num" data-label="Expected">
+                  <b>{pctOf(f.rate)}</b>
+                  {f.above && <span className="gl-flag">above {flag}</span>}
+                  {f.held && <span className="gl-scen-k muted">held from {pctOf(f.raw)}</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {b.aboveShare > 0.005 && (
+        <p className="gl-fundrates-note" data-testid="goal-above-flag">
+          <b>{Math.round(b.aboveShare * 100)}%</b> of this goal rests on funds expected above {flag}{' '}
+          a year.
+          {x && x.projected !== null && x.fundedPct !== null && (
+            <>
+              {' '}
+              If they make only {flag}, the goal comes to <Amt v={x.projected} /> (
+              {pctWords(x.fundedPct * 100)} of the cost
+              {x.gap !== null && x.gap > 0 ? (
+                <>
+                  , short by <Amt v={x.gap} />
+                </>
+              ) : null}
+              ) at an expected {pctOf(x.expected)}.
+            </>
+          )}
+        </p>
+      )}
+    </div>
   );
 }
 

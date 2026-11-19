@@ -109,6 +109,14 @@ export interface GoalSummary {
   chance?: number | null;
   /** the chance it reaches at least the "nearly there" share of the cost */
   chanceNear?: number | null;
+  /** when some funds are expected above the flag level (Settings: maxExpected) and no ceiling is on: the goal with those funds
+   * held at that level instead, so it shows how much the goal leans on them; null otherwise */
+  ifAtFlag?: {
+    expected: number;
+    projected: number | null;
+    fundedPct: number | null;
+    gap: number | null;
+  } | null;
   /** the verdict in words, graded by the chance */
   verdict?: GoalVerdict;
   /** holdings that do not suit how far away the goal is */
@@ -152,6 +160,14 @@ export interface GoalOutlook {
   chance: number | null;
   /** the chance it reaches at least the "nearly there" share of the cost (Settings: nearShare) */
   chanceNear: number | null;
+  /** when some funds are expected above the flag level (Settings: maxExpected) and no ceiling is on: the goal with those funds
+   * held at that level instead, so it shows how much the goal leans on them; null otherwise */
+  ifAtFlag: {
+    expected: number;
+    projected: number | null;
+    fundedPct: number | null;
+    gap: number | null;
+  } | null;
   /** the verdict in words, graded by the chance */
   verdict: GoalVerdict;
   /** the years the money is invested for on average, which the range and the chance are worked over */
@@ -310,6 +326,21 @@ export function goalOutlook(
     nearShare: as.nearShare,
   };
   const horizonYears = effectiveYears(plan.allocatedNow, plan.monthlyContribution, years);
+  // how much the goal leans on funds expected above the flag level: the same goal with them held at that level
+  let ifAtFlag: GoalOutlook['ifAtFlag'] = null;
+  if (!as.capExpected && forecast.basis.aboveShare > 0 && plan.targetDate && plan.targetToday) {
+    const atFlag = goalForecast(holdings, tracks, anchorPlan.annualReturn, anchorPlan.today, {
+      ...as,
+      capExpected: true,
+    });
+    const p = projectGoal({ ...plan, annualReturn: atFlag.expected });
+    ifAtFlag = {
+      expected: atFlag.expected,
+      projected: p.projectedValue,
+      fundedPct: p.fundedPct,
+      gap: p.gap,
+    };
+  }
   // the goal simulated from its funds' real monthly returns, when they share enough price history (Settings: simRuns, simMinMonths)
   const series = goalSeries(holdings, tracks, as);
   const simInput =
@@ -388,6 +419,7 @@ export function goalOutlook(
     own: raw ? { ...raw, reliable: raw.months !== null && raw.months >= as.reliableMonths } : null,
     chance,
     chanceNear,
+    ifAtFlag,
     verdict: goalVerdict(chance, projectGoal(plan).status, as),
     horizonYears,
     suitability,
@@ -554,6 +586,7 @@ export function summariseGoals(i: {
       forecast: o.forecast,
       chance: o.chance,
       chanceNear: o.chanceNear,
+      ifAtFlag: o.ifAtFlag,
       verdict: o.verdict,
       suitability: o.suitability,
       glide: o.glide,

@@ -233,6 +233,13 @@ test.describe('Goals (public sample)', () => {
     await expect(basis).toContainText(/\d+% the funds’ own track record, 14\.2% a year over 5 yrs/);
     await expect(basis).toContainText(/\d+% your own return so far, 13\.4%/);
     await expect(basis).toContainText(/\d+% the long-run market rate, 10\.0%/);
+    // each fund with its record, the own return and the expected return it is projected at; no ceiling by default
+    const rates = edu.getByTestId('goal-fund-rates');
+    const row = rates.getByRole('row', { name: /Sample Flexi Cap Fund/ });
+    await expect(row).toContainText('14.2%');
+    await expect(row).toContainText('13.4%');
+    await expect(row).toContainText(/\d+\.\d%/);
+    await expect(basis).toContainText('There is no ceiling');
     // the what-if table opens on a click and runs from the cautious return to the hopeful one
     await edu.getByText(/What-if: the value by/).click();
     const scen = edu.getByTestId('goal-scenarios');
@@ -297,7 +304,7 @@ test.describe('Goals (public sample)', () => {
     );
     await expect(page.getByTestId('goal-sip-check')).toContainText('Sample Mid Cap Fund');
     await expect(edu.getByText(/late\.|not reached within/)).toBeVisible();
-    await expect(edu.getByText('Sample Flexi Cap Fund')).toBeVisible();
+    await expect(edu.getByText('Sample Flexi Cap Fund').first()).toBeVisible();
     await expect(page.locator('article.gl-card', { hasText: 'Sample wedding' })).toContainText(
       'Hits the goal',
     );

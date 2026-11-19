@@ -77,11 +77,13 @@ const goal = (
   // the same arithmetic as the signed-in page: the expected return from the fund's record, the own return and the market anchor
   const started = new Date(`${TODAY}T00:00:00Z`);
   if (track) started.setUTCMonth(started.getUTCMonth() - track.own.months);
+  // the sample's funds are one holding, under the first fund's id so the card can name it
+  const sampleId = funds[0]?.assetId ?? 'sample';
   const o = goalOutlook(
     anchorPlan,
     [
       {
-        assetId: 'sample',
+        assetId: sampleId,
         share: allocated,
         sipMonthly: monthly,
         name: funds[0]?.name ?? 'A fund',
@@ -90,7 +92,7 @@ const goal = (
     track
       ? new Map([
           [
-            'sample',
+            sampleId,
             {
               xirr: track.own.rate,
               startedOn: started.toISOString().slice(0, 10),
@@ -130,6 +132,7 @@ const goal = (
     chanceNear: o.chanceNear ?? null,
     nearShare: DEFAULT_GOAL_ASSUMPTIONS.nearShare,
     verdict: o.verdict ?? null,
+    ifAtFlag: o.ifAtFlag ?? null,
     forecastShort: DEFAULT_GOAL_ASSUMPTIONS.returnShort,
     suitability: o.suitability,
     glide: o.glide,

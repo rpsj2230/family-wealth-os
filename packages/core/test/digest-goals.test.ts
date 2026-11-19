@@ -237,3 +237,24 @@ describe('retirementCard', () => {
     expect(c.line).not.toContain('chance');
   });
 });
+
+describe('a goal that leans on funds expected above the flag level', () => {
+  it('says so in the e-mail notes, with what the goal comes to at that level', () => {
+    const s = summariseGoals({
+      goals: [goal({ id: 'g', targetDate: '2037-10-27', targetAmount: 5_000_000 })],
+      allocations: [{ goalId: 'g', assetId: 'a', method: 'percent', value: 100 }],
+      values: new Map([['a', 1_000_000]]),
+      sips: new Map([['a', 20_000]]),
+      today,
+      fundReturns: new Map([
+        ['a', { xirr: 0.24, startedOn: '2016-01-01', record: { rate: 0.24, years: 10 }, vol: 0.2 }],
+      ]),
+    })[0]!;
+    expect(s.ifAtFlag).not.toBeNull();
+    const card = goalCard(s, 0.1);
+    const note = card.outlook!.notes.find((n) => n.includes('expected above'))!;
+    expect(note).toMatch(
+      /^100% of it rests on funds expected above 15\.0% a year; if they make only 15\.0% it comes to ₹[\d.]+ (L|Cr) \(\d+% of the cost\)\.$/,
+    );
+  });
+});
