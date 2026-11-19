@@ -119,8 +119,9 @@ export function BudgetPanel({
         </button>
       )}
       <p className="muted small">
-        A plan for the SIPs, not a change to them: change a fund’s SIP and its goal split on the
-        fund’s Edit.
+        On track means the likely middle of the outcomes reaches the cost, about an even chance;
+        more SIP raises it. A plan for the SIPs, not a change to them: change a fund’s SIP and its
+        goal split on the fund’s Edit.
       </p>
     </>
   );
