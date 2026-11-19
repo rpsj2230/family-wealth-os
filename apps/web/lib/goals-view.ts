@@ -108,3 +108,42 @@ export function fundReturnsOf(view: {
     ),
   );
 }
+
+/** Who holds each fund and under which folio, from the investments view, so two holdings of one scheme can be told apart. */
+export function fundHoldersOf(view: {
+  groups: { name: string; funds: { assetId: string; folioLast4?: string | null }[] }[];
+}): Map<string, { owner: string; folio: string | null }> {
+  return new Map(
+    view.groups.flatMap((g) =>
+      g.funds.map((f) => [f.assetId, { owner: g.name, folio: f.folioLast4 ?? null }] as const),
+    ),
+  );
+}
+
+/**
+ * Names that tell a goal's holdings apart: a name held once stays as it is; the same name held more than once gets its holder
+ * ("· Ragini"), and the folio as well when one person holds it twice ("· Rupash, folio …4821").
+ */
+export function distinctNames<T extends { assetId: string; name: string }>(
+  rows: readonly T[],
+  holders: ReadonlyMap<string, { owner: string; folio: string | null }>,
+): T[] {
+  const count = new Map<string, number>();
+  for (const r of rows) count.set(r.name, (count.get(r.name) ?? 0) + 1);
+  const ownerCount = new Map<string, number>();
+  for (const r of rows) {
+    const h = holders.get(r.assetId);
+    const k = `${r.name}|${h?.owner ?? ''}`;
+    ownerCount.set(k, (ownerCount.get(k) ?? 0) + 1);
+  }
+  return rows.map((r) => {
+    if ((count.get(r.name) ?? 0) < 2) return r;
+    const h = holders.get(r.assetId);
+    if (!h) return r;
+    const twice = (ownerCount.get(`${r.name}|${h.owner}`) ?? 0) > 1;
+    return {
+      ...r,
+      name: `${r.name} · ${h.owner}${twice && h.folio ? `, folio …${h.folio}` : ''}`,
+    };
+  });
+}

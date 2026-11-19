@@ -2,7 +2,7 @@ import { goalShareOf, isCounted, sipToGoal, splitBudget, summariseGoals } from '
 import { goalSpareOf, loadSettings } from '@fwos/data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadContext } from '@/lib/data';
-import { DEFAULT_INFLATION, fundReturnsOf } from '@/lib/goals-view';
+import { DEFAULT_INFLATION, distinctNames, fundHoldersOf, fundReturnsOf } from '@/lib/goals-view';
 import { loadInvestmentView } from '@/lib/investments';
 import { loadPortfolio } from '@/lib/portfolio-data';
 import {
@@ -97,16 +97,21 @@ export default async function GoalsPage({
     today: todayIso,
   });
   const rowOf = new Map((goals.data ?? []).map((g) => [g.id as string, g]));
+  const holders = fundHoldersOf(inv);
   const models: GoalModel[] = summaries.map((s) => {
     const g = rowOf.get(s.id)!;
-    const funds = allocations
-      .filter((a) => a.goalId === s.id)
-      .map((a) => ({
-        assetId: a.assetId,
-        name: nick.get(a.assetId) ?? 'Holding',
-        pct: a.method === 'percent' ? a.value : null,
-        share: shareOf(a),
-      }));
+    // the same fund held twice (each person, or two folios) is named with its holder, so the rows can be told apart
+    const funds = distinctNames(
+      allocations
+        .filter((a) => a.goalId === s.id)
+        .map((a) => ({
+          assetId: a.assetId,
+          name: nick.get(a.assetId) ?? 'Holding',
+          pct: a.method === 'percent' ? a.value : null,
+          share: shareOf(a),
+        })),
+      holders,
+    );
     const years = s.targetDate
       ? (Date.parse(s.targetDate) - Date.parse(todayIso)) / (365.25 * 86_400_000)
       : 0;

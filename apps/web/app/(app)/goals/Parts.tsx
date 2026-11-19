@@ -441,11 +441,19 @@ function FundRates({ g }: { g: GoalModel }) {
                   )}
                 </td>
                 <td className="num" data-label="Yours">
-                  {f.own ? (
+                  {f.own && f.own.months >= 12 ? (
                     <>
                       {pctOf(f.own.rate)}
                       <span className="gl-scen-k muted">{spanWords(f.own.months)}</span>
                     </>
+                  ) : f.own ? (
+                    // under a year a yearly rate is noise (a few weeks' move scaled up); it counts for almost nothing
+                    <span className="muted" title={`${pctOf(f.own.rate)} a year if scaled up`}>
+                      too early
+                      <span className="gl-scen-k">
+                        {f.own.months < 1 ? 'under a month' : spanWords(f.own.months)}
+                      </span>
+                    </span>
                   ) : (
                     '—'
                   )}
