@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { delayMonths, goalCard, retirementCard } from '../src/digest-goals';
 import { summariseGoals, type GoalRowIn } from '../src/goal-summary';
-import { futureValue } from '../src/goals';
+import { futureValue, goalValues } from '../src/goals';
 import { DEFAULT_SETTINGS, buildPlan } from '../src/planning';
 import { SCENARIOS, assess } from '../src/retirement';
 
@@ -139,9 +139,9 @@ describe('delayMonths', () => {
     const months = Math.round(
       ((Date.parse(plan.targetDate!) - Date.parse(plan.today)) / 86_400_000 / 365.25) * 12,
     );
-    const at = (m: number) =>
-      futureValue(plan.allocatedNow, plan.monthlyContribution, plan.annualReturn, m) >=
-      plan.targetToday! * (1 + plan.inflation) ** (m / 12);
+    // the projection's own engine: the SIP, the glide into safer funds and the tax on the date
+    const values = goalValues(plan, months + late);
+    const at = (m: number) => values[m]! >= plan.targetToday! * (1 + plan.inflation) ** (m / 12);
     expect(at(months + late)).toBe(true);
     expect(at(months + late - 1)).toBe(false);
   });

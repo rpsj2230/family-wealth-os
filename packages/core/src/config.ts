@@ -173,6 +173,23 @@ export interface AppConfig {
     maxExpected: number;
     /** months of a scheme's monthly returns its volatility is measured over */
     volMonths: number;
+    /** move a goal's money into safer funds as its date nears: from `glideYears` out, down to `glideEndShare` in growth on the date */
+    glideOn: boolean;
+    glideYears: number;
+    glideEndShare: number;
+    /** take tax on the gain (the year's equity rules, with cess) and the exit load off what a goal gets on its date */
+    taxOn: boolean;
+    /** suitability: a growth fund for a goal under `suitShortYears` away, a small/mid-cap or sector fund under `suitVolatileYears`,
+     * and a debt fund for a goal `suitCautiousYears` or more away are flagged */
+    suitShortYears: number;
+    suitVolatileYears: number;
+    suitCautiousYears: number;
+    /** alert when a goal's chance of being hit is below this */
+    chanceAlert: number;
+    /** alert when a goal in its glide years holds more than its glide share in growth funds by this much */
+    glideTolerance: number;
+    /** the month (1-12) the yearly SIP raise is due, when one is assumed */
+    stepUpMonth: number;
   };
   /** Money at work: which money grows slowly, and the corpus it grows to */
   growth: {
@@ -542,6 +559,16 @@ export const DEFAULT_CONFIG: AppConfig = {
     minExpected: 0,
     maxExpected: 0.15,
     volMonths: 60,
+    glideOn: true,
+    glideYears: 5,
+    glideEndShare: 0.2,
+    taxOn: true,
+    suitShortYears: 3,
+    suitVolatileYears: 7,
+    suitCautiousYears: 10,
+    chanceAlert: 0.5,
+    glideTolerance: 0.1,
+    stepUpMonth: 4,
   },
   growth: { years: 20, goodMargin: 0.03, steps: [0.01, 0.02] },
   inbox: { trustedForwarders: [], forwardUtcOffsetHours: 8, findBankMailAnywhere: true },
@@ -1025,6 +1052,16 @@ export function configFromJson(raw: unknown): AppConfig {
       minExpected: num(obj(r.goals).minExpected, d.goals.minExpected, -0.2, 0.3),
       maxExpected: num(obj(r.goals).maxExpected, d.goals.maxExpected, 0, 0.5),
       volMonths: num(obj(r.goals).volMonths, d.goals.volMonths, 12, 240),
+      glideOn: bool(obj(r.goals).glideOn, d.goals.glideOn),
+      glideYears: num(obj(r.goals).glideYears, d.goals.glideYears, 0, 20),
+      glideEndShare: num(obj(r.goals).glideEndShare, d.goals.glideEndShare, 0, 1),
+      taxOn: bool(obj(r.goals).taxOn, d.goals.taxOn),
+      suitShortYears: num(obj(r.goals).suitShortYears, d.goals.suitShortYears, 0, 20),
+      suitVolatileYears: num(obj(r.goals).suitVolatileYears, d.goals.suitVolatileYears, 0, 30),
+      suitCautiousYears: num(obj(r.goals).suitCautiousYears, d.goals.suitCautiousYears, 1, 50),
+      chanceAlert: num(obj(r.goals).chanceAlert, d.goals.chanceAlert, 0, 1),
+      glideTolerance: num(obj(r.goals).glideTolerance, d.goals.glideTolerance, 0, 1),
+      stepUpMonth: Math.round(num(obj(r.goals).stepUpMonth, d.goals.stepUpMonth, 1, 12)),
     },
     growth: (() => {
       const g = obj(r.growth);

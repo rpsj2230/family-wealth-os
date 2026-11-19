@@ -91,7 +91,114 @@ export interface GoalPlan {
   annualReturn: number;
   /** how much the monthly amount is raised each year, as a fraction (0 or absent = it stays as it is) */
   sipStepUp?: number;
+  /** the money moves step by step into safer funds as the date nears (absent = it stays as it is) */
+  glide?: GoalGlide | null;
+  /** tax and exit load taken off when the money is taken out on the date (absent = before tax) */
+  tax?: GoalTaxAtEnd | null;
   today: string;
+}
+
+/**
+ * Moving a goal's money into safer funds as its date nears, as planners do: from `startYears` before the date the share left in
+ * growth funds falls in a straight line to `endShare` on the date; the rest earns `safeReturn` (debt funds, deposits).
+ */
+export interface GoalGlide {
+  startYears: number;
+  endShare: number;
+  safeReturn: number;
+}
+
+/**
+ * What is taken off when the money is taken out on the date: tax at `rate` on the gain above `exemption` (long-term capital gains on
+ * equity funds), where the gain is the value less what today's money cost (`basisNow`) less every rupee put in from now; and the
+ * exit load (`exitLoad`, a fraction) on the instalments of the last twelve months, which are sold within a year of buying.
+ */
+export interface GoalTaxAtEnd {
+  rate: number;
+  exemption: number;
+  basisNow: number;
+  exitLoad: number;
+}
+
+/** The share of a goal's money in growth funds with `yearsLeft` to its date, under the glide (1 without one). */
+export function glideShare(yearsLeft: number, glide: GoalGlide | null | undefined): number {
+  if (!glide || !(glide.startYears > 0)) return 1;
+  if (yearsLeft >= glide.startYears) return 1;
+  if (yearsLeft <= 0) return glide.endShare;
+  return glide.endShare + (1 - glide.endShare) * (yearsLeft / glide.startYears);
+}
+
+interface GoalWalk {
+  /** the value after m months, before tax (index 0 = today) */
+  gross: number[];
+  /** every rupee put in during the first m months */
+  paid: number[];
+  /** what was put in during the twelve months up to month m */
+  last12: number[];
+}
+
+/**
+ * The goal's money month by month for `months` months: `lump` today and `monthly` at the start of each month (raised every twelve
+ * months by the plan's SIP raise), each month growing at the plan's return blended with the safe return by the glide share for the
+ * time left to the target date. Without a glide this is exactly futureValue.
+ */
+function walkGoal(g: GoalPlan, months: number, lump: number, monthly: number): GoalWalk {
+  const yearsToDate = g.targetDate
+    ? (Date.parse(g.targetDate) - Date.parse(g.today)) / (365.25 * 86_400_000)
+    : 0;
+  const stepUp = g.sipStepUp ?? 0;
+  const gross = [lump];
+  const paid = [0];
+  const last12 = [0];
+  const recent: number[] = [];
+  let v = lump;
+  let total = 0;
+  const constRate: number | null = g.glide ? null : Math.pow(1 + g.annualReturn, 1 / 12) - 1;
+  for (let m = 0; m < months; m++) {
+    const c = monthly * Math.pow(1 + stepUp, Math.floor(m / 12));
+    let rm = constRate;
+    if (rm === null) {
+      const share = glideShare(yearsToDate - m / 12, g.glide);
+      const annual = share * g.annualReturn + (1 - share) * g.glide!.safeReturn;
+      rm = Math.pow(1 + annual, 1 / 12) - 1;
+    }
+    v = (v + c) * (1 + rm);
+    total += c;
+    recent.push(c);
+    if (recent.length > 12) recent.shift();
+    gross.push(v);
+    paid.push(total);
+    last12.push(recent.reduce((a, x) => a + x, 0));
+  }
+  return { gross, paid, last12 };
+}
+
+/** The money left after tax and exit load if taken out at month m of a walk whose money today cost `basis`. */
+function netAt(
+  w: GoalWalk,
+  m: number,
+  tax: GoalTaxAtEnd | null | undefined,
+  basis: number,
+): number {
+  const v = w.gross[m]!;
+  if (!tax) return v;
+  const gain = v - basis - w.paid[m]!;
+  const t = tax.rate * Math.max(0, gain - tax.exemption);
+  return v - t - tax.exitLoad * w.last12[m]!;
+}
+
+/**
+ * The goal's money, after tax and exit load when the plan says so, at each month from today to `months` (index 0 = today), with
+ * the SIP and glide of the plan. The one engine the projection, the pace and the daily summary's delay all use.
+ */
+export function goalValues(g: GoalPlan, months: number): number[] {
+  const w = walkGoal(g, Math.max(0, months), g.allocatedNow, g.monthlyContribution);
+  return w.gross.map((_, m) => netAt(w, m, g.tax, g.tax?.basisNow ?? g.allocatedNow));
+}
+
+/** The value before tax at each month, for the chart. */
+export function goalGrossValues(g: GoalPlan, months: number): number[] {
+  return walkGoal(g, Math.max(0, months), g.allocatedNow, g.monthlyContribution).gross;
 }
 
 export interface GoalProjection {
@@ -104,6 +211,10 @@ export interface GoalProjection {
   requiredMonthlyExtra: number | null;
   fundedPct: number | null; // projected / future cost
   message: string;
+  /** the value on the date before tax and exit load; equals projectedValue when the plan takes none off */
+  grossValue?: number | null;
+  /** tax and exit load taken off on the date */
+  taxAtEnd?: number | null;
 }
 
 /** What one rupee a month, paid at the start of each month and raised by `stepUp` every twelve months, grows to in `months`. */
@@ -155,17 +266,22 @@ export function projectGoal(g: GoalPlan): GoalProjection {
   if (years <= 0) return { ...none('past_due', 'The target date has passed.'), yearsLeft: years };
   const months = Math.round(years * 12);
   const futureCost = g.targetToday * Math.pow(1 + g.inflation, years);
-  const stepUp = g.sipStepUp ?? 0;
-  const projected = futureValue(
-    g.allocatedNow,
-    g.monthlyContribution,
-    g.annualReturn,
-    months,
-    stepUp,
-  );
+  const w = walkGoal(g, months, g.allocatedNow, g.monthlyContribution);
+  const basis = g.tax?.basisNow ?? g.allocatedNow;
+  const projected = netAt(w, months, g.tax, basis);
+  const gross = w.gross[months]!;
   const gap = futureCost - projected;
-  // the extra a month is raised each year like the rest of the SIP
-  const annuity = annuityFactor(Math.pow(1 + g.annualReturn, 1 / 12) - 1, months, stepUp);
+  // what one more rupee a month (raised each year like the rest of the SIP) leaves on the date, after tax once the gain is past
+  // the exemption
+  const unit = walkGoal(g, months, 0, 1);
+  const a = unit.gross[months]!;
+  const taxed = g.tax ? gross - basis - w.paid[months]! >= g.tax.exemption : false;
+  const perRupee =
+    g.tax && taxed
+      ? a - g.tax.rate * (a - unit.paid[months]!) - g.tax.exitLoad * unit.last12[months]!
+      : g.tax
+        ? a - g.tax.exitLoad * unit.last12[months]!
+        : a;
   return {
     status: gap <= 0 ? 'on_track' : 'shortfall',
     yearsLeft: years,
@@ -173,12 +289,14 @@ export function projectGoal(g: GoalPlan): GoalProjection {
     projectedValue: projected,
     gap,
     gapToday: gap / Math.pow(1 + g.inflation, years),
-    requiredMonthlyExtra: gap > 0 && annuity > 0 ? gap / annuity : 0,
+    requiredMonthlyExtra: gap > 0 && perRupee > 0 ? gap / perRupee : 0,
     fundedPct: projected / futureCost,
     message:
       gap <= 0
         ? 'On track under these assumptions.'
         : 'Projected shortfall under these assumptions.',
+    grossValue: gross,
+    taxAtEnd: gross - projected,
   };
 }
 
@@ -206,13 +324,11 @@ export function goalPace(g: GoalPlan, horizonYears = 50): GoalPace {
     d.setUTCMonth(d.getUTCMonth() + n);
     return d.toISOString().slice(0, 10);
   };
+  // one walk to the horizon: the first month the money (after tax, when the plan takes it off) covers the cost then
+  const values = goalValues(g, horizonYears * 12);
   let reach: number | null = null;
-  for (let m = 0; m <= horizonYears * 12; m++) {
-    const cost = g.targetToday * Math.pow(1 + g.inflation, m / 12);
-    if (
-      futureValue(g.allocatedNow, g.monthlyContribution, g.annualReturn, m, g.sipStepUp ?? 0) >=
-      cost
-    ) {
+  for (let m = 0; m < values.length; m++) {
+    if (values[m]! >= g.targetToday * Math.pow(1 + g.inflation, m / 12)) {
       reach = m;
       break;
     }
@@ -220,11 +336,18 @@ export function goalPace(g: GoalPlan, horizonYears = 50): GoalPace {
   // the gap and the months are the projection's own, so the lump below closes exactly the gap shown on the card
   const proj = projectGoal(g);
   const gap = proj.gap ?? 0;
-  const growth = Math.pow(1 + g.annualReturn, targetMonths / 12);
+  // what one rupee set aside today leaves on the date (its gain taxed once past the exemption)
+  const unit = walkGoal(g, targetMonths, 1, 0);
+  const grown = unit.gross[targetMonths]!;
+  const base = walkGoal(g, targetMonths, g.allocatedNow, g.monthlyContribution);
+  const taxed =
+    !!g.tax &&
+    base.gross[targetMonths]! - g.tax.basisNow - base.paid[targetMonths]! >= g.tax.exemption;
+  const perRupee = taxed ? grown - g.tax!.rate * Math.max(0, grown - 1) : grown;
   return {
     reachOn: reach === null ? null : addMonths(reach),
     monthsLate: reach === null ? null : reach - targetMonths,
-    lumpToday: years <= 0 ? null : gap > 0 ? gap / growth : 0,
+    lumpToday: years <= 0 ? null : gap > 0 && perRupee > 0 ? gap / perRupee : 0,
   };
 }
 

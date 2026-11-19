@@ -5,7 +5,7 @@ import { DIGEST_TEXT_LIMIT, buildDigestEmail, emailProblems } from '../src/diges
 import { goalCard, retirementCard, type DigestGoalCard } from '../src/digest-goals';
 import type { DigestWealth } from '../src/digest-wealth';
 import { carryForward } from '../src/estimate';
-import { summariseGoals } from '../src/goal-summary';
+import { DEFAULT_GOAL_ASSUMPTIONS, summariseGoals } from '../src/goal-summary';
 import { classCards } from '../src/home';
 import { aggregateNetWorth } from '../src/networth';
 import { DEFAULT_SETTINGS, buildPlan } from '../src/planning';
@@ -80,6 +80,8 @@ const goalsFor = (...g: Parameters<typeof summariseGoals>[0]['goals']) =>
     })),
     values: new Map([['a', 6_200_000]]),
     sips: new Map([['a', 40_000]]),
+    // the card states these goals were drawn for: no glide into safer funds and no tax on the date (tested on their own elsewhere)
+    assumptions: { ...DEFAULT_GOAL_ASSUMPTIONS, glideOn: false, taxOn: false },
     today: '2026-10-27',
   });
 
@@ -696,6 +698,30 @@ describe('the family figures of money words v6 (from Home’s model)', () => {
     });
     expect(withGoals.goals).toHaveLength(1);
     expect(withGoals.goals![0]!.returns!.chance).toBe(list[0]!.chance);
+    // the goals' alerts come from Home's goals, after the money items and before the tax and rate ideas
+    const alerted = {
+      ...list[0]!,
+      alerts: [
+        { key: 'k', tone: 'warn' as const, text: 'College: low chance', href: '/goals#goal-g' },
+      ],
+    };
+    const ordered = withHome(
+      base({
+        goals: [],
+        goalAheadMargin: 0.1,
+        needsYou: [
+          { text: 'Confirm a deposit', href: '/deposits', tone: 'bad' },
+          { text: 'Old alert', href: '/goals#goal-g', tone: 'warn' },
+          { text: 'Harvest idea', href: '/tax', tone: 'warn' },
+        ],
+      }),
+      { ...home, goals: { list: [alerted] } },
+    );
+    expect(ordered.needsYou!.map((n) => n.text)).toEqual([
+      'Confirm a deposit',
+      'College: low chance',
+      'Harvest idea',
+    ]);
     // goals left out of the summary (Settings) stay out
     expect(
       withHome(base({ goals: null, goalAheadMargin: 0.1 }), { ...home, goals: { list } }).goals,

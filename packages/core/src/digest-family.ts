@@ -122,8 +122,18 @@ export function withHome(i: DigestInput, h: HomeFigures | null | undefined): Dig
   // of the goals: when its own card is shown, a goal of the retirement kind is not listed twice (as assembleDigest does).
   if (!i.goals || !h.goals || i.goalAheadMargin === undefined) return base;
   const margin = i.goalAheadMargin;
+  // the goals' own alerts come from Home's goals too (a goal's card on the Goals page is /goals#goal-<id>), in the same place
+  const goalNeeds = h.goals.list
+    .flatMap((g) => g.alerts ?? [])
+    .map((a) => ({ text: a.text, href: a.href, tone: a.tone }));
+  const others = (i.needsYou ?? []).filter((n) => !n.href.startsWith('/goals#goal-'));
+  // after what needs the person on the money itself and before the tax, rate and SIP-raise ideas, as assembleDigest orders them
+  const later = others.findIndex((n) => ['/tax', '/rates', '/goals'].includes(n.href));
+  const at = later < 0 ? others.length : later;
+  const needsYou = [...others.slice(0, at), ...goalNeeds, ...others.slice(at)];
   return {
     ...base,
+    ...(i.needsYou ? { needsYou } : {}),
     goals: h.goals.list
       .filter((g) => !(i.retirement?.card && g.kind === 'retirement'))
       .map((g) => goalCard(g, margin)),

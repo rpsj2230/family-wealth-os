@@ -224,6 +224,9 @@ export async function buildDigestInput(
           sips,
           sipSplits: cfg.goalSips,
           assumptions: cfg.goals,
+          // the tax rules of each goal's year and the exit load, taken off on the date
+          costs: { rules: st.rules, exitLoadPct: cfg.harvest.exitLoadPct },
+          names: new Map(assetRows.map((a) => [a.id, a.nickname])),
           today: opts.date,
         });
 
@@ -421,6 +424,7 @@ export async function buildDigestInput(
         ? { navLatest: marketDates.navLatest, fx: marketDates.fx }
         : { navLatest: null, fx: {} },
     goals,
+    sipMonthly,
     retirement,
     attention: {
       overdueLoans,

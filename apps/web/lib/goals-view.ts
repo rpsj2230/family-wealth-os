@@ -4,6 +4,7 @@ import {
   summariseGoals,
   type FundReturnsByAsset,
   type FundTrack,
+  type CategoryKey,
   type GoalSummary,
 } from '@fwos/core';
 import { loadSettings, type LoadedPortfolio } from '@fwos/data';
@@ -57,6 +58,9 @@ export async function loadGoalSummaries(
     ),
     sipSplits: settings.config.goalSips,
     assumptions: settings.config.goals,
+    // the tax rules of each goal's year and the exit load, taken off on the date
+    costs: { rules: settings.rules, exitLoadPct: settings.config.harvest.exitLoadPct },
+    names: new Map(l.assetRows.map((a) => [a.id, a.nickname])),
     ...(fundReturns ? { fundReturns } : {}),
     today: l.today.toISOString().slice(0, 10),
   });
@@ -70,6 +74,9 @@ export function fundReturnsOf(view: {
       xirr: number | null;
       startedOn: string | null;
       track?: Pick<FundTrack, 'record' | 'vol'>;
+      category?: { key: CategoryKey };
+      invested?: number;
+      value?: number;
     }[];
   }[];
 }): FundReturnsByAsset {
@@ -84,6 +91,12 @@ export function fundReturnsOf(view: {
               startedOn: f.startedOn,
               record: f.track?.record ?? null,
               vol: f.track?.vol ?? null,
+              category: f.category?.key ?? null,
+              // what the units cost against their worth today, for the tax on the gain
+              costRatio:
+                f.invested !== undefined && f.value !== undefined && f.value > 0
+                  ? f.invested / f.value
+                  : null,
             },
           ] as const,
       ),

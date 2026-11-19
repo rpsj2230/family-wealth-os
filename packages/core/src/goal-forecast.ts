@@ -17,6 +17,7 @@
  * goal are taken to move together (their spreads are averaged, not diversified), which errs on the side of caution. SIP money is
  * invested over time, so T is the time the money is invested for on average. Pure.
  */
+import type { CategoryKey } from './fund-category';
 import type { IndexPoint } from './return-profile';
 import { monthlyReturns, riskStats, trailingTable, type TrailingReturn } from './return-profile';
 
@@ -39,6 +40,10 @@ export interface FundTrack {
   record: { rate: number; years: number } | null;
   /** the scheme's volatility: the spread of its monthly returns, per year */
   vol: number | null;
+  /** the fund's kind, for suitability and the glide (absent when not known) */
+  category?: CategoryKey | null;
+  /** what the units held cost as a share of their value today (invested ÷ value), for the tax on the gain; absent = 1 */
+  costRatio?: number | null;
 }
 
 export type FundTracks = ReadonlyMap<string, FundTrack>;

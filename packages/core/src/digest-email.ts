@@ -462,6 +462,27 @@ function goalReturnsRow(g: DigestGoalCard): string {
   }</table></td></tr>`;
 }
 
+/** What the projection allows for: tax off on the date, the move into safer funds, and holdings that do not suit the goal. */
+function goalOutlookRows(g: DigestGoalCard): string {
+  const o = g.outlook;
+  if (!o) return '';
+  const lines: string[] = [];
+  if (o.taxAtEnd !== null && o.taxAtEnd > 0)
+    lines.push(`After tax and exit load: ${esc(inr(o.taxAtEnd))} comes off on the date.`);
+  if (o.glideMove > 0)
+    lines.push(
+      `<strong class="ink" style="color:${L.warn}">Move about ${esc(inr(o.glideMove))} into safer funds now</strong> to stay on the glide.`,
+    );
+  else if (o.glideFrom)
+    lines.push(
+      `The plan moves it into safer funds step by step from ${esc(niceDate(o.glideFrom))}.`,
+    );
+  for (const n of o.notes.slice(0, 2))
+    lines.push(`<span style="color:${L.warn}">&#9888;</span> ${esc(n)}`);
+  if (lines.length === 0) return '';
+  return `<tr><td colspan="2" class="mu" style="padding-top:6px;font:12px/18px ${FONT};color:${L.mute}">${lines.join('<br>')}</td></tr>`;
+}
+
 /** Behind only: the ways to hit it on time, any one of them. */
 function goalWaysRow(g: DigestGoalCard): string {
   const w = g.ways;
@@ -523,7 +544,7 @@ function goalBlock(g: DigestGoalCard, base: string, href: string): string {
 ${dateLine ? `<tr><td colspan="2" class="mu" style="color:${L.mute};font-size:12px;line-height:17px;padding-top:2px">${dateLine}</td></tr>` : ''}
 <tr><td colspan="2"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${barHtml}${extra}</table></td></tr>
 <tr><td colspan="2" class="ink" style="color:${L.ink};font-size:14px;line-height:21px;padding-top:9px">${esc(g.line)}</td></tr>
-${g.kind === 'goal' ? goalReturnsRow(g) + goalWaysRow(g) : ''}
+${g.kind === 'goal' ? goalReturnsRow(g) + goalWaysRow(g) + goalOutlookRows(g) : ''}
 </table>`,
   );
 }
@@ -821,7 +842,17 @@ function goalText(g: DigestGoalCard): string {
     g.kind === 'retirement' && typeof g.extra?.successRate === 'number'
       ? `${plainPct(g.extra.successRate)} chance it lasts`
       : '';
-  return [head, prog, rates, tail, chance].filter(Boolean).join(' · ');
+  const o = g.outlook;
+  const extras = o
+    ? [
+        o.taxAtEnd !== null && o.taxAtEnd > 0 ? 'after tax' : '',
+        o.glideMove > 0 ? `move ${inr(o.glideMove)} to safer funds` : '',
+        o.notes.length > 0
+          ? `${o.notes.length} holding${o.notes.length === 1 ? '' : 's'} may not suit it`
+          : '',
+      ].filter(Boolean)
+    : [];
+  return [head, prog, rates, tail, ...extras, chance].filter(Boolean).join(' · ');
 }
 
 const shortYear = (d: string) =>

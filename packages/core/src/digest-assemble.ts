@@ -8,6 +8,7 @@ import type { BankBlock } from './accounts-view';
 import type { BankOverview } from './bank-overview';
 import type { AppConfig } from './config';
 import { goalCard, retirementCard } from './digest-goals';
+import { stepUpAlert } from './goal-guide';
 import type { DigestInput } from './digest';
 import { biggestMaturities, digestWealth, type DigestWealthInput } from './digest-wealth';
 import type { GoalSummary } from './goal-summary';
@@ -61,6 +62,8 @@ export interface DigestSources {
   market: DigestInput['market'];
   /** one summary per goal; null leaves the goals out (Settings: Include the goals view) */
   goals: GoalSummary[] | null;
+  /** every running SIP a month, for the yearly-raise reminder */
+  sipMonthly?: number;
   /** the saved retirement plan and what it is built from; null leaves the retirement view out */
   retirement: { settings: PlanSettings; holdings: Holdings; sipMonthly: number } | null;
   attention: {
@@ -155,8 +158,15 @@ export function assembleDigest(s: DigestSources): DigestInput {
     policies: s.attention.policies,
     policyDays: cfg.reminders.policyDays,
   });
+  // the goals' own alerts (a low chance, money to move into safer funds, holdings that do not suit) and the yearly SIP raise
+  const raise = stepUpAlert(cfg.goals, s.date, s.sipMonthly ?? 0);
+  const goalNeeds = [
+    ...(s.goals ?? []).flatMap((g) => g.alerts ?? []),
+    ...(raise ? [raise] : []),
+  ].map((a) => ({ text: a.text, href: a.href, tone: a.tone }));
   const needsYou: NonNullable<DigestInput['needsYou']> = [
     ...items.map((x) => ({ text: x.text, href: x.href, tone: x.tone })),
+    ...goalNeeds,
     ...s.taxIdeas.map((text) => ({ text, href: '/tax', tone: 'warn' as const })),
     ...s.rateIdeas.map((text) => ({
       text: `Better rate: ${text}`,

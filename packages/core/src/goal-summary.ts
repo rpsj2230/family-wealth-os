@@ -5,6 +5,17 @@
  */
 import { DEFAULT_CONFIG, type AppConfig } from './config';
 import {
+  glideCheck,
+  goalAlertsFor,
+  goalPath,
+  goalSuitability,
+  type GlideCheck,
+  type GoalAlert,
+  type GoalPathPoint,
+  type SuitNote,
+} from './goal-guide';
+import { RULES, rulesFor, type TaxRuleSet } from './tax';
+import {
   chanceToHit,
   effectiveYears,
   goalForecast,
@@ -67,6 +78,14 @@ export interface GoalSummary {
   forecast?: GoalForecast;
   /** the chance the money reaches the cost on the date; null when the swing is unknown */
   chance?: number | null;
+  /** holdings that do not suit how far away the goal is */
+  suitability?: SuitNote[];
+  /** growth funds now against the glide's share; null without a glide */
+  glide?: GlideCheck | null;
+  /** what the goal raises for the Needs-you list (Home and the daily e-mail) */
+  alerts?: GoalAlert[];
+  /** the money year by year to the date with its likely band, against the cost */
+  path?: GoalPathPoint[];
 }
 
 export interface GoalOwnReturn {
@@ -90,6 +109,21 @@ export interface GoalOutlook {
   chance: number | null;
   /** the years the money is invested for on average, which the range and the chance are worked over */
   horizonYears: number;
+  /** the holdings that do not suit how far away the goal is */
+  suitability: SuitNote[];
+  /** growth funds now against the glide's share for the time left; null without a glide */
+  glide: GlideCheck | null;
+  /** what the goal raises for the Needs-you list */
+  alerts: GoalAlert[];
+  /** the money year by year to the date with its likely band, against the cost */
+  path: GoalPathPoint[];
+}
+
+/** What the projection takes off on the date: the tax rules (Settings, per financial year) and the exit load. */
+export interface GoalCosts {
+  rules?: TaxRuleSet[];
+  /** the exit load on units sold within the exit-load period (Settings: harvest) */
+  exitLoadPct?: number;
 }
 
 /**
@@ -100,15 +134,38 @@ export interface GoalOutlook {
  */
 export function goalOutlook(
   anchorPlan: GoalPlan,
-  holdings: readonly { assetId: string; share: number; sipMonthly: number }[],
+  holdings: readonly { assetId: string; share: number; sipMonthly: number; name?: string }[],
   tracks: FundTracks | undefined,
   as: GoalAssumptions,
+  costs: GoalCosts = {},
+  meta: { id: string; name: string } = { id: '', name: 'This goal' },
 ): GoalOutlook {
   const forecast = goalForecast(holdings, tracks, anchorPlan.annualReturn, anchorPlan.today, as);
-  const plan: GoalPlan = { ...anchorPlan, annualReturn: forecast.expected };
-  const years = plan.targetDate
-    ? (Date.parse(plan.targetDate) - Date.parse(plan.today)) / (365.25 * 86_400_000)
+  const years = anchorPlan.targetDate
+    ? (Date.parse(anchorPlan.targetDate) - Date.parse(anchorPlan.today)) / (365.25 * 86_400_000)
     : 0;
+  // the glide into safer funds as the date nears, and what comes off on the date (Settings: goals)
+  const glide =
+    as.glideOn && as.glideYears > 0
+      ? { startYears: as.glideYears, endShare: as.glideEndShare, safeReturn: as.returnShort }
+      : null;
+  const rule =
+    as.taxOn && anchorPlan.targetDate
+      ? rulesFor(anchorPlan.targetDate, costs.rules ?? RULES)
+      : null;
+  const basisNow = holdings.reduce((a, h) => {
+    const r = tracks?.get(h.assetId)?.costRatio;
+    return a + h.share * (r !== null && r !== undefined && r > 0 ? Math.min(1, r) : 1);
+  }, 0);
+  const tax = rule
+    ? {
+        rate: rule.equity.ltcgRate * (1 + rule.cess),
+        exemption: rule.equity.ltcgExemption,
+        basisNow,
+        exitLoad: costs.exitLoadPct ?? DEFAULT_CONFIG.harvest.exitLoadPct,
+      }
+    : null;
+  const plan: GoalPlan = { ...anchorPlan, annualReturn: forecast.expected, glide, tax };
   const horizonYears = effectiveYears(plan.allocatedNow, plan.monthlyContribution, years);
   const range = returnRange(forecast.expected, forecast.vol, horizonYears);
   const raw = tracks
@@ -126,16 +183,50 @@ export function goalOutlook(
     actualReturn: raw?.rate ?? null,
     range,
   });
+  const chance = whatIf
+    ? chanceToHit(forecast.expected, forecast.vol, whatIf.neededReturn, horizonYears)
+    : null;
+  const guideHoldings = holdings.map((h) => {
+    const t = tracks?.get(h.assetId);
+    return {
+      assetId: h.assetId,
+      name: h.name ?? 'A holding',
+      share: h.share,
+      category: t ? (t.category ?? null) : null,
+      isFund: !!t,
+    };
+  });
+  const dated = !!plan.targetDate && years > 0;
+  const suitability = dated && tracks ? goalSuitability(guideHoldings, years, as) : [];
+  const check =
+    dated && tracks && glide ? glideCheck(guideHoldings, years, plan.targetDate, glide) : null;
+  const proj = projectGoal(plan);
   return {
     plan,
     forecast,
     pace: goalPace(plan),
     whatIf,
     own: raw ? { ...raw, reliable: raw.months !== null && raw.months >= as.reliableMonths } : null,
-    chance: whatIf
-      ? chanceToHit(forecast.expected, forecast.vol, whatIf.neededReturn, horizonYears)
-      : null,
+    chance,
     horizonYears,
+    suitability,
+    glide: check,
+    alerts: dated
+      ? goalAlertsFor(
+          {
+            id: meta.id,
+            name: meta.name,
+            targetDate: plan.targetDate,
+            behind: proj.status === 'shortfall',
+            chance,
+            glide: check,
+            yearsLeft: years,
+            suitability,
+          },
+          as,
+        )
+      : [],
+    path: dated ? goalPath(plan, forecast.vol) : [],
   };
 }
 
@@ -206,6 +297,10 @@ export function summariseGoals(i: {
   assumptions?: GoalAssumptions;
   /** each fund's own return so far, for "your funds so far"; absent leaves it out */
   fundReturns?: FundReturnsByAsset;
+  /** the tax rules and exit load the projection takes off on the date */
+  costs?: GoalCosts;
+  /** each holding's name, for the suitability notes */
+  names?: ReadonlyMap<string, string>;
   today: string;
 }): GoalSummary[] {
   const as = i.assumptions ?? DEFAULT_GOAL_ASSUMPTIONS;
@@ -213,13 +308,18 @@ export function summariseGoals(i: {
   return i.goals.map((g) => {
     let allocated = 0;
     let monthly = 0;
-    const holdings: { assetId: string; share: number; sipMonthly: number }[] = [];
+    const holdings: { assetId: string; share: number; sipMonthly: number; name: string }[] = [];
     for (const a of i.allocations.filter((x) => x.goalId === g.id)) {
       const share = shareOf(a);
       const sip = sipToGoal(a, i.sips.get(a.assetId) ?? 0, i.sipSplits);
       allocated += share;
       monthly += sip;
-      holdings.push({ assetId: a.assetId, share, sipMonthly: sip });
+      holdings.push({
+        assetId: a.assetId,
+        share,
+        sipMonthly: sip,
+        name: i.names?.get(a.assetId) ?? 'A holding',
+      });
     }
     const years = g.targetDate
       ? (Date.parse(g.targetDate) - Date.parse(i.today)) / (365.25 * 86_400_000)
@@ -238,7 +338,10 @@ export function summariseGoals(i: {
       sipStepUp: as.sipStepUp,
       today: i.today,
     };
-    const o = goalOutlook(anchorPlan, holdings, i.fundReturns, as);
+    const o = goalOutlook(anchorPlan, holdings, i.fundReturns, as, i.costs ?? {}, {
+      id: g.id,
+      name: g.name,
+    });
     const plan = o.plan;
     const proj = projectGoal(plan);
     return {
@@ -257,6 +360,10 @@ export function summariseGoals(i: {
       own: o.own,
       forecast: o.forecast,
       chance: o.chance,
+      suitability: o.suitability,
+      glide: o.glide,
+      alerts: o.alerts,
+      path: o.path,
     };
   });
 }

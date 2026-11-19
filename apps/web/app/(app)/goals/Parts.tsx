@@ -8,11 +8,15 @@ import {
   type GoalPace,
   type GoalProgress,
   type GoalProjection,
+  type GlideCheck,
   type GoalForecast,
+  type GoalPathPoint,
+  type SuitNote,
   type GoalScenario,
   type GoalWhatIf,
 } from '@fwos/core';
 import { ConfirmButton } from '@/components/ConfirmButton';
+import { PlotChart } from '@/components/PlotChart';
 import './goals.css';
 
 export const KIND_OPTIONS: [string, string][] = [
@@ -71,6 +75,15 @@ export interface GoalModel {
   chance?: number | null;
   /** what money outside funds is taken to earn (Settings: the short-horizon market rate) */
   forecastShort?: number;
+  /** holdings that do not suit how far away the goal is */
+  suitability?: SuitNote[];
+  /** growth funds now against the glide's share for the time left; null without a glide */
+  glide?: GlideCheck | null;
+  /** the money year by year to the date with its likely band, against the cost */
+  path?: GoalPathPoint[];
+  /** Settings: the years before the date the glide begins (0 = no glide) and the growth share left on the date */
+  glideYears?: number;
+  glideEndShare?: number;
   funds: GoalFund[];
 }
 
@@ -395,6 +408,129 @@ function ReturnTable({ g, rows }: { g: GoalModel; rows: GoalScenario[] }) {
   );
 }
 
+/** The goal's money year by year to its date: the likely middle with a cautious and a hopeful edge, against the cost rising. */
+function GoalChart({ g }: { g: GoalModel }) {
+  const path = g.path ?? [];
+  if (path.length < 2) return null;
+  const banded = path.some((p) => p.high - p.low > 1);
+  return (
+    <div className="gl-chart" data-testid="goal-chart">
+      <PlotChart
+        unit="inr"
+        caption={`${g.name}: the money year by year to ${monthYear(g.targetDate as string)} against the cost then`}
+        series={[
+          {
+            key: 'cost',
+            name: 'Cost then',
+            colour: 'var(--viz-2)',
+            dashed: true,
+            points: path.map((p) => ({ date: p.date, value: p.cost })),
+          },
+          ...(banded
+            ? [
+                {
+                  key: 'hopeful',
+                  name: 'Hopeful (1 in 10 better)',
+                  colour: 'var(--viz-other)',
+                  dashed: true,
+                  points: path.map((p) => ({ date: p.date, value: p.high })),
+                },
+              ]
+            : []),
+          {
+            key: 'likely',
+            name: 'Your money (likely)',
+            colour: 'var(--viz-1)',
+            area: true,
+            points: path.map((p) => ({ date: p.date, value: p.value })),
+          },
+          ...(banded
+            ? [
+                {
+                  key: 'cautious',
+                  name: 'Cautious (1 in 10 worse)',
+                  colour: 'var(--viz-other)',
+                  dashed: true,
+                  points: path.map((p) => ({ date: p.date, value: p.low })),
+                },
+              ]
+            : []),
+        ]}
+        note="Before tax; the figures above are after tax on the date. The band comes from how much these funds have swung."
+      />
+    </div>
+  );
+}
+
+/** What the projection allows for: the move into safer funds as the date nears, and the tax and exit load on the date. */
+function PlanNotes({ g }: { g: GoalModel }) {
+  const tax = g.proj.taxAtEnd ?? 0;
+  const gl = g.glide;
+  const notes: ReactNode[] = [];
+  if (tax > 0.5)
+    notes.push(
+      <li key="tax">
+        <b>
+          <Amt v={tax} />
+        </b>{' '}
+        of tax and exit load comes off on the date: long-term gains tax with cess above the yearly
+        exemption, and the exit load on the last year’s instalments. The amounts above are after it.
+      </li>,
+    );
+  if (gl && g.glideYears && g.glideYears > 0)
+    notes.push(
+      <li key="glide">
+        {gl.startsOn && gl.startsOn > (g.path?.[0]?.date ?? '') ? (
+          <>
+            From <b>{monthYear(gl.startsOn)}</b> the money moves step by step into safer funds, down
+            to {Math.round((g.glideEndShare ?? 0) * 100)}% in growth funds on the date.
+          </>
+        ) : (
+          <>
+            The money is in its last {g.glideYears} years: the plan keeps{' '}
+            <b>{Math.round(gl.target * 100)}%</b> in growth funds now, falling to{' '}
+            {Math.round((g.glideEndShare ?? 0) * 100)}% on the date;{' '}
+            {Math.round(gl.growthNow * 100)}% is in growth funds today.
+          </>
+        )}
+        {gl.toMove > 0.5 && (
+          <>
+            {' '}
+            <b className="gl-bad">
+              Move about <Amt v={gl.toMove} /> into safer funds
+            </b>{' '}
+            to stay on the plan.
+          </>
+        )}
+      </li>,
+    );
+  if (notes.length === 0) return null;
+  return (
+    <ul className="gl-notes" data-testid="goal-plan-notes">
+      {notes}
+    </ul>
+  );
+}
+
+/** The holdings that do not suit how far away the goal is, with what to consider instead. */
+function FitNotes({ g }: { g: GoalModel }) {
+  const notes = g.suitability ?? [];
+  if (notes.length === 0) return null;
+  return (
+    <div className="gl-fit" data-testid="goal-fit">
+      <span className="gl-fix-h">Fund fit for this goal</span>
+      <ul>
+        {notes.map((n, k) => (
+          <li key={`${n.assetId}-${k}`}>
+            <span aria-hidden="true">⚠ </span>
+            {n.text}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** Where the pace takes a goal: hit or miss and the chance, the returns behind it, what it takes, and the what-if table. */
 function PaceBox({ g, pr }: { g: GoalModel; pr: GoalProgress }) {
   const f = goalCardFigures({ proj: g.proj, allocated: g.allocated });
@@ -422,7 +558,10 @@ function PaceBox({ g, pr }: { g: GoalModel; pr: GoalProgress }) {
       <span className="gl-pace-h">At this pace, by {monthYear(g.targetDate as string)}</span>
       <p className="gl-pace-big">
         <Amt v={pr.projected ?? 0} /> <span className="muted">of</span> <Amt v={pr.costThen ?? 0} />{' '}
-        <span className="muted small">needed · {pctWords(pr.projectedPct ?? 0)}</span>
+        <span className="muted small">
+          needed · {pctWords(pr.projectedPct ?? 0)}
+          {(g.proj.taxAtEnd ?? 0) > 0.5 ? ' · after tax' : ''}
+        </span>
       </p>
       <div
         className="gl-meter pace"
@@ -450,8 +589,11 @@ function PaceBox({ g, pr }: { g: GoalModel; pr: GoalProgress }) {
             ? `Reached around ${monthYear(g.pace.reachOn)}${late < 0 ? `, ${spanWords(late)} early` : ''}.`
             : `At this pace it is reached in ${monthYear(g.pace.reachOn)}, ${spanWords(late ?? 0)} late.`}
       </p>
+      <GoalChart g={g} />
       <ReturnScale g={g} />
       {!hit && <WaysToHit g={g} topUp={f.topUp} />}
+      <PlanNotes g={g} />
+      <FitNotes g={g} />
       <ForecastBasis g={g} />
       {g.whatIf && g.whatIf.scenarios.length > 0 && <ReturnTable g={g} rows={g.whatIf.scenarios} />}
       <p className="gl-assume">

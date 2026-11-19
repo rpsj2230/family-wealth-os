@@ -233,6 +233,23 @@ test.describe('Goals (public sample)', () => {
       await expect(scen.getByText(k)).toBeVisible();
     await expect(scen.getByRole('row', { name: /Needed to hit/ })).toContainText('Hits');
     await expect(scen.getByRole('row', { name: /Expected/ })).toContainText('Short');
+    // the money year by year against the cost, with its table view
+    const chart = edu.getByTestId('goal-chart');
+    await expect(chart.getByRole('img').first()).toBeVisible();
+    await expect(chart).toContainText('Your money (likely)');
+    await expect(chart).toContainText('Cost then');
+    // the plan notes: tax taken off and the move into safer funds
+    const notes = edu.getByTestId('goal-plan-notes');
+    await expect(notes).toContainText(/of tax and exit load comes off on the date/);
+    await expect(notes).toContainText(
+      /the money moves step by step into safer funds, down to 20% in growth funds/,
+    );
+    await expect(edu.getByText(/needed · \d+% · after tax/)).toBeVisible();
+    // a small-cap fund for school fees a few years away is flagged
+    const school = page.locator('article.gl-card', { hasText: 'Sample school fees' });
+    await expect(school.getByTestId('goal-fit')).toContainText(
+      /Sample Small Cap Fund \(Small cap\) swings sharply/,
+    );
     await expect(page.getByTestId('goal-sip-check')).toContainText(
       /You invest ₹45,000 a month in SIPs; ₹31,000 of it is tagged to goals/,
     );

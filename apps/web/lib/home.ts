@@ -30,6 +30,7 @@ import {
   allocLabel,
   allocationOf,
   attentionItems,
+  stepUpAlert,
   bankOverview,
   bestAndWeakest,
   classCards,
@@ -138,6 +139,8 @@ export interface HomeInput {
   inv: InvestmentView | null;
   pace: ReturnType<typeof fundPace> | null;
   goals: GoalSummary[];
+  /** every running SIP a month, for the yearly-raise reminder; absent leaves the amount out */
+  sipMonthly?: number;
   config: AppConfig;
   cover: DepositsView['cover'];
   sources: RaiseSource[];
@@ -604,7 +607,7 @@ export function buildHome(i: HomeInput): HomeModel {
   const toConfirmRows = rows.filter((r) => r.fd?.listState === 'confirm');
   const dated = (d: string | null, kind: 'renewal' | 'ends', insurer: string) =>
     d ? [{ insurer, kind, on: d }] : [];
-  const attention = attentionItems({
+  const baseAttention = attentionItems({
     today,
     toConfirm: {
       count: overview.toConfirm,
@@ -628,6 +631,19 @@ export function buildHome(i: HomeInput): HomeModel {
     ]),
     policyDays: cfg.reminders.policyDays,
   });
+  // the goals' own alerts (a low chance, money to move into safer funds, holdings that do not suit) and the yearly SIP raise,
+  // the same lines the daily e-mail lists
+  const sipRaise = stepUpAlert(cfg.goals, today, i.sipMonthly ?? 0);
+  const attention: AttentionItem[] = [
+    ...baseAttention,
+    ...[...i.goals.flatMap((g) => g.alerts ?? []), ...(sipRaise ? [sipRaise] : [])].map((a) => ({
+      key: a.key,
+      tone: a.tone,
+      text: a.text,
+      href: a.href,
+      count: 1,
+    })),
+  ];
 
   // --- deposits
   const depositRows = fdBlocks.flatMap((b) => b.sections.flatMap((s) => s.rows));

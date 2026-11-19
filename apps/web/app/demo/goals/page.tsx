@@ -5,6 +5,7 @@ import {
   goalOutlook,
   projectGoal,
   returnFor,
+  type CategoryKey,
   type GoalPlan,
 } from '@fwos/core';
 import {
@@ -29,6 +30,7 @@ interface SampleTrack {
   /** the scheme's yearly return over its record and the years it covers */
   record: { rate: number; years: number };
   vol: number;
+  category: CategoryKey;
 }
 
 const goal = (
@@ -58,7 +60,14 @@ const goal = (
   if (track) started.setUTCMonth(started.getUTCMonth() - track.own.months);
   const o = goalOutlook(
     anchorPlan,
-    [{ assetId: 'sample', share: allocated, sipMonthly: monthly }],
+    [
+      {
+        assetId: 'sample',
+        share: allocated,
+        sipMonthly: monthly,
+        name: funds[0]?.name ?? 'A fund',
+      },
+    ],
     track
       ? new Map([
           [
@@ -68,11 +77,15 @@ const goal = (
               startedOn: started.toISOString().slice(0, 10),
               record: track.record,
               vol: track.vol,
+              category: track.category,
+              costRatio: 0.8,
             },
           ],
         ])
       : new Map(),
     DEFAULT_GOAL_ASSUMPTIONS,
+    {},
+    { id, name },
   );
   return {
     id,
@@ -95,6 +108,11 @@ const goal = (
     forecast: o.forecast,
     chance: o.chance,
     forecastShort: DEFAULT_GOAL_ASSUMPTIONS.returnShort,
+    suitability: o.suitability,
+    glide: o.glide,
+    path: o.path,
+    glideYears: DEFAULT_GOAL_ASSUMPTIONS.glideYears,
+    glideEndShare: DEFAULT_GOAL_ASSUMPTIONS.glideEndShare,
   };
 };
 
@@ -112,7 +130,12 @@ const GOALS: GoalModel[] = [
       { assetId: 'a1', name: 'Sample Flexi Cap Fund', pct: 60, share: 900_000 },
       { assetId: 'a2', name: 'Sample Index Fund', pct: 50, share: 550_000 },
     ],
-    { own: { rate: 0.134, months: 14 }, record: { rate: 0.142, years: 5 }, vol: 0.16 },
+    {
+      own: { rate: 0.134, months: 14 },
+      record: { rate: 0.142, years: 5 },
+      vol: 0.16,
+      category: 'flexi',
+    },
   ),
   goal('g2', 'Sample wedding', 'marriage', 2_500_000, '2031-02-01', 0.07, 2_300_000, 8_000, [
     { assetId: 'a3', name: 'Sample Jan Bank FD-2091', pct: 100, share: 2_300_000 },
@@ -121,10 +144,23 @@ const GOALS: GoalModel[] = [
   goal('g4', 'Sample car', 'other', 1_200_000, '2028-06-01', 0.05, 1_150_000, 5_000, [
     { assetId: 'a5', name: 'Sample Liquid Fund', pct: 100, share: 1_150_000 },
   ]),
-  goal('g5', 'Sample school fees', 'education', 2_400_000, '2033-04-01', 0.1, 600_000, 6_000, [
-    { assetId: 'a6', name: 'Sample Large Cap Fund', pct: 40, share: 320_000 },
-    { assetId: 'a7', name: 'Sample Coastal Bank FD-7731', pct: 100, share: 280_000 },
-  ]),
+  goal(
+    'g5',
+    'Sample school fees',
+    'education',
+    2_400_000,
+    '2030-04-01',
+    0.1,
+    1_600_000,
+    25_000,
+    [{ assetId: 'a6', name: 'Sample Small Cap Fund', pct: 40, share: 1_600_000 }],
+    {
+      own: { rate: 0.21, months: 30 },
+      record: { rate: 0.19, years: 5 },
+      vol: 0.24,
+      category: 'small',
+    },
+  ),
 ];
 const SIP_CHECK: SipCheck = {
   total: 45_000,

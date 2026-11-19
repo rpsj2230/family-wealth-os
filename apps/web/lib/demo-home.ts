@@ -9,7 +9,9 @@ import {
   buildPortfolio,
   positionInputFrom,
   buildSources,
-  projectGoal,
+  CATEGORY_LABEL,
+  summariseGoals,
+  type CategoryKey,
   queueOf,
   type AssetRow,
   type FundForRaise,
@@ -20,7 +22,7 @@ import { buildDeposits, type DepositAsset } from './deposits';
 import { demoInbox } from './demo-datain';
 import { DEMO_PORTFOLIO_DEFAULTS, DEMO_TODAY as DEMO_DATE, demoModel } from './demo-fixture';
 import { demoView } from './demo-funds';
-import { DEFAULT_INFLATION, returnFor, type GoalSummary } from './goals-view';
+import { DEFAULT_INFLATION, type GoalSummary } from './goals-view';
 import type { HomeInput, HomeSnapshot } from './home';
 import { posFundOfRow } from './fund-holdings';
 import { fundPace } from './investments';
@@ -188,44 +190,93 @@ export function demoHomeInput(range: HomeRange): HomeInput {
     fx: m.fx,
   };
 
-  const goal = (
-    id: string,
-    name: string,
-    kind: string,
-    targetToday: number,
-    targetDate: string,
-    allocated: number,
-    monthly: number,
-  ): GoalSummary => {
-    const years = (Date.parse(targetDate) - Date.parse(TODAY)) / (365.25 * DAY);
-    const plan = {
-      targetToday,
-      targetDate,
-      inflation: DEFAULT_INFLATION[kind] ?? 0.055,
-      allocatedNow: allocated,
-      monthlyContribution: monthly,
-      annualReturn: returnFor(years),
-      today: TODAY,
-    };
-    const proj = projectGoal(plan);
-    return {
-      id,
-      name,
-      kind,
-      targetDate,
-      allocated,
-      monthly,
-      futureCost: proj.futureCost,
-      proj,
-      targetToday,
-      plan,
-    };
-  };
-  const goals = [
-    goal('g1', 'Education fund', 'education', 4_000_000, '2033-06-01', 2_100_000, 40_000),
-    goal('g2', 'Retirement', 'retirement', 60_000_000, '2046-04-01', 21_000_000, 60_000),
-    goal('g3', 'Second flat', 'property', 9_000_000, '2029-03-01', 1_500_000, 10_000),
+  // the sample goals go through the same arithmetic as the real ones (core summariseGoals): each is funded by one invented fund
+  // with its own record, swing and kind, so the sample shows the expected return, the glide, the tax and the fund-fit notes
+  const sampleGoals: {
+    id: string;
+    name: string;
+    kind: string;
+    target: number;
+    date: string;
+    allocated: number;
+    monthly: number;
+    category: CategoryKey;
+    record: number;
+    vol: number;
+  }[] = [
+    {
+      id: 'g1',
+      name: 'Education fund',
+      kind: 'education',
+      target: 4_000_000,
+      date: '2033-06-01',
+      allocated: 2_100_000,
+      monthly: 40_000,
+      category: 'flexi',
+      record: 0.13,
+      vol: 0.16,
+    },
+    {
+      id: 'g2',
+      name: 'Retirement',
+      kind: 'retirement',
+      target: 60_000_000,
+      date: '2046-04-01',
+      allocated: 21_000_000,
+      monthly: 60_000,
+      category: 'index',
+      record: 0.12,
+      vol: 0.15,
+    },
+    {
+      id: 'g3',
+      name: 'Second flat',
+      kind: 'property',
+      target: 9_000_000,
+      date: '2029-03-01',
+      allocated: 1_500_000,
+      monthly: 10_000,
+      category: 'mid',
+      record: 0.17,
+      vol: 0.22,
+    },
   ];
+  const goals: GoalSummary[] = summariseGoals({
+    goals: sampleGoals.map((g) => ({
+      id: g.id,
+      name: g.name,
+      kind: g.kind,
+      targetAmount: g.target,
+      targetDate: g.date,
+      inflationRate: DEFAULT_INFLATION[g.kind] ?? null,
+    })),
+    allocations: sampleGoals.map((g) => ({
+      goalId: g.id,
+      assetId: `fund-${g.id}`,
+      method: 'percent' as const,
+      value: 100,
+    })),
+    values: new Map(sampleGoals.map((g) => [`fund-${g.id}`, g.allocated])),
+    sips: new Map(sampleGoals.map((g) => [`fund-${g.id}`, g.monthly])),
+    fundReturns: new Map(
+      sampleGoals.map((g) => [
+        `fund-${g.id}`,
+        {
+          xirr: g.record - 0.01,
+          startedOn: '2022-04-01',
+          record: { rate: g.record, years: 5 },
+          vol: g.vol,
+          category: g.category,
+          costRatio: 0.8,
+        },
+      ]),
+    ),
+    names: new Map(
+      sampleGoals.map((g) => [`fund-${g.id}`, `Sample ${CATEGORY_LABEL[g.category]} Fund`]),
+    ),
+    assumptions: config.goals,
+    today: TODAY,
+  });
 
   const instOf = new Map(assets.map((a) => [a.id, a.institution_id ?? null]));
   const nameOf = new Map(assets.map((a) => [a.id, a.nickname]));

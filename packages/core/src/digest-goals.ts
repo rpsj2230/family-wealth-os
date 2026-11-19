@@ -5,7 +5,7 @@
  * words, the "ahead" threshold (Settings), the delay in months and the monthly top-up that closes a retirement gap.
  */
 import type { GoalSummary } from './goal-summary';
-import { futureValue, type GoalPlan } from './goals';
+import { futureValue, goalValues, type GoalPlan } from './goals';
 import {
   ageOn,
   monthsToRetire,
@@ -60,6 +60,17 @@ export interface DigestGoalCard {
     /** the funds' own track record behind the expected return, when one counted: its rate and years */
     record: { rate: number; years: number } | null;
   };
+  /** what the projection allows for: tax and exit load taken off on the date, the move into safer funds, holdings that do not suit */
+  outlook?: {
+    /** rupees of tax and exit load taken off on the date; null when the projection is before tax */
+    taxAtEnd: number | null;
+    /** the day the money starts moving into safer funds; null without a glide */
+    glideFrom: string | null;
+    /** what to move into safer funds now to be on the glide (0 when on it) */
+    glideMove: number;
+    /** the holdings that do not suit how far away the goal is */
+    notes: string[];
+  };
   /** behind only: the ways to hit it on time, any one of them */
   ways?: { monthly: number; stepUp: number | null; lumpToday: number | null; ret: number | null };
   /** retirement only */
@@ -80,15 +91,10 @@ export function delayMonths(plan: GoalPlan, horizonMonths = 360): number | null 
   const years = (Date.parse(plan.targetDate) - Date.parse(plan.today)) / (365.25 * 86_400_000);
   if (years <= 0) return null;
   const months = Math.round(years * 12);
+  // the projection's own engine (SIP raise, glide to safer funds, tax on the date), one walk to the horizon
+  const values = goalValues(plan, months + horizonMonths);
   const covered = (m: number) =>
-    futureValue(
-      plan.allocatedNow,
-      plan.monthlyContribution,
-      plan.annualReturn,
-      m,
-      plan.sipStepUp ?? 0,
-    ) >=
-    plan.targetToday! * Math.pow(1 + plan.inflation, m / 12);
+    values[m]! >= plan.targetToday! * Math.pow(1 + plan.inflation, m / 12);
   if (covered(months)) return 0;
   for (let m = months + 1; m <= months + horizonMonths; m++) if (covered(m)) return m - months;
   return null;
@@ -161,6 +167,14 @@ export function goalCard(g: GoalSummary, aheadMargin: number): DigestGoalCard {
           : null,
       }
     : undefined;
+  const outlook = g.plan
+    ? {
+        taxAtEnd: g.plan.tax ? (p.taxAtEnd ?? 0) : null,
+        glideFrom: g.glide?.startsOn ?? null,
+        glideMove: g.glide?.toMove ?? 0,
+        notes: (g.suitability ?? []).map((n) => n.text),
+      }
+    : undefined;
   const common = {
     ...base,
     needed,
@@ -168,6 +182,7 @@ export function goalCard(g: GoalSummary, aheadMargin: number): DigestGoalCard {
     projectedPct,
     projected,
     ...(returns ? { returns } : {}),
+    ...(outlook ? { outlook } : {}),
   };
   if (gap > 0) {
     const delay = g.plan ? delayMonths(g.plan) : null;

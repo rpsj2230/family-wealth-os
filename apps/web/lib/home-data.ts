@@ -270,6 +270,7 @@ export async function readHome(
     inv,
     pace: inv.household.funds > 0 ? fundPace(inv) : null,
     goals,
+    sipMonthly: inv.household.sipMonthly,
     config: settings.config,
     cover,
     sources,

@@ -81,6 +81,8 @@ export default async function GoalsPage({
     sipSplits: splits,
     assumptions: assume,
     fundReturns: fundReturnsOf(inv),
+    costs: { rules: settings.rules, exitLoadPct: settings.config.harvest.exitLoadPct },
+    names: nick,
     today: todayIso,
   });
   const rowOf = new Map((goals.data ?? []).map((g) => [g.id as string, g]));
@@ -124,6 +126,11 @@ export default async function GoalsPage({
       forecast: s.forecast ?? null,
       chance: s.chance ?? null,
       forecastShort: assume.returnShort,
+      suitability: s.suitability ?? [],
+      glide: s.glide ?? null,
+      path: s.path ?? [],
+      glideYears: assume.glideOn ? assume.glideYears : 0,
+      glideEndShare: assume.glideEndShare,
     };
   });
 

@@ -638,3 +638,35 @@
   text-transform: none;
   letter-spacing: 0;
 }
+
+/* The projection chart, the plan notes (glide and tax) and the fund-fit notes */
+.gl-chart {
+  background: var(--card);
+  border-radius: 10px;
+  padding: 6px 8px;
+}
+.gl-notes {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+.gl-fit {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--warn-fg);
+  border-radius: 8px;
+  padding: 7px 10px;
+  display: grid;
+  gap: 4px;
+}
+.gl-fit ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
