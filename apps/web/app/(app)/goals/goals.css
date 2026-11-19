@@ -281,11 +281,11 @@
   gap: 6px;
 }
 .gl-funds li {
-  display: flex;
-  flex-wrap: wrap;
+  /* the name takes the room; Remove always sits on the right, never on a line of its own */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 4px 10px;
   align-items: center;
-  justify-content: space-between;
   background: var(--soft);
   border-radius: 10px;
   padding: 6px 10px;
@@ -893,4 +893,17 @@
     letter-spacing: 0.04em;
     color: var(--muted);
   }
+}
+
+/* Where the collected money sits: closed until opened */
+.gl-where > summary {
+  cursor: pointer;
+  list-style: revert;
+  padding: 4px 0;
+}
+.gl-where > summary .gl-sub {
+  display: inline;
+}
+.gl-where[open] > summary {
+  margin-bottom: 6px;
 }

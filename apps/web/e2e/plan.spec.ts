@@ -304,7 +304,13 @@ test.describe('Goals (public sample)', () => {
     );
     await expect(page.getByTestId('goal-sip-check')).toContainText('Sample Mid Cap Fund');
     await expect(edu.getByText(/late\.|not reached within/)).toBeVisible();
-    await expect(edu.getByText('Sample Flexi Cap Fund').first()).toBeVisible();
+    // where the money sits is folded away, with the count and total on its heading; a click opens the list
+    const where = edu.getByTestId('goal-where');
+    await expect(where.locator('summary')).toContainText('2 holdings · ₹25,00,000');
+    await expect(where.getByRole('link', { name: 'Sample Flexi Cap Fund' })).toBeHidden();
+    await where.locator('summary').click();
+    await expect(where.getByRole('link', { name: 'Sample Flexi Cap Fund' })).toBeVisible();
+    await expect(where).toContainText('60% of it');
     await expect(page.locator('article.gl-card', { hasText: 'Sample wedding' })).toContainText(
       'Hits the goal',
     );

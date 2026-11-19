@@ -996,14 +996,24 @@ export function GoalCard({
 
       <PaceBox g={g} pr={pr} save={actions?.update} />
 
-      <div>
-        <p className="gl-sub">Where the collected money sits</p>
-        {g.funds.length === 0 ? (
+      {g.funds.length === 0 ? (
+        <div>
+          <p className="gl-sub">Where the collected money sits</p>
           <p className="muted small" style={{ margin: 0 }}>
             Nothing is set aside yet. Set aside a holding below, or from the “Money not set aside”
             tab.
           </p>
-        ) : (
+        </div>
+      ) : (
+        // folded away by default; the heading carries the count and the total, a click opens the list
+        <details className="gl-where" data-testid="goal-where">
+          <summary>
+            <span className="gl-sub">Where the collected money sits</span>{' '}
+            <span className="muted small">
+              {g.funds.length} holding{g.funds.length === 1 ? '' : 's'} ·{' '}
+              {formatInr(Math.round(g.funds.reduce((t, x) => t + x.share, 0)))}
+            </span>
+          </summary>
           <ul className="gl-funds">
             {g.funds.map((x) => (
               <li key={x.assetId}>
@@ -1029,8 +1039,8 @@ export function GoalCard({
               </li>
             ))}
           </ul>
-        )}
-      </div>
+        </details>
+      )}
 
       {actions && (
         <>
