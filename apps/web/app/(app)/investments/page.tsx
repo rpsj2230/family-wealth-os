@@ -19,6 +19,7 @@ import { loadMatchView } from '@/lib/match-data';
 import { loadPortfolio } from '@/lib/portfolio-data';
 import { clearMatch, setExitLoad } from '../funds/actions';
 import { addFund, addFundTxn, saveFundEdit } from './edit-actions';
+import { fundNavOn, lookupNewFund, matchFundNow } from './lookup-actions';
 import { InvestShell, parseTab, PERSON_TABS } from './InvestShell';
 import { MatchTab } from './Parts';
 import {
@@ -108,7 +109,15 @@ export default async function InvestmentsPage({
       taxFree={taxFree}
       earnedFy={earnedFy}
       nominees={nominees}
-      actions={{ save: saveFundEdit, addFund, addTxn: addFundTxn }}
+      actions={{
+        save: saveFundEdit,
+        addFund,
+        addTxn: addFundTxn,
+        lookup: lookupNewFund,
+        navOn: fundNavOn,
+        matchNow: matchFundNow,
+        search: searchOfficialSchemes,
+      }}
     >
       {tab === 'update' && (
         <>

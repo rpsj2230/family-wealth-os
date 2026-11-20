@@ -1,5 +1,7 @@
 'use server';
 
+import { demoLookupFund, demoTxnNav } from '@/lib/demo-lookup';
+import type { LookupInput } from '@/lib/fund-lookup';
 import { demoSearch } from '@/lib/demo-match';
 
 /** What every form on a public sample page runs: it says that nothing is saved. */
@@ -22,3 +24,14 @@ export async function sampleSearch(query: string) {
 }
 
 export async function sampleFinish(): Promise<void> {}
+
+/** The sample's lookup of a fund being added: an invented official list and invented prices; nothing is saved. */
+export async function sampleLookup(v: Omit<LookupInput, 'today'>) {
+  if (typeof v?.name !== 'string') return null;
+  return demoLookupFund({ ...v, name: v.name.slice(0, 120) });
+}
+
+/** The sample's official price of a day for a transaction. */
+export async function sampleNavOn(assetId: string, date: string) {
+  return demoTxnNav(String(assetId ?? ''), String(date ?? ''));
+}

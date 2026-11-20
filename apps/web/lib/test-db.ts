@@ -1,6 +1,6 @@
 /**
  * A small in-memory stand-in for the database client, for the tests of the code that reads and writes a few tables. It keeps rows,
- * applies `eq`, `is`, `in`, `ilike` and `or` (for the ISIN lookups) filters, `update` and `select`, counts, and the named database
+ * applies `eq`, `is`, `in`, `gte`, `lte`, `ilike` and `or` (for the ISIN lookups) filters, `range`, `update` and `select`, counts, and the named database
  * functions (`rpc`) the test gives it. Tests only; nothing else imports it.
  */
 type Row = Record<string, unknown>;
@@ -41,6 +41,7 @@ export function testDb(opts: TestDbOptions) {
     let head = false;
     let count = false;
     let max = Infinity;
+    let offset = 0;
     let single = false;
     const q: Record<string, unknown> = {
       select(c = '*', o?: { count?: string; head?: boolean }) {
@@ -84,7 +85,21 @@ export function testDb(opts: TestDbOptions) {
         filters.push((r) => tests.some((t) => t(r)));
         return q;
       },
+      gte(c: string, v: unknown) {
+        filters.push((r) => String(r[c] ?? '') >= String(v));
+        return q;
+      },
+      lte(c: string, v: unknown) {
+        filters.push((r) => String(r[c] ?? '') <= String(v));
+        return q;
+      },
+      /** the rows are returned as stored: a test stores them in the order it wants */
       order() {
+        return q;
+      },
+      range(from: number, to: number) {
+        offset = from;
+        max = to - from + 1;
         return q;
       },
       maybeSingle() {
@@ -119,7 +134,7 @@ export function testDb(opts: TestDbOptions) {
             count: null,
           });
         }
-        const out = rows.slice(0, max);
+        const out = rows.slice(offset, offset + max);
         if (single)
           return ok({ data: out[0] ? pick(out[0], named) : null, error: null, count: null });
         return ok({

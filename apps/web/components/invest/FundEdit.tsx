@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useTransition,
   type ReactNode,
@@ -29,6 +30,8 @@ import {
   type FundSavePayload,
   type TxnDraft,
 } from '@/lib/fund-edit';
+import type { FundLookup, LookupInput, TxnNav } from '@/lib/fund-lookup';
+import type { SchemeHit } from '@/app/(app)/investments/match-actions';
 import { Sheet } from '@/components/Sheet';
 import { GoalSplit } from './GoalSplit';
 import { resyncGoalSips } from '@/lib/fund-goals';
@@ -47,7 +50,18 @@ export interface FundEditActions {
   save: (p: FundSavePayload) => Promise<EditResult>;
   addFund: (p: AddFundPayload) => Promise<EditResult>;
   addTxn: (v: Record<string, string>) => Promise<EditResult>;
+  /** the official scheme, price and figures for a fund being added (absent in the sample) */
+  lookup?: (v: Omit<LookupInput, 'today'>) => Promise<FundLookup | null>;
+  /** the official price a transaction on a day is at, matching the fund first when it has no scheme yet */
+  navOn?: (assetId: string, date: string) => Promise<TxnNav>;
+  /** match one fund to its official scheme now */
+  matchNow?: (assetId: string) => Promise<EditResult>;
+  /** schemes by what is typed, for when the suggestion is not the one */
+  search?: (query: string) => Promise<SchemeHit[]>;
 }
+
+/** The lookups of the Add a fund and Add a transaction panels, which the public sample has without saving anything. */
+export type FundLookups = Pick<FundEditActions, 'lookup' | 'navOn' | 'search'>;
 
 interface Api {
   edit: (id: string) => void;
@@ -71,6 +85,7 @@ export function FundEditProvider({
   styles,
   today,
   actions,
+  lookups,
   linkBase,
   initialOpen,
   nominees,
@@ -82,6 +97,8 @@ export function FundEditProvider({
   styles: Record<string, PersonStyle>;
   today: string;
   actions?: FundEditActions;
+  /** the lookups on their own: the public sample has them without saving anything */
+  lookups?: FundLookups | undefined;
   /** where the Match tab lives, and whether this is the public sample (its fund pages have another address) */
   linkBase: { match: string; demo: boolean };
   initialOpen?: string | null;
@@ -116,6 +133,7 @@ export function FundEditProvider({
     [],
   );
   const close = () => setPanel(null);
+  const look = { ...(actions ?? {}), ...(lookups ?? {}) };
   const row = panel?.kind === 'edit' ? stored[panel.id] : undefined;
   return (
     <Ctx.Provider value={api}>
@@ -128,6 +146,7 @@ export function FundEditProvider({
           style={styles[row.ownerId]}
           today={today}
           {...(actions ? { save: actions.save } : {})}
+          {...(actions?.matchNow ? { matchNow: actions.matchNow } : {})}
           linkBase={linkBase}
           onSaved={(next) => setStored((s) => ({ ...s, [next.id]: next }))}
           onTxn={() => setPanel({ kind: 'txn', id: row.id })}
@@ -141,6 +160,8 @@ export function FundEditProvider({
           styles={styles}
           today={today}
           {...(actions ? { add: actions.addFund } : {})}
+          {...(look.lookup ? { lookup: look.lookup } : {})}
+          {...(look.search ? { search: look.search } : {})}
           matchHref={linkBase.match}
           onClose={close}
         />
@@ -151,10 +172,12 @@ export function FundEditProvider({
             id: r.id,
             name: r.label || r.name,
             owner: r.ownerName,
+            sipMonthly: r.sipStopped ? null : r.sipMonthly,
           }))}
           start={panel.id}
           today={today}
           {...(actions ? { add: actions.addTxn } : {})}
+          {...(look.navOn ? { navOn: look.navOn } : {})}
           onClose={close}
         />
       )}
@@ -337,6 +360,7 @@ function EditPanel({
   style,
   today,
   save,
+  matchNow,
   linkBase,
   onSaved,
   onTxn,
@@ -347,6 +371,7 @@ function EditPanel({
   style: PersonStyle | undefined;
   today: string;
   save?: FundEditActions['save'];
+  matchNow?: FundEditActions['matchNow'];
   linkBase: { match: string; demo: boolean };
   onSaved: (next: FundEditRow) => void;
   onTxn: () => void;
@@ -649,7 +674,25 @@ function EditPanel({
             {!was.amfiCode && (
               <>
                 {' · '}
-                <Link href={linkBase.match}>Match it to follow its price</Link>
+                {matchNow && (
+                  <>
+                    <button
+                      type="button"
+                      className="linkbtn"
+                      data-testid="fe-matchnow"
+                      disabled={pending}
+                      onClick={() =>
+                        start(async () => {
+                          setResult(await matchNow(was.id));
+                        })
+                      }
+                    >
+                      Match it automatically
+                    </button>
+                    {' · '}
+                  </>
+                )}
+                <Link href={linkBase.match}>Choose its scheme yourself</Link>
               </>
             )}
           </p>
@@ -672,12 +715,30 @@ function EditPanel({
 
 /* ------------------------------------------------------------------------------------------ add a fund */
 
+const dayText = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+const priceText = (n: number) =>
+  `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+const positive = (v: string): number | null => {
+  const n = typed(v);
+  return n !== null && !Number.isNaN(n) && n > 0 ? n : null;
+};
+/** The figures a lookup can fill in by itself, and which box each goes to. */
+const AUTO_FIELDS = ['units', 'invested', 'value'] as const;
+
 function AddFundPanel({
   owners,
   goals,
   styles,
   today,
   add,
+  lookup,
+  search,
   matchHref,
   onClose,
 }: {
@@ -686,25 +747,123 @@ function AddFundPanel({
   styles: Record<string, PersonStyle>;
   today: string;
   add?: FundEditActions['addFund'];
+  lookup?: FundEditActions['lookup'];
+  search?: FundEditActions['search'];
   matchHref: string;
   onClose: () => void;
 }) {
-  const [d, setD] = useState<AddFundDraft>({
-    ...EMPTY_FUND,
-    ownerId: owners.length === 1 ? owners[0]!.id : '',
-  });
+  const blank = useMemo<AddFundDraft>(
+    () => ({ ...EMPTY_FUND, ownerId: owners.length === 1 ? owners[0]!.id : '' }),
+    [owners],
+  );
+  const [d, setD] = useState<AddFundDraft>(blank);
   const [result, setResult] = useState<EditResult | null>(null);
   const [asking, setAsking] = useState(false);
   const [pending, start] = useTransition();
-  const r = useMemo(() => buildAddFund(d, today), [d, today]);
-  const dirty =
-    JSON.stringify(d) !==
-    JSON.stringify({ ...EMPTY_FUND, ownerId: owners.length === 1 ? owners[0]!.id : '' });
+  /** what the person typed (as against what was filled in for them): only that is never overwritten */
+  const [typedKeys, setTypedKeys] = useState<ReadonlySet<string>>(new Set());
+  const auto = useRef(new Set<string>());
+  const [found, setFound] = useState<{ key: string; res: FundLookup } | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [showOthers, setShowOthers] = useState(false);
+  const [query, setQuery] = useState('');
+  const [hits, setHits] = useState<SchemeHit[]>([]);
+  const turn = useRef(0);
+
   const set = (patch: Partial<AddFundDraft>) => {
     setResult(null);
+    setTypedKeys((t) => {
+      const n = new Set(t);
+      for (const [k, v] of Object.entries(patch)) {
+        if (v === '') n.delete(k);
+        else n.add(k);
+        auto.current.delete(k);
+      }
+      return n;
+    });
     setD((x) => ({ ...x, ...patch }));
   };
+  /** a figure filled in from the lookup: it does not count as typed */
+  const fill = (patch: Partial<AddFundDraft>) => setD((x) => ({ ...x, ...patch }));
+
+  // what is looked up: the name, the plan, the chosen scheme, and the figures the lookup works from (only the ones typed)
+  const inputKey = JSON.stringify({
+    name: d.name.trim(),
+    plan: d.plan,
+    code: picked,
+    startedOn: d.startedOn,
+    sip: positive(d.sip),
+    units: typedKeys.has('units') ? positive(d.units) : null,
+  });
+  const live = found && found.key === inputKey ? found.res : null;
+  const wantsLookup = !!lookup && d.name.trim().length >= 4;
+  const looking = wantsLookup && !live;
+
+  useEffect(() => {
+    if (!lookup) return;
+    const q = JSON.parse(inputKey) as {
+      name: string;
+      plan: string;
+      code: string | null;
+      startedOn: string;
+      sip: number | null;
+      units: number | null;
+    };
+    if (q.name.length < 4) return;
+    const mine = ++turn.current;
+    const timer = setTimeout(() => {
+      lookup({
+        name: q.name,
+        plan: q.plan === 'direct' || q.plan === 'regular' ? q.plan : 'unknown',
+        code: q.code ?? undefined,
+        startedOn: q.startedOn || undefined,
+        sipMonthly: q.sip,
+        units: q.units,
+      })
+        .then((res) => {
+          if (mine === turn.current && res) setFound({ key: inputKey, res });
+        })
+        .catch(() => undefined);
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [inputKey, lookup]);
+
+  // what the lookup works out is put in the empty boxes (never over what was typed); the plan follows the scheme
+  useEffect(() => {
+    if (!live) return;
+    const e = live.estimate;
+    const patch: Partial<AddFundDraft> = {};
+    for (const k of AUTO_FIELDS) {
+      const v = e?.[k] ?? null;
+      if (typedKeys.has(k)) continue;
+      if (v !== null) {
+        patch[k] = String(v);
+        auto.current.add(k);
+      } else if (auto.current.has(k)) {
+        patch[k] = '';
+        auto.current.delete(k);
+      }
+    }
+    if (live.scheme?.plan && d.plan === 'unknown' && !typedKeys.has('plan'))
+      patch.plan = live.scheme.plan === 'Direct' ? 'direct' : 'regular';
+    if (Object.keys(patch).length > 0) fill(patch);
+    // only a new lookup fills: typing in a box must not run this again
+  }, [live]);
+
+  const scheme = live?.scheme ?? null;
+  const r = useMemo(() => buildAddFund(d, today, scheme?.code ?? null), [d, today, scheme]);
+  const dirty = JSON.stringify(d) !== JSON.stringify(blank);
   const requestClose = () => (dirty && !result?.ok ? setAsking(true) : onClose());
+  const reset = () => {
+    setD({ ...blank, ownerId: d.ownerId });
+    setTypedKeys(new Set());
+    auto.current.clear();
+    setFound(null);
+    setPicked(null);
+    setShowOthers(false);
+    setQuery('');
+    setHits([]);
+  };
   const submit = () =>
     start(async () => {
       if (!r.payload) return;
@@ -714,16 +873,19 @@ function AddFundPanel({
       }
       const res = await add(r.payload);
       setResult(res);
-      if (res.ok) setD({ ...EMPTY_FUND, ownerId: d.ownerId });
+      if (res.ok) reset();
     });
   const person = styles[d.ownerId];
+  const others = (live?.choices ?? []).filter((c) => c.scheme.code !== scheme?.code);
+  const e = live?.estimate ?? null;
+  const filled = AUTO_FIELDS.filter((k) => auto.current.has(k) && !typedKeys.has(k));
   return (
     <Sheet labelId="af-title" onRequestClose={requestClose} onClose={onClose}>
       <form
         className="qe-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (r.payload && !pending) submit();
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          if (r.payload && !pending && !looking) submit();
         }}
       >
         <Head
@@ -731,7 +893,7 @@ function AddFundPanel({
           colour={person?.colour}
           kicker="Investments"
           title="Add a fund"
-          sub="For a fund that is not on a statement yet. A fund statement under Import fills everything in by itself."
+          sub="Type the fund's name: it is matched to its official scheme, and its price, type and plan are filled in for you. A fund statement under Import fills everything in by itself."
           onClose={requestClose}
         />
         <div className="qe-body">
@@ -740,15 +902,124 @@ function AddFundPanel({
               <span>Fund name</span>
               <input
                 value={d.name}
-                onChange={(e) => set({ name: e.target.value })}
+                onChange={(ev) => {
+                  setPicked(null);
+                  setShowOthers(false);
+                  set({ name: ev.target.value });
+                }}
                 maxLength={120}
                 autoComplete="off"
                 placeholder="as on your fund app"
               />
             </label>
+            {wantsLookup && (
+              <div className="qe-f qe-wide" data-testid="af-match" aria-live="polite">
+                {looking && <p className="small muted">Looking for the official scheme…</p>}
+                {live && scheme && (
+                  <>
+                    <p className="small">
+                      <strong>{scheme.name}</strong>
+                    </p>
+                    <p className="small muted" data-testid="af-scheme-facts">
+                      {[
+                        scheme.index && !/index/i.test(scheme.kind) ? 'Index fund' : null,
+                        scheme.kind || null,
+                        scheme.detail,
+                        live.nav
+                          ? `latest price ${priceText(live.nav.nav)} on ${dayText(live.nav.date)}`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                    <p className="small muted">
+                      {live.reason}{' '}
+                      {live.certainty === 'medium' ? 'Please check that it is the right one.' : ''}
+                    </p>
+                  </>
+                )}
+                {live && !scheme && live.state === 'ok' && (
+                  <p className="small muted" data-testid="af-nomatch">
+                    {live.note || 'No official scheme was found for that name.'}
+                  </p>
+                )}
+                {live && live.state === 'no_list' && <p className="small muted">{live.note}</p>}
+                {live && scheme && live.note && <p className="small muted">{live.note}</p>}
+                {live && live.state === 'ok' && (others.length > 0 || search) && (
+                  <button
+                    type="button"
+                    className="linkbtn small"
+                    onClick={() => setShowOthers((x) => !x)}
+                  >
+                    {scheme ? 'Not this one?' : 'Choose the scheme'}
+                  </button>
+                )}
+                {showOthers && (
+                  <div className="small" data-testid="af-others">
+                    <ul className="qe-problems" style={{ listStyle: 'none', paddingLeft: 0 }}>
+                      {others.map((c) => (
+                        <li key={c.scheme.code}>
+                          <button
+                            type="button"
+                            className="linkbtn"
+                            onClick={() => {
+                              setPicked(c.scheme.code);
+                              setShowOthers(false);
+                            }}
+                          >
+                            {c.scheme.name}
+                          </button>{' '}
+                          <span className="muted">
+                            {c.differences.length > 0 ? c.differences.join('; ') : c.scheme.detail}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    {search && (
+                      <>
+                        <input
+                          value={query}
+                          onChange={(ev) => {
+                            const v = ev.target.value;
+                            setQuery(v);
+                            if (v.trim().length < 3) {
+                              setHits([]);
+                              return;
+                            }
+                            search(v)
+                              .then(setHits)
+                              .catch(() => setHits([]));
+                          }}
+                          placeholder="Search the official list (words, ISIN or code)"
+                          autoComplete="off"
+                          aria-label="Search the official scheme list"
+                        />
+                        <ul style={{ listStyle: 'none', paddingLeft: 0 }}>
+                          {hits.map((h) => (
+                            <li key={h.code}>
+                              <button
+                                type="button"
+                                className="linkbtn"
+                                onClick={() => {
+                                  setPicked(h.code);
+                                  setShowOthers(false);
+                                }}
+                              >
+                                {h.name}
+                              </button>{' '}
+                              <span className="muted">{h.detail}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
             <label className="qe-f">
               <span>Whose</span>
-              <select value={d.ownerId} onChange={(e) => set({ ownerId: e.target.value })}>
+              <select value={d.ownerId} onChange={(ev) => set({ ownerId: ev.target.value })}>
                 <option value="">Choose</option>
                 {owners.map((o) => (
                   <option key={o.id} value={o.id}>
@@ -759,26 +1030,40 @@ function AddFundPanel({
             </label>
             <label className="qe-f">
               <span>Plan</span>
-              <select value={d.plan} onChange={(e) => set({ plan: e.target.value })}>
+              <select value={d.plan} onChange={(ev) => set({ plan: ev.target.value })}>
                 <option value="unknown">Not set</option>
                 <option value="direct">Direct</option>
                 <option value="regular">Regular</option>
               </select>
             </label>
             <label className="qe-f">
-              <span>Amount invested (₹)</span>
+              <span>Started on (optional)</span>
               <input
-                value={d.invested}
-                onChange={(e) => set({ invested: e.target.value })}
+                type="date"
+                max={today}
+                value={d.startedOn}
+                onChange={(ev) => set({ startedOn: ev.target.value })}
+              />
+            </label>
+            <label className="qe-f">
+              <span>SIP a month (optional)</span>
+              <input
+                value={d.sip}
+                onChange={(ev) =>
+                  set({
+                    sip: ev.target.value,
+                    goals: resyncGoalSips(d.goals, num(typed(d.sip)), num(typed(ev.target.value))),
+                  })
+                }
                 inputMode="decimal"
                 autoComplete="off"
               />
             </label>
             <label className="qe-f">
-              <span>Current value (₹)</span>
+              <span>Amount invested (₹)</span>
               <input
-                value={d.value}
-                onChange={(e) => set({ value: e.target.value })}
+                value={d.invested}
+                onChange={(ev) => set({ invested: ev.target.value })}
                 inputMode="decimal"
                 autoComplete="off"
               />
@@ -787,30 +1072,16 @@ function AddFundPanel({
               <span>Units held (optional)</span>
               <input
                 value={d.units}
-                onChange={(e) => set({ units: e.target.value })}
+                onChange={(ev) => set({ units: ev.target.value })}
                 inputMode="decimal"
                 autoComplete="off"
               />
             </label>
             <label className="qe-f">
-              <span>Started on (optional)</span>
+              <span>Current value (₹)</span>
               <input
-                type="date"
-                max={today}
-                value={d.startedOn}
-                onChange={(e) => set({ startedOn: e.target.value })}
-              />
-            </label>
-            <label className="qe-f">
-              <span>SIP a month (optional)</span>
-              <input
-                value={d.sip}
-                onChange={(e) =>
-                  set({
-                    sip: e.target.value,
-                    goals: resyncGoalSips(d.goals, num(typed(d.sip)), num(typed(e.target.value))),
-                  })
-                }
+                value={d.value}
+                onChange={(ev) => set({ value: ev.target.value })}
                 inputMode="decimal"
                 autoComplete="off"
               />
@@ -823,10 +1094,22 @@ function AddFundPanel({
               sipMonthly={typed(d.sip)}
             />
           </div>
-          <p className="small muted qe-links">
-            Afterwards, <Link href={matchHref}>match the fund</Link> to its official scheme so the
-            price follows the market.
-          </p>
+          {filled.length > 0 && e && (
+            <p className="small muted" data-testid="af-estimate">
+              {e.basis === 'sip'
+                ? `Worked out from your SIP: ${e.instalments} instalment${e.instalments === 1 ? '' : 's'} since ${dayText(d.startedOn)}, each bought at its day's official price, valued at the latest price.`
+                : e.basis === 'units'
+                  ? 'The value is your units at the latest official price.'
+                  : 'The amount invested is your SIP instalments since the start date.'}{' '}
+              These are estimates: check them against your statement, and type over any figure.
+            </p>
+          )}
+          {!lookup && (
+            <p className="small muted qe-links">
+              Afterwards, <Link href={matchHref}>match the fund</Link> to its official scheme so the
+              price follows the market.
+            </p>
+          )}
           <Problems list={dirty ? r.problems : []} />
         </div>
         <Footer
@@ -835,9 +1118,15 @@ function AddFundPanel({
           onClose={onClose}
           requestClose={requestClose}
           result={result}
-          idle="Fill in the name, whose it is, the amount invested and the value."
+          idle={
+            looking
+              ? 'Looking for the official scheme…'
+              : lookup
+                ? 'Fill in the name and whose it is: the rest follows from the official scheme.'
+                : 'Fill in the name, whose it is, the amount invested and the value.'
+          }
           pending={pending}
-          canSave={!!r.payload}
+          canSave={!!r.payload && !looking}
           saveLabel="Add the fund"
         />
       </form>
@@ -852,12 +1141,14 @@ function TxnPanel({
   start: startId,
   today,
   add,
+  navOn,
   onClose,
 }: {
-  funds: { id: string; name: string; owner: string }[];
+  funds: { id: string; name: string; owner: string; sipMonthly?: number | null }[];
   start: string | null;
   today: string;
   add?: FundEditActions['addTxn'];
+  navOn?: FundEditActions['navOn'];
   onClose: () => void;
 }) {
   const blank: TxnDraft = {
@@ -872,13 +1163,68 @@ function TxnPanel({
   const [result, setResult] = useState<EditResult | null>(null);
   const [asking, setAsking] = useState(false);
   const [pending, run] = useTransition();
+  const [price, setPrice] = useState<{ key: string; res: TxnNav } | null>(null);
+  /** bumped after a transaction is added, so the price and the SIP amount are filled in again for the next one */
+  const [round, setRound] = useState(0);
+  const navTyped = useRef(false);
+  const amountTyped = useRef(false);
+  const amountAuto = useRef(false);
   const r = useMemo(() => buildTxn(d, today), [d, today]);
   const dirty = d.amount !== '' || d.units !== '' || d.nav !== '';
   const set = (patch: Partial<TxnDraft>) => {
     setResult(null);
+    if (patch.nav !== undefined) navTyped.current = patch.nav !== '';
+    if (patch.amount !== undefined) {
+      amountTyped.current = patch.amount !== '';
+      amountAuto.current = false;
+    }
     setD((x) => ({ ...x, ...patch }));
   };
   const requestClose = () => (dirty && !result?.ok ? setAsking(true) : onClose());
+
+  // the official price of the day, for the fund and date: filled in unless the person typed one
+  const priceKey = `${d.asset}|${d.date}|${round}`;
+  useEffect(() => {
+    if (!navOn) return;
+    navTyped.current = false;
+    setD((x) => (x.nav === '' ? x : { ...x, nav: '' }));
+    if (!d.asset || !/^\d{4}-\d{2}-\d{2}$/.test(d.date)) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      navOn(d.asset, d.date)
+        .then((res) => {
+          if (!current) return;
+          setPrice({ key: priceKey, res });
+          if (res.nav !== null && !navTyped.current) setD((x) => ({ ...x, nav: String(res.nav) }));
+        })
+        .catch(() => undefined);
+    }, 250);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [navOn, d.asset, d.date, priceKey]);
+  const live = price && price.key === priceKey ? price.res : null;
+  const lookingUp = !!navOn && !!d.asset && !live;
+
+  // a SIP instalment is the fund's SIP amount, unless an amount was typed
+  const sipOf = funds.find((f) => f.id === d.asset)?.sipMonthly ?? null;
+  useEffect(() => {
+    if (d.kind === 'sip' && sipOf && !amountTyped.current) {
+      amountAuto.current = true;
+      setD((x) => ({ ...x, amount: String(sipOf) }));
+    } else if (amountAuto.current && !amountTyped.current) {
+      amountAuto.current = false;
+      setD((x) => ({ ...x, amount: '' }));
+    }
+  }, [d.asset, d.kind, sipOf, round]);
+
+  const amountNow = positive(d.amount);
+  const navNow = positive(d.nav);
+  const worked =
+    amountNow !== null && navNow !== null && d.units === ''
+      ? Math.round((amountNow / navNow) * 10_000) / 10_000
+      : null;
   const submit = () =>
     run(async () => {
       if (!r.values) return;
@@ -888,7 +1234,13 @@ function TxnPanel({
       }
       const res = await add(r.values);
       setResult(res);
-      if (res.ok) setD({ ...blank, asset: d.asset, kind: d.kind, date: d.date });
+      if (res.ok) {
+        navTyped.current = false;
+        amountTyped.current = false;
+        amountAuto.current = false;
+        setD({ ...blank, asset: d.asset, kind: d.kind, date: d.date });
+        setRound((n) => n + 1);
+      }
     });
   return (
     <Sheet labelId="at-title" onRequestClose={requestClose} onClose={onClose}>
@@ -903,7 +1255,7 @@ function TxnPanel({
           id="at-title"
           kicker="Investments"
           title="Add a transaction"
-          sub="A purchase, SIP instalment, switch or sale you made. Units and the amount invested follow."
+          sub="A purchase, SIP instalment, switch or sale you made. The price of the day is filled in from the official prices, the units follow from the amount, and the amount invested follows."
           onClose={requestClose}
         />
         <div className="qe-body">
@@ -956,6 +1308,19 @@ function TxnPanel({
                 autoComplete="off"
               />
             </label>
+            {navOn && d.asset && (
+              <p className="qe-wide small muted" data-testid="txn-navnote" aria-live="polite">
+                {lookingUp
+                  ? 'Looking up the official price…'
+                  : live
+                    ? `${live.matched ? `Matched this fund to ${live.matched}. ` : ''}${
+                        live.nav !== null ? `${priceText(live.nav)}: ${live.note}` : live.note
+                      }`
+                    : ''}
+                {worked !== null &&
+                  ` At this price ₹${amountNow!.toLocaleString('en-IN')} buys about ${worked.toLocaleString('en-IN', { maximumFractionDigits: 4 })} units.`}
+              </p>
+            )}
             <label className="qe-f qe-wide">
               <span>Units (or leave empty to work them out from the price)</span>
               <input
@@ -964,6 +1329,7 @@ function TxnPanel({
                 inputMode="decimal"
                 autoComplete="off"
                 disabled={!!d.all && SELL_KINDS.has(d.kind)}
+                placeholder={worked !== null ? String(worked) : ''}
               />
             </label>
             {SELL_KINDS.has(d.kind) && (
@@ -987,7 +1353,7 @@ function TxnPanel({
           onClose={onClose}
           requestClose={requestClose}
           result={result}
-          idle="Enter the date and the amount. Leave the units and the price empty to use the day’s published price."
+          idle="Enter the date and the amount: the day’s official price and the units fill in (type your own to change them)."
           pending={pending}
           canSave={!!r.values}
           saveLabel="Add the transaction"

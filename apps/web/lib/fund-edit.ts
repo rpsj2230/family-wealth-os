@@ -300,11 +300,14 @@ export interface AddFundPayload {
   sipMonthly: number | null;
   planType: 'direct' | 'regular' | 'regular_or_unknown';
   goals: GoalShare[];
+  /** the official scheme the fund was matched to while it was typed (null when none): the fund follows its price from the start */
+  amfiCode: string | null;
 }
 
 export function buildAddFund(
   d: AddFundDraft,
   today: string,
+  amfiCode: string | null = null,
 ): { problems: string[]; payload: AddFundPayload | null } {
   const problems: string[] = [];
   const name = d.name.trim();
@@ -341,6 +344,7 @@ export function buildAddFund(
       planType:
         d.plan === 'direct' ? 'direct' : d.plan === 'regular' ? 'regular' : 'regular_or_unknown',
       goals: g.shares,
+      amfiCode,
     },
   };
 }

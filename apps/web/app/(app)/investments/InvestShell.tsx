@@ -40,6 +40,7 @@ import {
   AddTxnButton,
   FundEditProvider,
   type FundEditActions,
+  type FundLookups,
 } from '@/components/invest/FundEdit';
 import { DataCheck } from '@/components/invest/DataCheck';
 import { FundsTable } from '@/components/invest/FundsTable';
@@ -126,6 +127,7 @@ export function InvestShell({
   owners,
   noPrice,
   actions,
+  lookups,
   position,
   taxFree = null,
   earnedFy,
@@ -145,6 +147,8 @@ export function InvestShell({
   owners: { id: string; name: string }[];
   noPrice: number;
   actions?: FundEditActions;
+  /** the sample's lookups (the real page gets them through `actions`) */
+  lookups?: FundLookups | undefined;
   /** what the Value by period tab reads (only given when that tab is open) */
   position?: PositionInput | undefined;
   /** nominee notes by fund, so the edit panel can offer the nominee (not in the public sample) */
@@ -248,6 +252,7 @@ export function InvestShell({
       styles={styles}
       today={view.today}
       {...(actions ? { actions } : {})}
+      lookups={lookups}
       linkBase={{ match: matchHref, demo }}
       initialOpen={q.edit ?? null}
       nominees={nominees}

@@ -28,6 +28,8 @@ import { FundPage, parseFundTab, parseReturnScope } from '@/components/invest/Fu
 import { SipPlan } from '@/components/invest/SipPlan';
 import { loadSipPlan } from '@/lib/sip-plan-data';
 import { addFund, addFundTxn, saveFundEdit } from '../../investments/edit-actions';
+import { fundNavOn, lookupNewFund, matchFundNow } from '../../investments/lookup-actions';
+import { searchOfficialSchemes } from '../../investments/match-actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -97,7 +99,15 @@ export default async function AssetPage({
         goals={v.goals}
         styles={styles}
         today={v.today}
-        actions={{ save: saveFundEdit, addFund, addTxn: addFundTxn }}
+        actions={{
+          save: saveFundEdit,
+          addFund,
+          addTxn: addFundTxn,
+          lookup: lookupNewFund,
+          navOn: fundNavOn,
+          matchNow: matchFundNow,
+          search: searchOfficialSchemes,
+        }}
         linkBase={{ match: '/investments?tab=match', demo: false }}
         initialOpen={sp.edit ?? null}
         nominees={await loadNominees((await loadContext()).supabase as unknown as SupabaseClient)}
