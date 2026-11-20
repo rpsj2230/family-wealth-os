@@ -48,9 +48,7 @@ export function goalSpareOf(
   deposits: { assetId: string; label: string; deposit: FdRow }[];
   funds: { assetId: string; label: string }[];
 } {
-  const live = new Map(
-    assets.filter((a) => a.status === 'active').map((a) => [a.id, a] as const),
-  );
+  const live = new Map(assets.filter((a) => a.status === 'active').map((a) => [a.id, a] as const));
   return {
     deposits: deposits
       .filter((d) => !d.ended_on && live.get(d.asset_id)?.type === 'fixed_deposit')

@@ -89,6 +89,12 @@ export interface AppConfig {
      * never as earnings or in a return
      */
     abroadRiseIsSalary: boolean;
+    /**
+     * balances abroad entered two or three months apart: estimate a balance at every month end between them (the change spread
+     * evenly over the days, transfers on their own dates), so money is counted in the months it came in, not all in the month of
+     * the later balance (abroad-income.ts: spreadAbroadGaps)
+     */
+    spreadAbroadGaps: boolean;
     /** two months this many months apart or less whose unexplained amounts cancel out are one transfer recorded in two months */
     reviewPairMonths: number;
     /**
@@ -540,6 +546,7 @@ export const DEFAULT_CONFIG: AppConfig = {
     reviewMinimumPct: 0.0025,
     abroadIsIncome: true,
     abroadRiseIsSalary: true,
+    spreadAbroadGaps: true,
     reviewPairMonths: 2,
     ownershipFrom: '',
     countProperty: false,
@@ -1060,6 +1067,10 @@ export function configFromJson(raw: unknown): AppConfig {
         typeof obj(r.capital).abroadRiseIsSalary === 'boolean'
           ? (obj(r.capital).abroadRiseIsSalary as boolean)
           : d.capital.abroadRiseIsSalary,
+      spreadAbroadGaps:
+        typeof obj(r.capital).spreadAbroadGaps === 'boolean'
+          ? (obj(r.capital).spreadAbroadGaps as boolean)
+          : d.capital.spreadAbroadGaps,
       reviewPairMonths: Math.round(
         num(obj(r.capital).reviewPairMonths, d.capital.reviewPairMonths, 0, 12),
       ),

@@ -13,6 +13,7 @@ import {
   savingsSchedule,
   type LedgerMove,
   abroadIncomeMoves,
+  spreadAbroadGaps,
   type PositionInput,
   rateOfferFromRow,
   type AssetRow,
@@ -246,6 +247,17 @@ export function capitalDays(start: string | null, today: string, recentDays: num
 /** The family ledger's reading of the stored movements (transfers between own holdings drop out). */
 export const ledgerMovesOf = (moves: MoneyMove[]): LedgerMove[] =>
   moves.map((m) => ledgerMoveOf(m)).filter((m): m is LedgerMove => m !== null);
+
+/**
+ * The position the family ledger reads: with a balance estimated at each month end between two balances abroad entered months
+ * apart (Settings: capital.spreadAbroadGaps), so money counts in the months it came in. Give the same position to ledgerMovesFor and
+ * to the ledger, so the moves and the values agree.
+ */
+export const ledgerPositionFor = (
+  position: PositionInput,
+  moves: MoneyMove[],
+  config: Pick<AppConfig, 'capital'>,
+): PositionInput => spreadAbroadGaps(position, moves, config.capital.spreadAbroadGaps);
 
 /**
  * The family ledger's movements with what the rules add: money in or out of the accounts abroad that no transfer explains, as money

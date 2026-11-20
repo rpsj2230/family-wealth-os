@@ -119,6 +119,8 @@ export interface PosRecord {
   fxRate: number | null;
   /** the value copied from the monthly sheet to check a fund against: used only when nothing better is on file */
   sheet?: boolean;
+  /** a month-end balance of an account abroad estimated between two balances entered by hand (abroad-income.ts), never entered */
+  spread?: boolean;
 }
 
 export interface PosDeposit {
@@ -1143,7 +1145,9 @@ function valueForeign(
     'fx',
     rec.date,
     true,
-    `${a.currency} ${rec.amount.toLocaleString('en-IN')} at ₹${rate.toFixed(3)} (balance recorded ${niceIso(rec.date)})`,
+    rec.spread
+      ? `${a.currency} ${rec.amount.toLocaleString('en-IN')} at ₹${rate.toFixed(3)} (balance estimated for ${niceIso(rec.date)}, between two balances entered)`
+      : `${a.currency} ${rec.amount.toLocaleString('en-IN')} at ₹${rate.toFixed(3)} (balance recorded ${niceIso(rec.date)})`,
   );
 }
 

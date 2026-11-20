@@ -293,7 +293,9 @@ export async function runDailyJob(
               })),
               d,
             );
-            log(`Goal progress: ${g.goals} goal(s), ${g.saved ? 'recorded' : 'unchanged'} this month.`);
+            log(
+              `Goal progress: ${g.goals} goal(s), ${g.saved ? 'recorded' : 'unchanged'} this month.`,
+            );
           } catch (e) {
             log(`Goal progress not recorded: ${(e as Error).message}`);
           }

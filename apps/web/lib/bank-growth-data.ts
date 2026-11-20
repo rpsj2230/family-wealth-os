@@ -9,7 +9,13 @@ import {
   type AppConfig,
   type BankGrowth,
 } from '@fwos/core';
-import { capitalDays, capitalStart, ledgerMovesFor, loadPositionInput } from '@fwos/data';
+import {
+  capitalDays,
+  capitalStart,
+  ledgerMovesFor,
+  ledgerPositionFor,
+  loadPositionInput,
+} from '@fwos/data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { demoHomeInput } from './demo-home';
 import type { loadPortfolio } from './portfolio-data';
@@ -63,10 +69,14 @@ async function readBankGrowth(
       ),
     };
     const start = capitalStart(loaded, config);
-    const position = await loadPositionInput(supabase, banks, {
+    const position = ledgerPositionFor(
+      await loadPositionInput(supabase, banks, {
+        config,
+        days: capitalDays(start, today, config.home.changeDays),
+      }),
+      loaded.engine.moves,
       config,
-      days: capitalDays(start, today, config.home.changeDays),
-    });
+    );
     return bankGrowth({
       position: bankPosition(position, opts.owner),
       moves: ledgerMovesFor(loaded.engine.moves, position, config),

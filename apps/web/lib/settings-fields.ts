@@ -441,6 +441,13 @@ export const CONFIG_GROUPS: GroupSpec[] = [
         path: ['capital', 'abroadRiseIsSalary'],
       },
       {
+        name: 'spreadAbroadGaps',
+        label: 'When Singapore balances are months apart, spread the change across those months',
+        hint: 'Balances entered two or three months apart: a balance is estimated at each month end between them (the change spread evenly over the days, transfers on their own dates), so salary saved falls in the months it came in, and a gap across 1 April is split between the two years. The balances you entered are never changed; nothing is estimated after the latest one.',
+        kind: 'check',
+        path: ['capital', 'spreadAbroadGaps'],
+      },
+      {
         name: 'reviewPairMonths',
         label: 'Two months that cancel out are one transfer when within',
         hint: 'Money the monthly tabs show leaving in one month and arriving in the next (or within this many months) is a transfer between your own accounts recorded in two months: such a pair is shown apart, with nothing to answer.',

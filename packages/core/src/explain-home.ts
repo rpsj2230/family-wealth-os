@@ -648,7 +648,18 @@ function growthExplains(i: HomeExplainInput) {
         : 'missing',
       completeness:
         'As complete as the balances: an account whose balance is out of date shows its money in or out late. The same figures as Wealth movement for this financial year.',
-      notes: [],
+      notes: [
+        ...(sf?.abroad?.spread
+          ? [
+              'The Singapore balances were entered months apart, so a balance was estimated at each month end between them: the change is spread evenly over the days, transfers on their own dates. Totals over each gap are as entered; only the split between months is estimated (Settings: capital).',
+            ]
+          : []),
+        ...(sf?.abroad && (Date.parse(i.today) - Date.parse(sf.abroad.latest)) / 86_400_000 > 35
+          ? [
+              `The latest Singapore balance entered is from ${exDate(sf.abroad.latest)}: money that came in or went out there since is not counted yet. Enter today's balance to bring it in.`,
+            ]
+          : []),
+      ],
     }),
     'home.maturing90': explain({
       id: 'home.maturing90',

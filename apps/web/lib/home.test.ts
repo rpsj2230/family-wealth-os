@@ -74,16 +74,17 @@ describe('Home model for the sample household', () => {
   it('a fund price move counts in today’s change only while it is new: not again on a weekend', () => {
     const rows = input.inv!.groups.flatMap((g) => g.funds).filter((f) => f.dayAmount !== null);
     expect(rows.length).toBeGreaterThan(0);
-    const last = rows.map((f) => f.dayTo!).sort().at(-1)!;
+    const last = rows
+      .map((f) => f.dayTo!)
+      .sort()
+      .at(-1)!;
     const next = (iso: string, n: number) => {
       const d = new Date(`${iso}T00:00:00Z`);
       d.setUTCDate(d.getUTCDate() + n);
       return d.toISOString().slice(0, 10);
     };
     const fresh = buildHome({ ...input, priceDay: next(last, 1) });
-    const fundsFresh = rows
-      .filter((f) => f.dayTo! >= last)
-      .reduce((a, f) => a + f.dayAmount!, 0);
+    const fundsFresh = rows.filter((f) => f.dayTo! >= last).reduce((a, f) => a + f.dayAmount!, 0);
     expect(fresh.change.today.funds).toBeCloseTo(fundsFresh, 6);
     // two days after the last price (Sunday after Friday's prices): the funds add nothing, only the banks' interest
     const stale = buildHome({ ...input, priceDay: next(last, 2) });

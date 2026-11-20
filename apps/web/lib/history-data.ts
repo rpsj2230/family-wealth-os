@@ -10,6 +10,7 @@ import {
   capitalDays,
   capitalStart,
   ledgerMovesFor,
+  ledgerPositionFor,
   loadPositionInput,
   heldByOthersIds,
 } from '@fwos/data';
@@ -36,10 +37,14 @@ export async function loadHistoryReview(
   recentDays: number,
 ): Promise<{ review: HistoryReview; answers: HistoryAnswer[]; opening: string | null }> {
   const today = loaded.today.toISOString().slice(0, 10);
-  const position = await loadPositionInput(supabase, loaded, {
+  const position = ledgerPositionFor(
+    await loadPositionInput(supabase, loaded, {
+      config,
+      days: capitalDays(capitalStart(loaded, config), today, config.home.changeDays),
+    }),
+    loaded.engine.moves,
     config,
-    days: capitalDays(capitalStart(loaded, config), today, config.home.changeDays),
-  });
+  );
   const ledger = capitalLedger({
     position,
     moves: ledgerMovesFor(loaded.engine.moves, position, config),

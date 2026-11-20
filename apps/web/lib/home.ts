@@ -921,6 +921,7 @@ export function buildHome(i: HomeInput): HomeModel {
           salary: fyMove.figures.salary,
           unexplained: fyMove.figures.unexplained,
           estimated: fyMove.figures.estimated,
+          abroad: abroadBalances(i.position, fyMove.from),
         }
       : null,
     available30: { total: cashNow + due30.principal, cash: cashNow, deposits: due30.principal },
@@ -1077,4 +1078,32 @@ export function buildHome(i: HomeInput): HomeModel {
     recent: i.recent,
     openTasks: i.openTasks,
   };
+}
+
+/**
+ * The accounts abroad (balances entered by hand): the oldest of their latest balances entered, and whether any month-end balance
+ * since `from` was estimated between two entered months apart. Null without accounts abroad.
+ */
+function abroadBalances(
+  position: HomeInput['position'],
+  from: string,
+): { latest: string; spread: boolean } | null {
+  const abroad = position.assets.filter(
+    (a) =>
+      a.type === 'bank_account' &&
+      a.currency !== 'INR' &&
+      a.status !== 'gifted' &&
+      a.status !== 'closed' &&
+      a.records.some((r) => !r.sheet && !r.spread),
+  );
+  if (abroad.length === 0) return null;
+  const latest = abroad
+    .map((a) =>
+      a.records
+        .filter((r) => !r.sheet && !r.spread)
+        .reduce((d, r) => (r.date > d ? r.date : d), ''),
+    )
+    .sort()[0]!;
+  const spread = abroad.some((a) => a.records.some((r) => r.spread && r.date >= from));
+  return { latest, spread };
 }

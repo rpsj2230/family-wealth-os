@@ -14,6 +14,7 @@ import {
   capitalDays,
   capitalStart,
   ledgerMovesFor,
+  ledgerPositionFor,
   linesSince,
   loadLineAmounts,
   loadStatementEnds,
@@ -227,14 +228,19 @@ export async function readHome(
     }));
   const planned = settingsFromJson(plan.data?.settings);
   // the prices around the days the period figures look at and around every month boundary of the capital ledger, read once
-  const position = await loadPositionInput(supabase as unknown as SupabaseClient, loaded, {
-    config: settings.config,
-    days: capitalDays(
-      capitalStart(loaded, settings.config),
-      todayIso,
-      settings.config.home.changeDays,
-    ),
-  });
+  // balances abroad entered months apart are spread across those months (Settings: capital.spreadAbroadGaps)
+  const position = ledgerPositionFor(
+    await loadPositionInput(supabase as unknown as SupabaseClient, loaded, {
+      config: settings.config,
+      days: capitalDays(
+        capitalStart(loaded, settings.config),
+        todayIso,
+        settings.config.home.changeDays,
+      ),
+    }),
+    loaded.engine.moves,
+    settings.config,
+  );
 
   const input: HomeInput = {
     moves: ledgerMovesFor(loaded.engine.moves, position, settings.config),

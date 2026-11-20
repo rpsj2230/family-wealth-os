@@ -857,6 +857,9 @@ export interface HomeExtras {
     salary: number;
     unexplained: number;
     estimated: boolean;
+    /** the oldest of the latest balances entered for the accounts abroad (money that came in after it is not counted yet), and
+     * whether month-end balances were estimated between balances entered months apart; absent without accounts abroad */
+    abroad?: { latest: string; spread: boolean } | null;
   } | null;
   available30: { total: number; cash: number; deposits: number };
   maturing30: { count: number; principal: number };
