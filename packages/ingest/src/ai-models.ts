@@ -81,16 +81,23 @@ const PREFER: Record<AiProvider, RegExp[]> = {
     /^llama-3\.1-8b-instant$/,
     /^llama/,
   ],
-  // general instruction-tuned chat models first; reasoning models (slow, "thinking" before the JSON) and small ones last
+  // the strongest general models first (all answer plain JSON without a long "thinking" preamble), then fast solid ones; the call moves
+  // on to the next when one is slow or busy, so a strong model costs nothing when the service is quiet
   nvidia: [
+    /^deepseek-ai\/deepseek-v3\.[1-9]/,
+    /^moonshotai\/kimi-k2-instruct/,
+    /^meta\/llama-4-maverick/,
+    /^qwen\/qwen3-(coder-)?(480b|235b)/,
+    /^mistralai\/mistral-(large|medium)/,
+    /^deepseek-ai\/deepseek-v3/,
     /^meta\/llama-3\.3-70b-instruct$/,
     /^nvidia\/llama-3\.3-nemotron-super-49b/,
-    /^meta\/llama-4-(maverick|scout)/,
-    /^mistralai\/mistral-(medium|small|large)/,
-    /^qwen\/qwen(2\.5|3)-.*(72b|32b|235b)/,
-    /^meta\/llama-3\.1-(70b|405b)-instruct$/,
-    /^deepseek-ai\/deepseek-v3/,
+    /^openai\/gpt-oss-120b$/,
+    /^meta\/llama-3\.1-405b-instruct$/,
+    /^meta\/llama-4-scout/,
+    /^qwen\/qwen(2\.5|3)-.*(72b|32b)/,
     /^google\/gemma-3-27b/,
+    /^meta\/llama-3\.1-70b-instruct$/,
     /^meta\/llama-3\.1-8b-instruct$/,
     /^meta\/llama/,
   ],
@@ -315,6 +322,8 @@ export function aiErrorHint(provider: AiProvider, status: number, body: string):
     return 'OpenRouter refused the key. Create a key at openrouter.ai/keys and save it in Settings > Bank emails and AI.';
   if (provider === 'openrouter' && (status === 402 || status === 429 || status === 503))
     return 'The free models are busy or the free daily limit is used up. They are tried one after another; try again later, or add a small credit on openrouter.ai to raise the limit.';
+  if (provider === 'nvidia' && b.includes('every model tried failed'))
+    return 'The NVIDIA models tried were slow or busy (the free service queues requests at busy times). The key is fine if any model answered before; the jobs allow each model more time and try more of them. Try again in a few minutes, or let another key take over.';
   if (provider === 'nvidia' && (status === 401 || status === 403))
     return 'NVIDIA refused the key. Create a key at build.nvidia.com (sign in, then "Get API Key"; it starts with nvapi-) and save it in Settings > Bank emails and AI.';
   if (provider === 'nvidia' && (status === 402 || /credit/.test(b)))
@@ -375,6 +384,9 @@ function usableAnswer(text: string): boolean {
  * JSON, asks the next, and so on, so one flaky free model never stops the reading. Other providers are called as they are.
  * Every attempt is returned in `tried` of the last answer's text on failure, so the reason shows up in the job's log.
  */
+/** Services whose one question is put to several models in turn (the next when one is slow, busy or refuses), not to one found first. */
+export const MANY_MODELS: ReadonlySet<AiProvider> = new Set<AiProvider>(['openrouter', 'nvidia']);
+
 export function withModelFallback(
   f: RawFetch,
   provider: AiProvider,
@@ -385,7 +397,7 @@ export function withModelFallback(
   const worked: string[] = [];
   const refused = new Set<string>();
   return async (u, init) => {
-    if (provider !== 'openrouter' || models.length === 0 || typeof init?.body !== 'string') {
+    if (!MANY_MODELS.has(provider) || models.length === 0 || typeof init?.body !== 'string') {
       const r = await f(u, init);
       const t = await r.text();
       return answer(r.ok, r.status, t);
@@ -413,6 +425,7 @@ export function withModelFallback(
       }
     }
     const status = last?.status ?? 503;
-    return answer(false, status, `Every free model tried failed (${notes.join('; ')}).`);
+    const kind = provider === 'openrouter' ? 'free model' : 'model';
+    return answer(false, status, `Every ${kind} tried failed (${notes.join('; ')}).`);
   };
 }

@@ -371,10 +371,16 @@ describe('NVIDIA (build.nvidia.com)', () => {
         { id: 'deepseek-ai/deepseek-v3.1' },
         { id: 'meta/llama-3.3-70b-instruct' },
         { id: 'nvidia/llama-3.3-nemotron-super-49b-v1.5' },
+        { id: 'meta/llama-4-maverick-17b-128e-instruct' },
+        { id: 'moonshotai/kimi-k2-instruct' },
       ],
     };
     const ranked = rankModels('nvidia', list);
-    expect(ranked.slice(0, 2)).toEqual([
+    // the strongest first, then the fast solid ones
+    expect(ranked.slice(0, 5)).toEqual([
+      'deepseek-ai/deepseek-v3.1',
+      'moonshotai/kimi-k2-instruct',
+      'meta/llama-4-maverick-17b-128e-instruct',
       'meta/llama-3.3-70b-instruct',
       'nvidia/llama-3.3-nemotron-super-49b-v1.5',
     ]);
@@ -390,5 +396,41 @@ describe('NVIDIA (build.nvidia.com)', () => {
     expect(aiErrorHint('nvidia', 401, '')).toMatch(/build\.nvidia\.com.*nvapi-/);
     expect(aiErrorHint('nvidia', 402, '')).toMatch(/credits/);
     expect(aiErrorHint('nvidia', 429, '')).toMatch(/limit/);
+  });
+});
+
+describe('NVIDIA: one question, several models', () => {
+  it('moves to the next model when one is too slow, and says which answered', async () => {
+    const asked: string[] = [];
+    const f = (async (_u: string, init?: Record<string, unknown>) => {
+      const model = JSON.parse(String(init?.body)).model as string;
+      asked.push(model);
+      if (model === 'deepseek-ai/deepseek-v3.1')
+        throw new Error('The operation was aborted due to timeout');
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: '{"readings":[]}' } }] }),
+        {
+          status: 200,
+        },
+      );
+    }) as unknown as Parameters<typeof withModelFallback>[0];
+    const call = withModelFallback(f, 'nvidia', [
+      'deepseek-ai/deepseek-v3.1',
+      'meta/llama-3.3-70b-instruct',
+    ]);
+    const req = buildAiChat('nvidia', 'k', 's', 'b');
+    const r = await call(req.url, req.init as unknown as Record<string, unknown>);
+    expect(r.ok).toBe(true);
+    expect(r.model).toBe('meta/llama-3.3-70b-instruct');
+    expect(asked).toEqual(['deepseek-ai/deepseek-v3.1', 'meta/llama-3.3-70b-instruct']);
+  });
+
+  it('reads the JSON after a model thinks aloud', () => {
+    const answer = {
+      choices: [
+        { message: { content: '<think>the balance is {maybe} 100</think>\n{"readings":[]}' } },
+      ],
+    };
+    expect(aiJson('nvidia', answer)).toEqual({ readings: [] });
   });
 });

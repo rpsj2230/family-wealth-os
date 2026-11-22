@@ -174,6 +174,11 @@ test.describe('AI keys in Settings (public sample)', () => {
     ]);
     await expect(item(page, 'Google Gemini').getByText('Switched off')).toHaveCount(0);
     await expect(page.getByText('nvapi-sample-key-123456')).toHaveCount(0);
+    // each key says which models it asks, NVIDIA's strongest first
+    await expect(item(page, 'NVIDIA (build.nvidia.com)').getByTestId('aikey-models')).toContainText(
+      'Strongest first: DeepSeek',
+    );
+    await expect(item(page, 'Groq').getByTestId('aikey-models')).toContainText('Llama 3.3 70B');
     await expect(page.getByText('AIza-sample-key-123456')).toHaveCount(0);
     await expect(page.locator('input[value*="AIza"]')).toHaveCount(0);
     await expect(item(page, 'Google Gemini').getByText('Fallback 3')).toBeVisible();

@@ -505,7 +505,11 @@ export function aiJson(provider: AiProvider, json: unknown): unknown {
 
 /** JSON from a model's text: plain, inside a code fence, or with a sentence before or after it. Null when there is none. */
 export function parseJsonLoosely(content: string): unknown {
-  const t = content.replace(/^```(?:json)?|```$/g, '').trim();
+  // a reasoning model may think aloud first (<think>…</think>): only what follows is the answer
+  const t = content
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/^```(?:json)?|```$/g, '')
+    .trim();
   try {
     return JSON.parse(t);
   } catch {

@@ -28,3 +28,14 @@ export const PROVIDER_SHORT: Record<AiProvider, string> = {
 
 export const isAiProvider = (v: unknown): v is AiProvider =>
   typeof v === 'string' && (AI_PROVIDERS as readonly string[]).includes(v);
+
+/** Which models a key's questions go to, in a few words for its card in Settings (the exact list comes from the key's own models). */
+export const MODEL_ORDER: Record<AiProvider, string> = {
+  anthropic: 'Claude Haiku (the cheapest current Claude; others if it is missing)',
+  openrouter:
+    'Free models only, larger first (Llama 3.3 70B, GPT-OSS 120B, Qwen, DeepSeek…); the next when one is busy',
+  groq: 'Llama 3.3 70B first, then GPT-OSS 120B, Llama 4 and smaller ones',
+  gemini: 'The newest stable Gemini Flash, then older Flash models',
+  nvidia:
+    'Strongest first: DeepSeek V3.x, Kimi K2, Llama 4 Maverick, Qwen3 235B, Mistral Large, then Llama 3.3 70B and Nemotron Super; the next when one is slow or busy',
+};

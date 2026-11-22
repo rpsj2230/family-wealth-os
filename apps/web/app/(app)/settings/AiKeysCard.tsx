@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition, type FormEvent } from 'react';
 import type { AiProvider } from '@fwos/ingest';
 // the provider names only: importing the whole package would put its readers in the browser bundle
-import { AI_PROVIDERS, PROVIDER_NAME } from '@fwos/ingest/src/ai-providers';
+import { AI_PROVIDERS, MODEL_ORDER, PROVIDER_NAME } from '@fwos/ingest/src/ai-providers';
 import {
   inOrder,
   moveKey,
@@ -272,6 +272,9 @@ function AiKeysPanel({
                   </button>
                 </div>
                 <p className={`aikey-status small ${use.tone}`}>{use.text}</p>
+                <p className="aikey-models muted small" data-testid="aikey-models">
+                  Models: {MODEL_ORDER[k.provider]}
+                </p>
                 {last && <p className={`aikey-status small ${last.tone}`}>{last.text}</p>}
                 <div className="aikey-actions">
                   <button

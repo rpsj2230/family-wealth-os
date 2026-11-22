@@ -5,8 +5,8 @@
  * injected `fetch`); both return plain steps and never include a key.
  */
 import { callAi, scrubKey, type AiAttempt, type AiChain } from './ai-chain';
-import { aiErrorHint, probeModels, realFetch, type AiFetch } from './ai-models';
-import { PROVIDER_NAME } from './ai-providers';
+import { MANY_MODELS, aiErrorHint, probeModels, realFetch, type AiFetch } from './ai-models';
+import { PROVIDER_NAME, PROVIDER_SHORT } from './ai-providers';
 import { prepareAi, type AiLimits } from './ai-runtime';
 import {
   buildAiRequest,
@@ -57,17 +57,21 @@ export async function testAiConnection(args: {
   });
   steps.push({ ok: true, text: `A ${PROVIDER_NAME[args.provider]} key is saved.` });
   const rt = await prepareAi(args.provider, args.key, args.limits, f);
-  if (args.provider === 'openrouter') {
+  if (MANY_MODELS.has(args.provider)) {
+    const free = args.provider === 'openrouter' ? 'free ' : '';
     if (rt.models.length === 0) {
       steps.push({
         ok: false,
-        text: 'OpenRouter listed no free model for this key. Check the key at openrouter.ai/keys.',
+        text:
+          args.provider === 'openrouter'
+            ? 'OpenRouter listed no free model for this key. Check the key at openrouter.ai/keys.'
+            : `${PROVIDER_SHORT[args.provider]} listed no chat model for this key. ${aiErrorHint(args.provider, 401, '') ?? ''}`.trim(),
       });
       return done(false, null);
     }
     steps.push({
       ok: true,
-      text: `${rt.models.length} free models are available; they are tried in this order: ${rt.models.slice(0, 4).join(', ')}${rt.models.length > 4 ? ', …' : ''}.`,
+      text: `${rt.models.length} ${free}models are available; they are tried in this order${args.provider === 'nvidia' ? ' (strongest first)' : ''}: ${rt.models.slice(0, 4).join(', ')}${rt.models.length > 4 ? ', …' : ''}.`,
     });
   } else if (!rt.model) {
     const probes = await probeModels(

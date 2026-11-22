@@ -5,6 +5,7 @@
  */
 import type { AiProvider } from './bank-email';
 import {
+  MANY_MODELS,
   modelsRequest,
   rankModels,
   realFetch,
@@ -43,7 +44,7 @@ export async function prepareAi(
 ): Promise<AiRuntime> {
   const listMs = limits.listMs ?? 20_000;
   const callMs = limits.callMs ?? 60_000;
-  if (provider === 'openrouter') {
+  if (MANY_MODELS.has(provider)) {
     let models: string[] = [];
     try {
       const req = modelsRequest(provider, key);

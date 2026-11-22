@@ -69,13 +69,11 @@ export async function setDigestPause(_p: FormResult | null, f: FormData): Promis
   const resume = period === 'resume';
   if (!resume && !isPausePeriod(period)) return { ok: false, message: 'Choose how long to pause.' };
   const until = resume ? null : pausedUntilFor(singaporeToday(), period as PausePeriod);
-  const { error } = await supabase
-    .from('digest_settings')
-    .upsert({
-      household_id: householdId,
-      paused_until: until,
-      updated_at: new Date().toISOString(),
-    });
+  const { error } = await supabase.from('digest_settings').upsert({
+    household_id: householdId,
+    paused_until: until,
+    updated_at: new Date().toISOString(),
+  });
   if (error)
     return {
       ok: false,
@@ -282,8 +280,12 @@ export async function testAiKey(provider: string): Promise<AiTestState> {
     provider,
     key: saved.key,
     today: new Date().toISOString().slice(0, 10),
-    // the page waits for this: keep it well inside the time the host allows
-    limits: { listMs: 12_000, callMs: 15_000, tries: 3 },
+    // the page waits for this: keep it well inside the time the host allows (60 s). NVIDIA's free service queues requests, so each of
+    // its models gets longer and two are tried; the jobs allow a minute each and try more
+    limits:
+      provider === 'nvidia'
+        ? { listMs: 10_000, callMs: 22_000, tries: 2 }
+        : { listMs: 12_000, callMs: 15_000, tries: 3 },
   });
   await recordAiTest(
     supabase as unknown as SupabaseClient,
