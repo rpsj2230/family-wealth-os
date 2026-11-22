@@ -19,8 +19,19 @@ if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !SMTP_USER || !SMTP_APP_PASSW
 const db = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
   auth: { persistSession: false },
 });
-// links go to the custom domain while it is still this site, else to the project's own Vercel address (it outlives any domain)
-const live = await liveAppUrl(APP_URL);
+// links go to the site's address on file (Settings → Connections, the one place it is kept), or APP_URL when a run gives one; while
+// neither answers as this site, to the project's own Vercel address (it outlives any domain)
+const onFile = await db
+  .from('mail_job_timer')
+  .select('site_url')
+  .not('site_url', 'is', null)
+  .limit(1)
+  .maybeSingle()
+  .then(
+    (r) => (r.data as { site_url: string } | null)?.site_url ?? null,
+    () => null,
+  );
+const live = await liveAppUrl(APP_URL || onFile);
 if (live.skipped.length)
   console.log(`Links: ${live.skipped.join(', ')} did not answer as this site; using ${live.url}`);
 const flag = (k: string) => ['1', 'true'].includes(String(process.env[k] ?? '').toLowerCase());

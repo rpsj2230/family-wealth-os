@@ -27,8 +27,8 @@ jobs:
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       SMTP_USER: ${{ secrets.SMTP_USER }}
       SMTP_APP_PASSWORD: ${{ secrets.SMTP_APP_PASSWORD }}
-      # links in the e-mails: the custom domain while it is still this site, else the Vercel address (added automatically)
-      APP_URL: https://wealth.rupash.indevs.in
+      # links in the e-mails: the site's address kept in the app (Settings → Connections → This app's web address), else the Vercel
+      # address. Nothing here changes with the domain.
       DIGEST_TEST: ${{ inputs.test }}
       INACTIVITY_DRY_RUN: ${{ inputs.inactivity_dry_run }}
     steps:

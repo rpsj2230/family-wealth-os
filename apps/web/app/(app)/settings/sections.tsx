@@ -482,9 +482,12 @@ export function ConnectionsSection({
   gsheet,
   gmail,
   mailJob,
+  siteAddress,
   demoTest,
   demo = false,
 }: {
+  /** the site's own web address, in one place (left out in the demo unless given) */
+  siteAddress?: ReactNode;
   /** the card that starts the bank-mail job on time (left out in the demo) */
   mailJob?: ReactNode;
   /** the Gmail fund-statements scan: its state in one line */
@@ -531,6 +534,7 @@ export function ConnectionsSection({
         <InboxLabelForm label={ai.label} />
       </section>
 
+      {siteAddress}
       {mailJob}
 
       {gmail && <GmailConnection model={gmail} base={demo ? '/demo/import' : '/import'} />}

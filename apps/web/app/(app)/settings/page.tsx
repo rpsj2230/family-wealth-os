@@ -34,6 +34,7 @@ import { loadContext } from '@/lib/data';
 import { loadGmailModel } from '@/lib/gmail-statements-data';
 import { toMailJobStatus } from '@/lib/mail-job';
 import { MailJobCard } from './MailJobCard';
+import { SiteAddressCard } from './SiteAddressCard';
 import { confirmedGroups } from '@/lib/settings-fields';
 import { setSetupItemOff } from './actions';
 import { SETTINGS_TABS, settingsTabOf, todoByTab } from '@/lib/settings-tabs';
@@ -251,7 +252,7 @@ async function ConnectionsTab({
   householdId: string;
   canEdit: boolean;
 }) {
-  const [integ, aiKeys, sources, gsheet, mailJob] = await Promise.all([
+  const [integ, aiKeys, sources, gsheet, mailJob, siteUrl] = await Promise.all([
     db.from('integration_settings').select('inbox_label').maybeSingle(),
     db
       .from('ai_keys')
@@ -262,6 +263,8 @@ async function ConnectionsTab({
     db.from('rate_sources').select('id, bank, url, kind, last_run_on, last_result').order('bank'),
     loadSheetSyncInfo(db as unknown as Parameters<typeof loadSheetSyncInfo>[0]),
     db.rpc('mail_job_status', { p_household: householdId }),
+    // the site's own address, in one place (migration 20261122000100); null before it is applied
+    db.rpc('site_url_of', { p_household: householdId }),
   ]);
   const gmail = await loadGmailModel(
     db as unknown as Parameters<typeof loadGmailModel>[0],
@@ -328,6 +331,12 @@ async function ConnectionsTab({
         sources={rows}
         gsheet={gsheet}
         gmail={gmail}
+        siteAddress={
+          <SiteAddressCard
+            current={typeof siteUrl.data === 'string' ? siteUrl.data : null}
+            canEdit={canEdit}
+          />
+        }
         mailJob={
           <MailJobCard
             status={toMailJobStatus(((mailJob.data ?? []) as Record<string, unknown>[])[0] ?? null)}

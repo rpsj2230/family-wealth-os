@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { SiteAddressCard } from '@/app/(app)/settings/SiteAddressCard';
 import { Suspense } from 'react';
 import { DEFAULT_CONFIG, EMPTY_PROFILE, RULES } from '@fwos/core';
 import { PageHead } from '@/components/PageHead';
@@ -218,6 +219,7 @@ export default async function DemoSettings({
           )}
           {tab === 'connections' && (
             <ConnectionsSection
+              siteAddress={<SiteAddressCard current="https://wealth.example.com" canEdit={false} />}
               ai={{ keys: DEMO_AI_KEYS, label: 'FWOS/Inbox' }}
               demo
               gsheet={DEMO_SYNC_INFO}

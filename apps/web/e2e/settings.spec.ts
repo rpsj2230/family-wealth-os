@@ -158,6 +158,22 @@ test.describe('Settings (public sample)', () => {
     expect(await overflow(page)).toBeLessThanOrEqual(0);
   });
 
+  test('connections: the app’s web address is kept in one place, with the steps for a new domain', async ({
+    page,
+  }) => {
+    await page.goto('/demo/settings?tab=connections');
+    const card = page.locator('#site-address');
+    await expect(card.getByRole('heading', { name: 'This app’s web address' })).toBeVisible();
+    await expect(card.getByTestId('site-address-now')).toContainText('https://wealth.example.com');
+    // the public sample cannot change it
+    await expect(card.getByRole('button', { name: 'Save the address' })).toHaveCount(0);
+    await card.getByText('Moving to a new domain: the steps outside the app').click();
+    for (const step of ['Vercel', 'Supabase', 'Nothing in GitHub or in the code needs to change'])
+      await expect(card).toContainText(step);
+    await expect(card).toContainText('https://wealth.example.com/**');
+    expect(await overflow(page)).toBeLessThanOrEqual(1);
+  });
+
   test('connections: the AI keys are write-only', async ({ page }) => {
     await page.goto('/demo/settings?tab=connections');
     const key = page.getByLabel(/^API key/);
