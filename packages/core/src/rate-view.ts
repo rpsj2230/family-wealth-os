@@ -285,7 +285,7 @@ export function sourceStatus(
       health: 'bad',
       headline: 'Not read: no AI key is switched on.',
       fix: {
-        text: 'Add an Anthropic, OpenRouter, Groq or Gemini key, or switch a saved one on, then run the refresh again.',
+        text: 'Add an Anthropic, OpenRouter, Groq, Gemini or NVIDIA key, or switch a saved one on, then run the refresh again.',
         href: '/settings#email',
         hrefLabel: 'Open the AI keys in Settings',
       },

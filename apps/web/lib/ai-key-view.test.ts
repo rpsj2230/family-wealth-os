@@ -79,12 +79,13 @@ describe('renumbered and unusedProviders', () => {
     ]);
   });
   it('offers only the services without a key, in the usual order', () => {
-    expect(unusedProviders(AI_PROVIDERS, three)).toEqual(['gemini']);
+    expect(unusedProviders(AI_PROVIDERS, three)).toEqual(['gemini', 'nvidia']);
     expect(unusedProviders(AI_PROVIDERS, [])).toEqual([
       'anthropic',
       'openrouter',
       'groq',
       'gemini',
+      'nvidia',
     ]);
   });
 });

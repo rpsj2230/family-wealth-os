@@ -141,7 +141,7 @@ function checklist(f: SetupFacts): SetupItem[] {
             : `${f.aiKeysOn} keys are switched on, tried in the order you chose; the next one answers when one fails.`
           : f.aiKeysTotal > 0
             ? `${f.aiKeysTotal === 1 ? 'The saved key is' : `All ${f.aiKeysTotal} saved keys are`} switched off. Switch one on so the app can read PDF statements and unfamiliar e-mails.`
-            : 'Lets the app read PDF statements and unfamiliar e-mails. An Anthropic (Claude Haiku) key, or a free OpenRouter, Groq or Gemini key, is enough; add a second as a fallback.',
+            : 'Lets the app read PDF statements and unfamiliar e-mails. An Anthropic (Claude Haiku) key, or a free OpenRouter, Groq, Gemini or NVIDIA key, is enough; add a second as a fallback.',
     },
     {
       key: 'gmail',

@@ -257,7 +257,7 @@ export const productsOfKinds = (kinds: readonly DocKind[]): Product[] => {
 };
 
 const NO_KEY_REASON =
-  'Not read: no AI key is switched on. Add an Anthropic, OpenRouter, Groq or Gemini key, or switch one on, in Settings > Connections.';
+  'Not read: no AI key is switched on. Add an Anthropic, OpenRouter, Groq, Gemini or NVIDIA key, or switch one on, in Settings > Connections.';
 
 /** "interest-rates.pdf" or the host: a document's name in the "where from" note. */
 const docName = (url: string): string => {

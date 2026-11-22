@@ -329,3 +329,66 @@ describe('Anthropic provider', () => {
     expect(aiErrorHint('anthropic', 529, '')).toContain('busy');
   });
 });
+
+describe('NVIDIA (build.nvidia.com)', () => {
+  it('asks its OpenAI-style API with the key as a bearer token, JSON asked for in words', () => {
+    const r = buildAiChat(
+      'nvidia',
+      'nvapi-test',
+      'Read this.',
+      'Balance 100',
+      'meta/llama-3.3-70b-instruct',
+    );
+    expect(r.url).toBe('https://integrate.api.nvidia.com/v1/chat/completions');
+    expect(r.init.headers.authorization).toBe('Bearer nvapi-test');
+    const body = JSON.parse(r.init.body);
+    expect(body.model).toBe('meta/llama-3.3-70b-instruct');
+    expect(body.temperature).toBe(0);
+    expect(body.messages[0].content).toMatch(/one JSON object only/);
+    expect(body.response_format).toBeUndefined();
+    // without a chosen model, the built-in one
+    expect(JSON.parse(buildAiChat('nvidia', 'k', 's', 'b').init.body).model).toBe(
+      'meta/llama-3.3-70b-instruct',
+    );
+    const m = modelsRequest('nvidia', 'nvapi-test');
+    expect(m.url).toBe('https://integrate.api.nvidia.com/v1/models');
+    expect(m.init.headers.authorization).toBe('Bearer nvapi-test');
+  });
+
+  it('reads the answer the OpenAI way', () => {
+    const answer = { choices: [{ message: { content: '{"readings":[]}' } }] };
+    expect(aiJson('nvidia', answer)).toEqual({ readings: [] });
+  });
+
+  it('ranks general chat models first and leaves out embedding, safety, vision and speech models', () => {
+    const list = {
+      data: [
+        { id: 'nvidia/nv-embedqa-e5-v5' },
+        { id: 'meta/llama-guard-4-12b' },
+        { id: 'nvidia/llama-3.2-nv-rerankqa-1b-v2' },
+        { id: 'microsoft/phi-3.5-vision-instruct' },
+        { id: 'meta/llama-3.1-8b-instruct' },
+        { id: 'deepseek-ai/deepseek-v3.1' },
+        { id: 'meta/llama-3.3-70b-instruct' },
+        { id: 'nvidia/llama-3.3-nemotron-super-49b-v1.5' },
+      ],
+    };
+    const ranked = rankModels('nvidia', list);
+    expect(ranked.slice(0, 2)).toEqual([
+      'meta/llama-3.3-70b-instruct',
+      'nvidia/llama-3.3-nemotron-super-49b-v1.5',
+    ]);
+    expect(ranked).toContain('meta/llama-3.1-8b-instruct');
+    for (const gone of ['embed', 'guard', 'rerank', 'vision'])
+      expect(
+        ranked.some((id) => id.includes(gone)),
+        gone,
+      ).toBe(false);
+  });
+
+  it('says how to fix a refused key or used-up credits', () => {
+    expect(aiErrorHint('nvidia', 401, '')).toMatch(/build\.nvidia\.com.*nvapi-/);
+    expect(aiErrorHint('nvidia', 402, '')).toMatch(/credits/);
+    expect(aiErrorHint('nvidia', 429, '')).toMatch(/limit/);
+  });
+});

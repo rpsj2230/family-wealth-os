@@ -339,7 +339,11 @@ export function redactForAi(s: string): string {
     .replace(/\b(?:\d[ -]?){12,}\d\b/g, '[number]');
 }
 
-export type AiProvider = 'anthropic' | 'groq' | 'gemini' | 'openrouter';
+export type AiProvider = 'anthropic' | 'groq' | 'gemini' | 'openrouter' | 'nvidia';
+
+/** NVIDIA's hosted models (build.nvidia.com): an OpenAI-style API with a free developer allowance; keys start with nvapi-. */
+export const NVIDIA_API = 'https://integrate.api.nvidia.com/v1';
+export const NVIDIA_MODEL = 'meta/llama-3.3-70b-instruct';
 
 /** The Claude model used for readings: the cheapest current one is plenty for reading a page or an alert (Anthropic Messages API). */
 export const ANTHROPIC_MODEL = 'claude-haiku-5-5';
@@ -415,6 +419,31 @@ export function buildAiChat(
           model: model ?? 'meta-llama/llama-3.3-70b-instruct:free',
           temperature: 0,
           // not every free model supports a JSON response mode, so JSON is asked for in words and checked on arrival
+          messages: [
+            {
+              role: 'system',
+              content: `${system}\nReply with one JSON object only: no commentary, no code fence.`,
+            },
+            { role: 'user', content: body },
+          ],
+        }),
+      },
+    };
+  if (provider === 'nvidia')
+    return {
+      url: `${NVIDIA_API}/chat/completions`,
+      init: {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'application/json',
+          authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: model ?? NVIDIA_MODEL,
+          temperature: 0,
+          max_tokens: 4096,
+          // not every model there has a JSON response mode, so JSON is asked for in words and checked on arrival (as OpenRouter)
           messages: [
             {
               role: 'system',

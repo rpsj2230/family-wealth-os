@@ -140,6 +140,7 @@ test.describe('AI keys in Settings (public sample)', () => {
     await expect(page.getByLabel('AI service').locator('option')).toHaveText([
       'Groq',
       'Google Gemini',
+      'NVIDIA (build.nvidia.com)',
     ]);
   });
 
@@ -148,13 +149,20 @@ test.describe('AI keys in Settings (public sample)', () => {
   }) => {
     await page.goto(URL);
     const service = page.getByLabel('AI service');
-    await expect(service.locator('option')).toHaveText(['Google Gemini']);
+    await expect(service.locator('option')).toHaveText([
+      'Google Gemini',
+      'NVIDIA (build.nvidia.com)',
+    ]);
     const key = page.getByLabel(/^API key/);
     await expect(key).toHaveAttribute('type', 'password');
     await expect(key).toHaveValue('');
     await key.fill('AIza-sample-key-123456');
     await page.getByRole('button', { name: 'Add key' }).click();
     await expect(page.getByText('Saved (sample: nothing is stored).')).toBeVisible();
+    // NVIDIA is the one service left
+    await expect(service.locator('option')).toHaveText(['NVIDIA (build.nvidia.com)']);
+    await key.fill('nvapi-sample-key-123456');
+    await page.getByRole('button', { name: 'Add key' }).click();
     await expect(key).toHaveCount(0); // every service has a key now, so the form is gone
     await expect(page.getByText('Every service already has a key.')).toBeVisible();
     expect(await order(page)).toEqual([
@@ -162,8 +170,10 @@ test.describe('AI keys in Settings (public sample)', () => {
       'OpenRouter (free models)',
       'Groq',
       'Google Gemini',
+      'NVIDIA (build.nvidia.com)',
     ]);
     await expect(item(page, 'Google Gemini').getByText('Switched off')).toHaveCount(0);
+    await expect(page.getByText('nvapi-sample-key-123456')).toHaveCount(0);
     await expect(page.getByText('AIza-sample-key-123456')).toHaveCount(0);
     await expect(page.locator('input[value*="AIza"]')).toHaveCount(0);
     await expect(item(page, 'Google Gemini').getByText('Fallback 3')).toBeVisible();

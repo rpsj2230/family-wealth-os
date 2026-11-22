@@ -57,6 +57,7 @@ const DEMO_MODEL: Record<AiProvider, string> = {
   openrouter: 'meta-llama/llama-3.3-70b-instruct:free',
   groq: 'llama-3.3-70b-versatile',
   gemini: 'gemini-2.5-flash',
+  nvidia: 'meta/llama-3.3-70b-instruct',
 };
 
 const NO_CREDIT =

@@ -49,7 +49,7 @@ export function usageFromResponse(provider: AiProvider, json: unknown): AiTokens
       cacheWrite: 0,
     };
   }
-  // OpenAI-style answers (OpenRouter, Groq)
+  // OpenAI-style answers (OpenRouter, Groq, NVIDIA)
   const u = obj(j.usage);
   if (Object.keys(u).length === 0) return null;
   const cached = n(obj(u.prompt_tokens_details).cached_tokens);

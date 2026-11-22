@@ -3,7 +3,13 @@
  * which models the key can use and picks the best available one, falling back to a built-in name only when the list cannot be read.
  * Pure: the worker supplies `fetch`.
  */
-import { ANTHROPIC_VERSION, buildAiChat, parseJsonLoosely, type AiProvider } from './bank-email';
+import {
+  ANTHROPIC_VERSION,
+  NVIDIA_API,
+  buildAiChat,
+  parseJsonLoosely,
+  type AiProvider,
+} from './bank-email';
 
 export interface ModelsHttp {
   url: string;
@@ -22,6 +28,11 @@ export function modelsRequest(provider: AiProvider, apiKey: string): ModelsHttp 
   if (provider === 'openrouter')
     return {
       url: 'https://openrouter.ai/api/v1/models',
+      init: { method: 'GET', headers: { authorization: `Bearer ${apiKey}` } },
+    };
+  if (provider === 'nvidia')
+    return {
+      url: `${NVIDIA_API}/models`,
       init: { method: 'GET', headers: { authorization: `Bearer ${apiKey}` } },
     };
   return provider === 'groq'
@@ -70,6 +81,19 @@ const PREFER: Record<AiProvider, RegExp[]> = {
     /^llama-3\.1-8b-instant$/,
     /^llama/,
   ],
+  // general instruction-tuned chat models first; reasoning models (slow, "thinking" before the JSON) and small ones last
+  nvidia: [
+    /^meta\/llama-3\.3-70b-instruct$/,
+    /^nvidia\/llama-3\.3-nemotron-super-49b/,
+    /^meta\/llama-4-(maverick|scout)/,
+    /^mistralai\/mistral-(medium|small|large)/,
+    /^qwen\/qwen(2\.5|3)-.*(72b|32b|235b)/,
+    /^meta\/llama-3\.1-(70b|405b)-instruct$/,
+    /^deepseek-ai\/deepseek-v3/,
+    /^google\/gemma-3-27b/,
+    /^meta\/llama-3\.1-8b-instruct$/,
+    /^meta\/llama/,
+  ],
   gemini: [
     /^gemini-2\.5-flash$/,
     /^gemini-flash-latest$/,
@@ -117,6 +141,16 @@ function modelNames(provider: AiProvider, listJson: unknown): string[] {
       String(m.id ?? ''),
     );
   if (provider === 'openrouter') return openRouterFree(listJson);
+  if (provider === 'nvidia')
+    // the catalogue also holds embedding, ranking, safety, vision and speech models: chat models only
+    return ((listJson as { data?: { id?: string }[] } | null)?.data ?? [])
+      .map((m) => String(m.id ?? ''))
+      .filter(
+        (id) =>
+          !/(embed|rerank|retriev|guard|safety|reward|vision|-vl\b|vlm|parse|clip|ocr|asr|tts|riva|nemoretriever|cosmos|kosmos|fuyu|neva|paligemma|deplot|streampetr|bge|nv-embed)/i.test(
+            id,
+          ),
+      );
   if (provider === 'groq') {
     const d = (listJson as { data?: { id?: string; active?: boolean }[] } | null)?.data;
     return (d ?? []).filter((m) => m.active !== false).map((m) => String(m.id ?? ''));
@@ -281,6 +315,12 @@ export function aiErrorHint(provider: AiProvider, status: number, body: string):
     return 'OpenRouter refused the key. Create a key at openrouter.ai/keys and save it in Settings > Bank emails and AI.';
   if (provider === 'openrouter' && (status === 402 || status === 429 || status === 503))
     return 'The free models are busy or the free daily limit is used up. They are tried one after another; try again later, or add a small credit on openrouter.ai to raise the limit.';
+  if (provider === 'nvidia' && (status === 401 || status === 403))
+    return 'NVIDIA refused the key. Create a key at build.nvidia.com (sign in, then "Get API Key"; it starts with nvapi-) and save it in Settings > Bank emails and AI.';
+  if (provider === 'nvidia' && (status === 402 || /credit/.test(b)))
+    return 'The free NVIDIA credits on this account are used up. Add credits on build.nvidia.com, or let another key in Settings take over.';
+  if (provider === 'nvidia' && status === 429)
+    return 'NVIDIA’s free limit (requests per minute) was reached for a moment; the job slows down and tries again, or another key takes over.';
   if (status === 403 && /free tier|billing/.test(b))
     return provider === 'gemini'
       ? 'This Gemini key belongs to a Google project that has no free tier. Create a new key in Google AI Studio (aistudio.google.com, "Create API key" in a new project), or use a free Groq key (console.groq.com), and save it in Settings > Bank emails and AI.'

@@ -18,6 +18,7 @@ const PROVIDER: Record<string, string> = {
   openrouter: 'OpenRouter',
   groq: 'Groq',
   gemini: 'Gemini',
+  nvidia: 'NVIDIA',
 };
 
 function Money({ usd, inr, unpriced = 0 }: { usd: number; inr: number; unpriced?: number }) {
@@ -286,8 +287,8 @@ export function CostView({
             <li>
               No price is set for <strong>{s.unpricedModels.join(', ')}</strong>, so those calls
               show tokens but no money. Add a line under{' '}
-              <Link href={priceHint}>Settings → AI prices</Link>. Free tiers (Groq, Gemini) are not
-              charged; set their price to 0.
+              <Link href={priceHint}>Settings → AI prices</Link>. Free tiers (Groq, Gemini, NVIDIA)
+              are not charged; set their price to 0.
             </li>
           )}
           <li>

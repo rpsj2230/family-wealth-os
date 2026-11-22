@@ -516,10 +516,10 @@ export function ConnectionsSection({
           Balance alerts from a bank’s own address are read by fixed rules and need no key. To read
           PDF statements and unfamiliar e-mails and the bank rate pages, add an Anthropic key
           (Claude Haiku: the most reliable; pay per use, a few dollars of credit lasts years at this
-          volume) or a free key from OpenRouter, Groq or Google AI Studio (Gemini). You can keep
-          several and put them in order, so that another takes over when one fails. Account numbers
-          are removed before any text is sent. See what the reader did in the{' '}
-          <Link href="/inbox">bank e-mail inbox</Link>.
+          volume) or a free key from OpenRouter, Groq, Google AI Studio (Gemini) or NVIDIA
+          (build.nvidia.com). You can keep several and put them in order, so that another takes over
+          when one fails. Account numbers are removed before any text is sent. See what the reader
+          did in the <Link href="/inbox">bank e-mail inbox</Link>.
         </p>
         {demo ? <AiKeysSample initial={ai.keys} /> : <AiKeys keys={ai.keys} />}
         <h4>Gmail label for forwarded bank e-mails</h4>
