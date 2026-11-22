@@ -71,7 +71,7 @@ export async function testAiConnection(args: {
     }
     steps.push({
       ok: true,
-      text: `${rt.models.length} ${free}models are available; they are tried in this order${args.provider === 'nvidia' ? ' (strongest first)' : ''}: ${rt.models.slice(0, 4).join(', ')}${rt.models.length > 4 ? ', …' : ''}.`,
+      text: `${rt.models.length} ${free}models are available; they are tried in this order${args.provider === 'nvidia' ? ' (strongest first; the first three are asked at once)' : ''}: ${rt.models.slice(0, 4).join(', ')}${rt.models.length > 4 ? ', …' : ''}.`,
     });
   } else if (!rt.model) {
     const probes = await probeModels(

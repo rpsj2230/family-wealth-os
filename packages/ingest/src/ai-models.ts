@@ -119,6 +119,10 @@ const PREFER: Record<AiProvider, RegExp[]> = {
     /^gemini-/,
   ],
 };
+/** NVIDIA catalogue entries that are not chat models (embedding, ranking, safety, vision, speech, code completion, entity tagging…). */
+const NVIDIA_NOT_CHAT =
+  /(embed|rerank|retriev|guard|safety|reward|vision|-vl\b|vlm|parse|clip|ocr|asr|tts|riva|cosmos|kosmos|fuyu|neva|paligemma|deplot|streampetr|bge|starcoder|santacoder|codegemma|codellama|gliner|pii|deberta|\bbert|topic-control|jailbreak|translat|canary|parakeet|whisper|-base\b|nemoretriever)/i;
+
 /** Models that cannot answer a text question with JSON. */
 const NOT_CHAT =
   /(whisper|tts|guard|embed|image|audio|live|transcri|moderation|imagen|veo|robotics|computer-use|preview|exp)/i;
@@ -176,15 +180,10 @@ function modelNames(provider: AiProvider, listJson: unknown): string[] {
     );
   if (provider === 'openrouter') return openRouterFree(listJson);
   if (provider === 'nvidia')
-    // the catalogue also holds embedding, ranking, safety, vision and speech models: chat models only
+    // the catalogue also holds embedding, ranking, safety, vision, speech, code-completion and entity (PII) models: chat models only
     return ((listJson as { data?: { id?: string }[] } | null)?.data ?? [])
       .map((m) => String(m.id ?? ''))
-      .filter(
-        (id) =>
-          !/(embed|rerank|retriev|guard|safety|reward|vision|-vl\b|vlm|parse|clip|ocr|asr|tts|riva|nemoretriever|cosmos|kosmos|fuyu|neva|paligemma|deplot|streampetr|bge|nv-embed)/i.test(
-            id,
-          ),
-      );
+      .filter((id) => !NVIDIA_NOT_CHAT.test(id));
   if (provider === 'groq') {
     const d = (listJson as { data?: { id?: string; active?: boolean }[] } | null)?.data;
     return (d ?? []).filter((m) => m.active !== false).map((m) => String(m.id ?? ''));
@@ -205,6 +204,15 @@ const version = (n: string) => Number(/^gemini-(\d+(?:\.\d+)?)-/.exec(n)?.[1] ??
  * Usable models, best first. A provider can list a model its key may no longer call (Gemini lists retired models that answer
  * 404 "no longer available to new users"), so the caller tries these in order (see `resolveWorkingModel`).
  */
+/** How likely an NVIDIA model is to read well: instruction-tuned chat models first, then by size (total parameters, e.g. 70b, 1t). */
+function nvidiaScore(id: string): number {
+  const chat = /(instruct|chat|-it\b|-it-|preview|thinking)/i.test(id) ? 1e6 : 0;
+  const sizes = [...id.toLowerCase().matchAll(/(\d+(?:\.\d+)?)([bt])(?![a-z])/g)].map(
+    (m) => Number(m[1]) * (m[2] === 't' ? 1000 : 1),
+  );
+  return chat + (sizes.length ? Math.max(...sizes) : 0);
+}
+
 export function rankModels(provider: AiProvider, listJson: unknown): string[] {
   const usable = modelNames(provider, listJson).filter(
     (n) => n && (provider === 'openrouter' || provider === 'nvidia' || !NOT_CHAT.test(n)),
@@ -226,7 +234,11 @@ export function rankModels(provider: AiProvider, listJson: unknown): string[] {
         .forEach(add);
   }
   for (const re of PREFER[provider]) usable.filter((n) => re.test(n)).forEach(add);
-  usable.forEach(add);
+  // the rest: for NVIDIA instruction-tuned chat models first, then the larger (more parameters) first, not the catalogue's A-Z
+  (provider === 'nvidia'
+    ? [...usable].sort((a, b) => nvidiaScore(b) - nvidiaScore(a))
+    : usable
+  ).forEach(add);
   return out;
 }
 
@@ -418,11 +430,17 @@ export function withModelFallback(
   f: RawFetch,
   provider: AiProvider,
   models: string[],
-  opts: { maxTries?: number } = {},
+  opts: {
+    maxTries?: number;
+    /** until a model has answered in this run, ask this many of the first ones at once and keep the best that answers */
+    race?: number;
+  } = {},
 ): (u: string, init?: Record<string, unknown>) => Promise<Answer> {
-  // what this run has learned: a model that answered goes first next time, one the service refused (403/404) is not asked again
+  // what this run has learned: a model that answered goes first next time, one the service refused (403/404) is not asked again, and
+  // one that ran out of time is asked only after the others
   const worked: string[] = [];
   const refused = new Set<string>();
+  const slow = new Set<string>();
   return async (u, init) => {
     if (!MANY_MODELS.has(provider) || models.length === 0 || typeof init?.body !== 'string') {
       const r = await f(u, init);
@@ -432,26 +450,63 @@ export function withModelFallback(
     const body = JSON.parse(init.body) as Record<string, unknown>;
     const notes: string[] = [];
     let last: Answer | null = null;
+    const fresh = models.filter((m) => !worked.includes(m) && !refused.has(m));
     const order = [
       ...worked.filter((m) => models.includes(m)),
-      ...models.filter((m) => !worked.includes(m) && !refused.has(m)),
-    ];
-    for (const model of order.slice(0, opts.maxTries ?? 5)) {
+      ...fresh.filter((m) => !slow.has(m)),
+      ...fresh.filter((m) => slow.has(m)),
+    ].slice(0, opts.maxTries ?? 5);
+    const ask = async (
+      model: string,
+    ): Promise<{ model: string; a: Answer | null; note: string }> => {
       try {
         const r = await f(u, { ...init, body: JSON.stringify({ ...body, model }) });
         const t = await r.text();
-        if (r.ok && usableAnswer(t)) {
-          if (!worked.includes(model)) worked.unshift(model);
-          return answer(true, r.status, t, model);
-        }
+        if (r.ok && usableAnswer(t))
+          return { model, a: answer(true, r.status, t, model), note: '' };
         if (r.status === 403 || r.status === 404) refused.add(model);
-        notes.push(`${model}: ${r.ok ? 'no JSON answer' : r.status}`);
-        last = answer(false, r.ok ? 502 : r.status, t);
+        return {
+          model,
+          a: answer(false, r.ok ? 502 : r.status, t),
+          note: `${model}: ${r.ok ? 'no JSON answer' : r.status}`,
+        };
       } catch (e) {
-        notes.push(`${model}: ${(e as Error).message}`);
+        const err = e as Error;
+        if (
+          err.name === 'TimeoutError' ||
+          err.name === 'AbortError' ||
+          /timeout|aborted/i.test(err.message)
+        )
+          slow.add(model);
+        return { model, a: null, note: `${model}: ${err.message}` };
       }
+    };
+    const won = (r: { model: string; a: Answer | null }) => {
+      if (!worked.includes(r.model)) worked.unshift(r.model);
+      slow.delete(r.model);
+      return r.a!;
+    };
+    // nothing has answered yet in this run: the first few are asked at once (each with its own time limit), the best that answers wins
+    const race = worked.length === 0 ? Math.min(Math.max(1, opts.race ?? 1), order.length) : 1;
+    let next = 0;
+    if (race > 1) {
+      const results = await Promise.all(order.slice(0, race).map(ask));
+      const best = results.find((r) => r.a?.ok);
+      if (best) return won(best);
+      for (const r of results) {
+        notes.push(r.note);
+        if (r.a) last = r.a;
+      }
+      next = race;
     }
-    const status = last?.status ?? 503;
+    for (const model of order.slice(next)) {
+      const r = await ask(model);
+      if (r.a?.ok) return won(r);
+      notes.push(r.note);
+      if (r.a) last = r.a;
+    }
+    // nothing answered: a refusal's own status, else 504 when every model ran out of time
+    const status = last?.status ?? 504;
     const kind = provider === 'openrouter' ? 'free model' : 'model';
     return answer(false, status, `Every ${kind} tried failed (${notes.join('; ')}).`);
   };

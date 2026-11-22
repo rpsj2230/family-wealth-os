@@ -280,11 +280,11 @@ export async function testAiKey(provider: string): Promise<AiTestState> {
     provider,
     key: saved.key,
     today: new Date().toISOString().slice(0, 10),
-    // the page waits for this: keep it well inside the time the host allows (60 s). NVIDIA's free service queues requests, so each of
-    // its models gets longer and two are tried; the jobs allow a minute each and try more
+    // the page waits for this: keep it well inside the time the host allows (60 s). NVIDIA's free service queues requests and its
+    // strongest models are very large, so its first three are asked at once with 40 s each and the strongest that answers is kept
     limits:
       provider === 'nvidia'
-        ? { listMs: 10_000, callMs: 22_000, tries: 2 }
+        ? { listMs: 10_000, callMs: 40_000, tries: 3, race: 3 }
         : { listMs: 12_000, callMs: 15_000, tries: 3 },
   });
   await recordAiTest(

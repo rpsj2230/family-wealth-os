@@ -25,6 +25,8 @@ export interface AiLimits {
   callMs?: number;
   /** most free models tried for one question */
   tries?: number;
+  /** until a model has answered in a run, how many of the first ones are asked at once (NVIDIA: 3, the others 1) */
+  race?: number;
 }
 
 export interface AiRuntime {
@@ -56,7 +58,10 @@ export async function prepareAi(
     return {
       model: models[0] ?? null,
       models,
-      call: withModelFallback(timed(f, callMs), provider, models, { maxTries: limits.tries ?? 6 }),
+      call: withModelFallback(timed(f, callMs), provider, models, {
+        maxTries: limits.tries ?? 6,
+        race: limits.race ?? (provider === 'nvidia' ? 3 : 1),
+      }),
     };
   }
   const model = await resolveWorkingModel((u, i) => timed(f, listMs)(u, i as Init), provider, key);

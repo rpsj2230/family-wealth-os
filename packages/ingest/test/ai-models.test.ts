@@ -479,3 +479,96 @@ describe('the household’s chosen models first', () => {
     expect(ranked).not.toContain('baidu/ernie-5.5-flash-preview');
   });
 });
+
+describe('NVIDIA: the models a key really gets', () => {
+  it('leaves out code-completion and entity (PII) models, and ranks the rest by kind and size, not A to Z', () => {
+    const list = {
+      data: [
+        { id: 'mistralai/mistral-large-4-1t-a52b' },
+        { id: 'bigcode/starcoder2-15b' },
+        { id: 'fastino/gliner2-pii' },
+        { id: 'google/gemma-3-12b-it' },
+        { id: 'ibm/granite-3.3-8b-instruct' },
+        { id: 'writer/palmyra-fin-70b-32k' },
+        { id: 'microsoft/phi-4-mini-instruct' },
+      ],
+    };
+    const ranked = rankModels('nvidia', list);
+    expect(ranked).not.toContain('bigcode/starcoder2-15b');
+    expect(ranked).not.toContain('fastino/gliner2-pii');
+    expect(ranked.slice(0, 3)).toEqual([
+      'mistralai/mistral-large-4-1t-a52b',
+      'google/gemma-3-12b-it',
+      'ibm/granite-3.3-8b-instruct',
+    ]);
+  });
+});
+
+describe('NVIDIA: the first three at once, then what the run learned', () => {
+  type Reply = { delay: number; status?: number; timeout?: boolean };
+  const fake = (replies: Record<string, Reply>, asked: string[]) =>
+    (async (_u: string, init?: Record<string, unknown>) => {
+      const model = JSON.parse(String(init?.body)).model as string;
+      asked.push(model);
+      const r = replies[model] ?? { delay: 0 };
+      await new Promise((res) => setTimeout(res, r.delay));
+      if (r.timeout) {
+        const e = new Error('The operation was aborted due to timeout');
+        e.name = 'TimeoutError';
+        throw e;
+      }
+      const ok = (r.status ?? 200) === 200;
+      return new Response(
+        ok ? JSON.stringify({ choices: [{ message: { content: '{"readings":[]}' } }] }) : 'no',
+        { status: r.status ?? 200 },
+      );
+    }) as unknown as Parameters<typeof withModelFallback>[0];
+  const req = buildAiChat('nvidia', 'k', 's', 'b');
+  const ask = (call: ReturnType<typeof withModelFallback>) =>
+    call(req.url, req.init as unknown as Record<string, unknown>);
+
+  it('asks the first three together and keeps the strongest that answers, even if a weaker one is quicker', async () => {
+    const asked: string[] = [];
+    const call = withModelFallback(
+      fake({ a: { delay: 30 }, b: { delay: 5 }, c: { delay: 1 } }, asked),
+      'nvidia',
+      ['a', 'b', 'c', 'd'],
+      { race: 3, maxTries: 4 },
+    );
+    const r = await ask(call);
+    expect(r.ok).toBe(true);
+    expect(r.model).toBe('a');
+    expect([...asked].sort()).toEqual(['a', 'b', 'c']);
+    // once a model has answered, one question goes to one model
+    asked.length = 0;
+    await ask(call);
+    expect(asked).toEqual(['a']);
+  });
+
+  it('a model that ran out of time is asked last for the rest of the run', async () => {
+    const asked: string[] = [];
+    const call = withModelFallback(
+      fake({ a: { delay: 0, timeout: true }, b: { delay: 0 } }, asked),
+      'nvidia',
+      ['a', 'b'],
+      { race: 1, maxTries: 2 },
+    );
+    expect((await ask(call)).model).toBe('b');
+    asked.length = 0;
+    await ask(call);
+    expect(asked).toEqual(['b']);
+  });
+
+  it('says 504 when every model ran out of time', async () => {
+    const call = withModelFallback(
+      fake({ a: { delay: 0, timeout: true }, b: { delay: 0, timeout: true } }, []),
+      'nvidia',
+      ['a', 'b'],
+      { race: 2 },
+    );
+    const r = await ask(call);
+    expect(r.ok).toBe(false);
+    expect(r.status).toBe(504);
+    expect(await r.text()).toMatch(/Every model tried failed \(a: .*timeout; b: .*timeout\)/);
+  });
+});
