@@ -434,3 +434,48 @@ describe('NVIDIA: one question, several models', () => {
     expect(aiJson('nvidia', answer)).toEqual({ readings: [] });
   });
 });
+
+describe('the household’s chosen models first', () => {
+  it('NVIDIA: Nemotron 3 Ultra 550B, Mistral Large 4, Step 5 (a preview is kept), then the strongest others', () => {
+    const list = {
+      data: [
+        { id: 'meta/llama-3.3-70b-instruct' },
+        { id: 'deepseek-ai/deepseek-v3.1' },
+        { id: 'stepfun-ai/step-5-preview' },
+        { id: 'mistralai/mistral-large-4-1t-a52b' },
+        { id: 'nvidia/nemotron-3-ultra-550b-a55b' },
+        { id: 'nvidia/nv-embedqa-e5-v5' },
+      ],
+    };
+    expect(rankModels('nvidia', list)).toEqual([
+      'nvidia/nemotron-3-ultra-550b-a55b',
+      'mistralai/mistral-large-4-1t-a52b',
+      'stepfun-ai/step-5-preview',
+      'deepseek-ai/deepseek-v3.1',
+      'meta/llama-3.3-70b-instruct',
+    ]);
+  });
+
+  it('OpenRouter: ERNIE 5.5 Flash and Nemotron 3 Ultra first even when not free, their free versions preferred, then free models', () => {
+    const paid = { prompt: '0.000001', completion: '0.000002' };
+    const free = { prompt: '0', completion: '0' };
+    const list = {
+      data: [
+        { id: 'meta-llama/llama-3.3-70b-instruct:free', pricing: free, context_length: 128000 },
+        { id: 'nvidia/nemotron-3-ultra-550b-a55b', pricing: paid, context_length: 128000 },
+        { id: 'baidu/ernie-5.5-flash-preview', pricing: paid, context_length: 128000 },
+        { id: 'baidu/ernie-5.5-flash-preview:free', pricing: free, context_length: 32000 },
+        { id: 'openai/gpt-4o', pricing: paid, context_length: 128000 },
+      ],
+    };
+    const ranked = rankModels('openrouter', list);
+    expect(ranked.slice(0, 3)).toEqual([
+      'baidu/ernie-5.5-flash-preview:free',
+      'nvidia/nemotron-3-ultra-550b-a55b',
+      'meta-llama/llama-3.3-70b-instruct:free',
+    ]);
+    // other paid models stay out
+    expect(ranked).not.toContain('openai/gpt-4o');
+    expect(ranked).not.toContain('baidu/ernie-5.5-flash-preview');
+  });
+});

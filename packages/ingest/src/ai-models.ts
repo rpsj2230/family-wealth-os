@@ -59,6 +59,9 @@ const PREFER: Record<AiProvider, RegExp[]> = {
   ],
   // free models only (see modelNames); larger, instruction-tuned and current ones first, reasoning models last
   openrouter: [
+    // the household's chosen order first (see OPENROUTER_CHOSEN: used even when not free)
+    /ernie-5\.5-flash/i,
+    /nemotron-3-ultra-550b/i,
     /llama-3\.3-70b/,
     /gpt-oss-120b/,
     /qwen3?-.*(235b|72b|32b|30b)/,
@@ -84,6 +87,11 @@ const PREFER: Record<AiProvider, RegExp[]> = {
   // the strongest general models first (all answer plain JSON without a long "thinking" preamble), then fast solid ones; the call moves
   // on to the next when one is slow or busy, so a strong model costs nothing when the service is quiet
   nvidia: [
+    // the household's chosen order (matched on the model's own name, whatever the publisher prefix)
+    /nemotron-3-ultra-550b/i,
+    /mistral-large-4/i,
+    /step-5/i,
+    // then the strongest general models
     /^deepseek-ai\/deepseek-v3\.[1-9]/,
     /^moonshotai\/kimi-k2-instruct/,
     /^meta\/llama-4-maverick/,
@@ -115,8 +123,27 @@ const PREFER: Record<AiProvider, RegExp[]> = {
 const NOT_CHAT =
   /(whisper|tts|guard|embed|image|audio|live|transcri|moderation|imagen|veo|robotics|computer-use|preview|exp)/i;
 
-/** OpenRouter: models with no price for text in and text out, the larger context first. */
+/**
+ * OpenRouter models the household chose to try first even when they are not free (OpenRouter then charges the account's credit; with
+ * no credit it refuses and the next, free model answers). Their free variant (":free") is used when there is one.
+ */
+const OPENROUTER_CHOSEN = [/ernie-5\.5-flash/i, /nemotron-3-ultra-550b/i];
+
+/** OpenRouter: the chosen models (see OPENROUTER_CHOSEN), then models with no price for text in and text out, the larger context first. */
 function openRouterFree(listJson: unknown): string[] {
+  const all = ((listJson as { data?: { id?: string }[] } | null)?.data ?? []).map((m) =>
+    String(m.id ?? ''),
+  );
+  const chosen: string[] = [];
+  for (const re of OPENROUTER_CHOSEN) {
+    const hits = all.filter((id) => re.test(id));
+    const pick = hits.find((id) => id.endsWith(':free')) ?? hits[0];
+    if (pick && !chosen.includes(pick)) chosen.push(pick);
+  }
+  return [...chosen, ...openRouterFreeOnly(listJson).filter((id) => !chosen.includes(id))];
+}
+
+function openRouterFreeOnly(listJson: unknown): string[] {
   type M = {
     id?: string;
     context_length?: number;
@@ -180,7 +207,7 @@ const version = (n: string) => Number(/^gemini-(\d+(?:\.\d+)?)-/.exec(n)?.[1] ??
  */
 export function rankModels(provider: AiProvider, listJson: unknown): string[] {
   const usable = modelNames(provider, listJson).filter(
-    (n) => n && (provider === 'openrouter' || !NOT_CHAT.test(n)),
+    (n) => n && (provider === 'openrouter' || provider === 'nvidia' || !NOT_CHAT.test(n)),
   );
   const out: string[] = [];
   const add = (n: string) => {

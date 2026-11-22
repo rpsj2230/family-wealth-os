@@ -176,7 +176,7 @@ test.describe('AI keys in Settings (public sample)', () => {
     await expect(page.getByText('nvapi-sample-key-123456')).toHaveCount(0);
     // each key says which models it asks, NVIDIA's strongest first
     await expect(item(page, 'NVIDIA (build.nvidia.com)').getByTestId('aikey-models')).toContainText(
-      'Strongest first: DeepSeek',
+      'Strongest first: Nemotron 3 Ultra 550B, Mistral Large 4, Step 5',
     );
     await expect(item(page, 'Groq').getByTestId('aikey-models')).toContainText('Llama 3.3 70B');
     await expect(page.getByText('AIza-sample-key-123456')).toHaveCount(0);
