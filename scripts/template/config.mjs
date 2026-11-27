@@ -28,13 +28,12 @@ export const INCLUDE = [
   'pnpm-lock.yaml',
   'pnpm-workspace.yaml',
   'tsconfig.base.json',
-  // the jobs every household needs; the by-hand fixes of this household's own records stay out
+  // the jobs a household needs; the by-hand fixes of this household's own records stay out, and so do the database job (each
+  // deploy updates the database) and the keep-awake job (the site's own scheduler keeps a free Supabase project active)
   '.github/workflows/backup.yml',
   '.github/workflows/ci.yml',
-  '.github/workflows/db-migrate.yml',
   '.github/workflows/digest.yml',
   '.github/workflows/inbox.yml',
-  '.github/workflows/keepalive.yml',
   '.github/workflows/market-data.yml',
   '.github/workflows/rates.yml',
   '.github/workflows/restore-drill.yml',
@@ -101,6 +100,12 @@ export const REPLACE = [
   { from: 'indevs.in', to: 'example.com' },
   { from: 'rpsj2230', to: 'your-github-name' },
   { in: /^docs\//, from: '₹43.01 L', to: '₹12.50 L' },
+  // a household's nightly backup runs once it has its own backup key (DEPLOY.md, Step 9); until then it is skipped, not failed
+  {
+    in: /^\.github\/workflows\/backup\.yml$/,
+    from: '  backup:\n    runs-on: ubuntu-latest',
+    to: "  backup:\n    if: vars.BACKUP_AGE_PUBLIC_KEY != ''\n    runs-on: ubuntu-latest",
+  },
 ];
 
 /**
@@ -150,9 +155,9 @@ export const TRANSFORM = {
     const json = JSON.parse(text);
     // each new site picks its own region in Vercel (DEPLOY.md, Step 3), near its own Supabase project
     delete json.regions;
-    // A household's site never changes by itself: a push to the template deploys nothing, and each site gets a new version
-    // only when its owner deploys it (DEPLOY.md, Step 7). This household's own site (main) still deploys on every push.
-    json.git = { ...json.git, deploymentEnabled: false };
+    // The template branch never deploys by itself, anywhere. A household's own repository deploys when you push an update to
+    // it (scripts/template/push-to-client.sh, DEPLOY.md, Step 7). This household's own site (main) deploys on every push.
+    json.git = { ...json.git, deploymentEnabled: { template: false } };
     return `${JSON.stringify(json, null, 2)}\n`;
   },
 };

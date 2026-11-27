@@ -21,3 +21,15 @@ If its leak check stops the sync, fix the finding on main (an invented value in 
 A production deploy on Vercel applies the new files in `supabase/migrations` before it builds the site, when the project has
 `SUPABASE_DB_PASSWORD` (`apps/web/scripts/db-update.mjs`, `docs/runbooks/database-updates.md`). A migration that fails stops
 the build and changes nothing, so check the deploy's build log (`Database update:` lines) after pushing a migration.
+
+## Households' own repositories
+
+Never push to a household's repository unless the user asks for that household in this conversation. Then use
+`scripts/template/push-to-client.sh <owner/repo>` (`--dry-run` first), which copies only the template and refuses over changes
+made there. Never give a household access to this repository or to a template repository.
+
+## When a deploy does not update the database
+
+If a deploy's build log says `Database update: off` (its Vercel project has no `SUPABASE_DB_PASSWORD`), that deploy left the
+database alone. After pushing a migration to such a project, give the user the SQL to run in the Supabase SQL Editor: the new
+migration wrapped by `scripts/db/migrations.mjs` (`upgradeSql`), which applies only what is missing and is safe to run twice.

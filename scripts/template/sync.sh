@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Rebuilds the `template` branch from the checked-out main and pushes it. The template branch is the clean copy for another
 # household: the code and an empty database, with none of this household's data. Its history holds only template commits, never
-# main's. When TEMPLATE_REPO and TEMPLATE_TOKEN are set, the same commit also becomes the main branch of that repository.
+# main's. When TEMPLATE_REPO and TEMPLATE_TOKEN are set, the same commit also becomes the template branch of that repository.
 #
 # Run by .github/workflows/template-sync.yml on every push to main. Run it by hand when GitHub Actions cannot run:
 #   scripts/template/sync.sh             build, check, commit and push
@@ -67,9 +67,9 @@ for attempt in 1 2 3; do
 done
 [ -n "$commit" ] || { echo "Could not push the $branch branch." >&2; exit 1; }
 
-# optional: the same commit as the main branch of a separate template repository, the copy to share with other households
+# optional: the same commit as the template branch of a separate repository of your own (never give a household access to it)
 if [ -n "${TEMPLATE_REPO:-}" ] && [ -n "${TEMPLATE_TOKEN:-}" ]; then
-  if git push -q --force "https://x-access-token:${TEMPLATE_TOKEN}@github.com/${TEMPLATE_REPO}.git" "$commit:refs/heads/main"; then
+  if git push -q --force "https://x-access-token:${TEMPLATE_TOKEN}@github.com/${TEMPLATE_REPO}.git" "$commit:refs/heads/$branch"; then
     echo "Pushed to the template repository ($TEMPLATE_REPO)."
   else
     echo "::warning::Could not push to the template repository $TEMPLATE_REPO: check the TEMPLATE_TOKEN secret (Contents: read and write on that repository)."

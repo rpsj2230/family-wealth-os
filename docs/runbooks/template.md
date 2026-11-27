@@ -24,31 +24,34 @@ scripts/template/sync.sh            # build, check, commit and push the template
 scripts/template/sync.sh --dry-run  # build and check only; prints where the copy is
 ```
 
-## Recommended: a separate template repository to share
+## Setting up and updating a household
 
-GitHub grants access per repository, not per branch. Anyone given this repository can also read main, with this household's
-data. So share a separate repository instead. Set it up once:
+Each household gets a private repository of its own, which you make and update. It never gets access to this repository, so
+it cannot fetch anything from it, and nothing is ever pushed to it by itself.
 
-1. GitHub → **New repository**, for example `wealth-template`. Make it **private** and **empty** (no README, no licence).
-2. In that repository: **Settings → General → Template repository**: tick it. Others can then use **Use this template**.
-3. Make a token for the copy: GitHub → **Settings → Developer settings → Fine-grained tokens → Generate new token**.
-   - _Repository access:_ only `wealth-template`.
-   - _Permissions:_ **Contents: Read and write**.
-4. In **this** repository: **Settings → Secrets and variables → Actions**.
-   - Add the secret `TEMPLATE_TOKEN`: the token from step 3.
-   - Add the variable `TEMPLATE_REPO`: for example `your-github-name/wealth-template`.
-5. Run **Actions → Template sync → Run workflow** once. The template repository then gets the copy, and gets it again on every
-   push to main.
+- **A new household:** make an empty private repository for it, then copy the template in:
+  `scripts/template/push-to-client.sh <owner>/<repository>`. Then follow DEPLOY.md from Step 2.
+- **An update, when you choose:** the same line. Add `--dry-run` first to see how many template updates the household is
+  behind and which database changes come with them. It copies only the template (never main), and it refuses, changing
+  nothing, if the household's repository has commits that did not come from the template.
+- **What then happens there:** the household's Vercel project deploys the new version, and the deploy brings its database up
+  to date (`docs/runbooks/database-updates.md`). A branch named `template` never deploys by itself anywhere: the copy's
+  `apps/web/vercel.json` says so (`TRANSFORM` in `config.mjs`).
 
-Each household's Vercel project then imports `wealth-template` (DEPLOY.md, Step 1, choice A). The template repository is
-overwritten on every sync: do not edit it directly.
+The script needs write access to the household's repository: your own GitHub login, or a Claude session given that
+repository.
 
-## What reaches a household's site, and when
+## Optional: a copy of the template in a separate repository
 
-Nothing, until you deploy it. The template stays up to date with main by itself, but the copy's `apps/web/vercel.json` turns off
-Vercel's automatic deploys (set by `TRANSFORM` in `config.mjs`). So a change to this app reaches the template within minutes, and
-reaches a household's site only when you deploy it there (DEPLOY.md, Step 7): one household at a time, when you choose. That
-deploy also brings that household's database up to date. This household's own site keeps deploying on every push to main.
+The sync can also push the template to the `template` branch of a separate repository of your own, for example to start new
+households from it. Never give a household access to it: it holds every update, and a household is updated only by you.
+
+1. GitHub → **New repository**, for example `wealth-template`: **private** and **empty** (no README, no licence).
+2. Make a token for the copy: GitHub → **Settings → Developer settings → Fine-grained tokens → Generate new token**, with
+   access to that repository only and **Contents: Read and write**.
+3. In **this** repository: **Settings → Secrets and variables → Actions**: the secret `TEMPLATE_TOKEN` (the token) and the
+   variable `TEMPLATE_REPO` (for example `your-github-name/wealth-template`).
+4. Run **Actions → Template sync → Run workflow** once. That repository is overwritten on every sync: do not edit it.
 
 ## When the leak check stops the sync
 
@@ -70,6 +73,6 @@ brand of every copy.
 
 ## The database of each copy
 
-Each copy's production deploy brings its own database up to date when its Vercel project has `SUPABASE_DB_PASSWORD`. A new
+A household's production deploy brings its own database up to date when its Vercel project has `SUPABASE_DB_PASSWORD`. A new
 household's first deploy creates the whole empty database (`docs/runbooks/database-updates.md`). Without that setting,
 `supabase/empty-database.sql` does the same by hand in the SQL Editor.

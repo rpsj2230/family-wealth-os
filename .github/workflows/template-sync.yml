@@ -2,9 +2,10 @@ name: Template sync
 # Keeps the `template` branch up to date with main, on every push to main and on demand. The template branch is the clean copy of
 # the app for another household: the code and an empty database, with none of this household's data. A leak check stops the sync,
 # and publishes nothing, if anything private would reach it. The log shows counts and file names only.
-# Optional: set the repository variable TEMPLATE_REPO (owner/name of an empty repository) and the secret TEMPLATE_TOKEN (a
-# fine-grained token with Contents: read and write on that repository). The copy then also goes there, as its main branch, to share
-# with others. See docs/runbooks/template.md.
+# Optional: set the repository variable TEMPLATE_REPO (owner/name of an empty repository of your own) and the secret
+# TEMPLATE_TOKEN (a fine-grained token with Contents: read and write on it). The copy then also goes to that repository's
+# template branch. Never give a household access to it. Households are updated only by scripts/template/push-to-client.sh.
+# See docs/runbooks/template.md.
 on:
   push:
     branches: [main]
