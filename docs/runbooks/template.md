@@ -4,6 +4,21 @@ The `template` branch of this repository is the app without this household's dat
 (`supabase/empty-database.sql`), and a step-by-step guide (`DEPLOY.md`). The examples in it use invented names. Its history
 holds only template commits, never main's.
 
+## The one-way flow
+
+Everything flows one way: **this project (`main`) → the template (blank) → each household**. A household is only ever made
+and updated from the template, never from this project. The tools enforce it:
+
+- The **Update a household** button (and `scripts/template/push-to-client.sh`) sends the `template` branch only, and refuses
+  to send to this repository.
+- Before sending, it checks that the template shares no history with `main` (the template branch has a history of its own),
+  and runs the privacy check again on exactly what it would send. If either fails, nothing is sent, even if someone wrote to
+  the template branch by hand.
+- It refuses to update a household's repository that has commits not taken from the template, so nothing there is ever
+  overwritten, and a repository started any other way cannot be updated by it.
+
+Never copy, fork or connect this repository for a household: start every household with the button.
+
 ## How it stays up to date
 
 On every push to main, the GitHub job **Template sync** (`.github/workflows/template-sync.yml`) does four things:
@@ -115,3 +130,10 @@ brand of every copy.
 A household's production deploy brings its own database up to date when its Vercel project has `SUPABASE_DB_PASSWORD`. A new
 household's first deploy creates the whole empty database (`docs/runbooks/database-updates.md`). Without that setting,
 `supabase/empty-database.sql` does the same by hand in the SQL Editor.
+
+## The deployment guide in the app
+
+**More tools → Deployment guide** (`/deploy-guide`) explains all of this inside the app: how the system works, setting up a
+household, and sending it updates. It exists in this household's own app only. The template leaves out the page and its menu
+entry (`EXCLUDE` in `config.mjs`; the template gets an empty `apps/web/lib/owner-menu.ts`), and the privacy check would stop the
+template if the page ever got in, because it names this repository.

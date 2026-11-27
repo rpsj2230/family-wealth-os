@@ -2,12 +2,14 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { MENU, routeOf } from './menu';
+import { OWNER_MENU } from './owner-menu';
 import { SETTINGS_TABS } from './settings-tabs';
 
 const appDir = fileURLToPath(new URL('../app/(app)/', import.meta.url));
 
 describe('the More menu', () => {
-  const all = MENU.flatMap((g) => g.items);
+  // this household's own entries too (none in the template's copy)
+  const all = [...MENU, ...OWNER_MENU].flatMap((g) => g.items);
 
   it('every entry opens a page that exists', () => {
     for (const i of all)

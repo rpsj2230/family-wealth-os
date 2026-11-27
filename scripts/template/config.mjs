@@ -61,6 +61,10 @@ export const INCLUDE = [
 export const EXCLUDE = [
   // this household's backup key: each household makes its own (DEPLOY.md, step 9)
   /^scripts\/backup\/PUBLIC_KEY$/,
+  // the maintainer's own pages and their menu entries: the deployment guide stays in this app only (the template gets an
+  // empty owner-menu.ts from scripts/template/files)
+  /^apps\/web\/app\/\(app\)\/deploy-guide\//,
+  /^apps\/web\/lib\/owner-menu\.ts$/,
 ];
 
 const WORKFLOWS = /^\.github\/workflows\//;

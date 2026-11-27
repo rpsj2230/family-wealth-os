@@ -36,3 +36,12 @@ template repository.
 If a deploy's build log says `Database update: off` (its Vercel project has no `SUPABASE_DB_PASSWORD`), that deploy left the
 database alone. After pushing a migration to such a project, give the user the SQL to run in the Supabase SQL Editor: the new
 migration wrapped by `scripts/db/migrations.mjs` (`upgradeSql`), which applies only what is missing and is safe to run twice.
+
+## The one-way flow, and what stays in this app only
+
+This project → the template (blank) → each household; a household is only ever made and updated from the template. Never
+create or update a household from `main`, and never weaken the checks in `scripts/template/push-to-client.sh` (no shared
+history with main; the privacy check on exactly what is sent). The deployment guide (`apps/web/app/(app)/deploy-guide`, menu
+entry in `apps/web/lib/owner-menu.ts`) is for this app only: keep both in `EXCLUDE` in `scripts/template/config.mjs`, with the
+empty `owner-menu.ts` in `scripts/template/files`. When the flow or the steps change, update that page, `DEPLOY.md` and
+`docs/runbooks/template.md` together.

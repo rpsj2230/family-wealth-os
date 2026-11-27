@@ -38,10 +38,30 @@ if [ -n "${HOUSEHOLDS_TOKEN:-}" ] && [[ "$url" == https://github.com/* ]]; then
 fi
 g() { git ${auth[@]+"${auth[@]}"} "$@"; }
 
-# the button's checkout has already fetched every branch; by hand, fetch the newest template first
-[ "${TEMPLATE_FETCHED:-}" = 1 ] || git fetch -q origin "+refs/heads/template:refs/remotes/origin/template"
+# the button's checkout has already fetched every branch; by hand, fetch the newest template (and main, for the check below)
+[ "${TEMPLATE_FETCHED:-}" = 1 ] ||
+  git fetch -q origin "+refs/heads/template:refs/remotes/origin/template" "+refs/heads/main:refs/remotes/origin/main"
 new="$(git rev-parse refs/remotes/origin/template)"
 short="$(git rev-parse --short "$new")"
+
+# A household is only ever made and updated from the template, never from this household's own project. Two checks on exactly
+# what would be sent: it shares no history with main (the template branch has its own), and the privacy check finds nothing in
+# it, even if someone wrote to the template branch by hand.
+if git rev-parse -q --verify refs/remotes/origin/main >/dev/null && git merge-base refs/remotes/origin/main "$new" >/dev/null 2>&1; then
+  echo "Refused: the template branch shares history with main, so it could carry this household's own project. Nothing was sent." >&2
+  echo "Rebuild it with scripts/template/sync.sh (docs/runbooks/template.md)." >&2
+  exit 1
+fi
+check="$(mktemp -d)"
+git archive "$new" | tar -x -C "$check"
+if ! node scripts/template/leak-check.mjs "$check" >/dev/null 2>"$check.why"; then
+  echo "Refused: the privacy check found something private in the template, so nothing was sent:" >&2
+  sed -n '2,20p' "$check.why" >&2
+  rm -rf "$check" "$check.why"
+  exit 1
+fi
+rm -rf "$check" "$check.why"
+echo "Source: the template branch only (template $short, $(git log -1 --format=%s "$new" | sed 's/ (.*//')), checked: no history of main, nothing private."
 if ! heads="$(g ls-remote "$url" refs/heads/main 2>/dev/null)"; then
   echo "Cannot reach $target: check the name, and that your GitHub login can write to it." >&2
   exit 1

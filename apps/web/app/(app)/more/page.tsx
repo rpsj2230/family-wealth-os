@@ -11,5 +11,5 @@ export default async function More() {
   const setup = householdId
     ? await loadSetupStatus(supabase as unknown as SupabaseClient)
     : undefined;
-  return <MoreMenu signOut={signOut} setup={setup} />;
+  return <MoreMenu signOut={signOut} setup={setup} owner />;
 }
