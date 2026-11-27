@@ -33,12 +33,8 @@ export const INCLUDE = [
   '.github/workflows/backup.yml',
   '.github/workflows/ci.yml',
   '.github/workflows/digest.yml',
-  '.github/workflows/inbox.yml',
-  '.github/workflows/market-data.yml',
   '.github/workflows/rates.yml',
   '.github/workflows/restore-drill.yml',
-  '.github/workflows/selftest.yml',
-  '.github/workflows/statements.yml',
   // guides to the app itself, not to this household
   'docs/DEFINITIONS.md',
   'docs/INVESTMENTS-DESIGN.md',

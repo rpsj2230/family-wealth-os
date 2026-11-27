@@ -148,7 +148,7 @@ run the new `supabase/empty-database.sql` in the household's SQL Editor: only th
 - **A custom domain** (for example `wealth.sharma.in`): Vercel → **Settings → Domains → Add**. Then set the address in Supabase
   (Step 5.1) and in the app (**Settings → Connections → This app's web address**). The steps are in
   [docs/runbooks/change-domain.md](docs/runbooks/change-domain.md).
-- **GitHub jobs** that can be run by hand (read bank e-mails or fund statements now, refresh prices or rates). In the
+- **GitHub jobs** that can be run by hand (a test of the daily summary e-mail, a refresh of bank rates). In the
   household's repository, open **Settings → Secrets and variables → Actions** and add:
   - _Variables:_ `SUPABASE_URL` (the Project URL) and `SUPABASE_PROJECT_REF` (its first part, before `.supabase.co`).
   - _Secrets:_ `SUPABASE_DB_PASSWORD`, `SUPABASE_SERVICE_ROLE_KEY`, `SMTP_USER` and `SMTP_APP_PASSWORD`.

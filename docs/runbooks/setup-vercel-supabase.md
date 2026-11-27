@@ -56,17 +56,16 @@ Open the project at supabase.com/dashboard → select the Mumbai project.
 
 ## Part D — Give GitHub Actions what it needs
 
-GitHub → repo → **Settings → Secrets and variables → Actions → New repository secret**. Add:
+GitHub → repo → **Settings → Secrets and variables → Actions → New repository secret**. The jobs still on GitHub need:
 
-| Secret | Value |
+| Secret | Used by |
 |---|---|
-| `SUPABASE_ACCESS_TOKEN` | A6 |
-| `SUPABASE_DB_PASSWORD` | A5 |
-| `SUPABASE_PROJECT_REF` | A1 |
+| `SUPABASE_DB_PASSWORD` | **Daily database backup** |
+| `SUPABASE_SERVICE_ROLE_KEY` | **Daily summary email** (a test send) and **Refresh interest rates** |
+| `SMTP_USER`, `SMTP_APP_PASSWORD` | **Daily summary email** |
 
-Later phases will ask for `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (for the daily NAV, email and backup jobs). I will tell you when.
-
-**Alternative that saves steps:** connect the **Supabase connector** in claude.ai (Settings → Connectors). I can then apply database changes directly from the session. Even so, the GitHub secrets are needed for the scheduled jobs.
+Database changes are applied by each deploy, not by a GitHub job (`docs/runbooks/database-updates.md`). The households'
+button has its own settings (`docs/runbooks/template.md`).
 
 ## Part E — Verify the connection
 

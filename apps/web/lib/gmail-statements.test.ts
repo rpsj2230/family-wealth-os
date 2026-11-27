@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG } from '@fwos/core';
 import { demoGmailModel } from './demo-gmail';
@@ -187,13 +187,10 @@ describe('Scan now', () => {
     expect(Number(cron![1])).toBe(RUN_MINUTE_UTC);
     const every = Number(cron![2]);
     expect([...RUN_HOURS_UTC]).toEqual(Array.from({ length: 24 / every }, (_, i) => i * every));
-    const yml = readFileSync(
-      new URL('../../../.github/workflows/statements.yml', import.meta.url),
-      'utf8',
+    // the site runs it; the GitHub job was retired (27 Nov 2026)
+    expect(existsSync(new URL('../../../.github/workflows/statements.yml', import.meta.url))).toBe(
+      false,
     );
-    expect(yml).not.toMatch(/^\s*schedule:/m);
-    expect(yml).toContain('workflow_dispatch:');
-    expect(yml).toContain('STATEMENTS_FORCE');
     const route = readFileSync(new URL('../app/api/cron/inbox/route.ts', import.meta.url), 'utf8');
     expect(route).toContain('runStatementsJob(');
   });

@@ -45,3 +45,12 @@ history with main; the privacy check on exactly what is sent). The deployment gu
 entry in `apps/web/lib/owner-menu.ts`) is for this app only: keep both in `EXCLUDE` in `scripts/template/config.mjs`, with the
 empty `owner-menu.ts` in `scripts/template/files`. When the flow or the steps change, update that page, `DEPLOY.md` and
 `docs/runbooks/template.md` together.
+
+## GitHub workflows: only these seven
+
+`ci`, `backup` (nightly), `restore-drill` (monthly), `template-sync`, `update-household`, `digest` (a test send by hand) and
+`rates` (a refresh by hand). The site itself reads the bank e-mails and fund statements, refreshes prices, sends the daily
+summary and updates the database on deploy. The one-off repairs and investigations were retired on 27 Nov 2026 (their code is
+still in `workers/`, and every old workflow is in the git history). A workflow made for a one-off job is removed again once the
+job is done.
+
