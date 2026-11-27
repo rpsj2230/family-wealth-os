@@ -82,8 +82,22 @@ export interface DigestInput {
   monthly?: { since: string; change: number; byPerson: { name: string; change: number }[] } | null;
 }
 
-/** Where the links in the summary lead when no APP_URL is set. */
-export const DEFAULT_APP_URL = 'https://family-wealth-os-nine.vercel.app';
+/**
+ * Where links lead when no address on file answers. On Vercel this is the project's own production address, which Vercel sets in
+ * VERCEL_PROJECT_PRODUCTION_URL (the custom domain, else the vercel.app address), so every copy of the app links to itself. Elsewhere,
+ * for example in a GitHub job, it is the address this copy was first deployed at.
+ */
+export const DEFAULT_APP_URL = productionAddress() ?? 'https://family-wealth-os-nine.vercel.app';
+
+function productionAddress(): string | null {
+  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
+    ?.env;
+  const host = (env?.VERCEL_PROJECT_PRODUCTION_URL ?? '')
+    .trim()
+    .replace(/^https?:\/\//, '')
+    .replace(/\/+$/, '');
+  return /^[A-Za-z0-9.-]+$/.test(host) ? `https://${host.toLowerCase()}` : null;
+}
 
 export interface Digest {
   subject: string;

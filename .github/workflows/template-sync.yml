@@ -1,0 +1,33 @@
+name: Template sync
+# Keeps the `template` branch up to date with main, on every push to main and on demand. The template branch is the clean copy of
+# the app for another household: the code and an empty database, with none of this household's data. A leak check stops the sync,
+# and publishes nothing, if anything private would reach it. The log shows counts and file names only.
+# Optional: set the repository variable TEMPLATE_REPO (owner/name of an empty repository) and the secret TEMPLATE_TOKEN (a
+# fine-grained token with Contents: read and write on that repository). The copy then also goes there, as its main branch, to share
+# with others. See docs/runbooks/template.md.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: template-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TEMPLATE_REPO: ${{ vars.TEMPLATE_REPO }}
+      TEMPLATE_TOKEN: ${{ secrets.TEMPLATE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Build, check and publish the template
+        run: |
+          git config user.name "template-sync[bot]"
+          git config user.email "template-sync@users.noreply.github.com"
+          scripts/template/sync.sh

@@ -3,9 +3,9 @@ import { mailboxKey, sameMailbox } from './mailbox';
 
 describe('one Gmail inbox, several spellings', () => {
   it('ignores dots, +labels, case and googlemail.com for Gmail', () => {
-    expect(sameMailbox('rp2230.career@gmail.com', 'rp2230career@gmail.com')).toBe(true);
-    expect(sameMailbox(' RP2230.Career+bank@GoogleMail.com ', 'rp2230career@gmail.com')).toBe(true);
-    expect(mailboxKey('a.b.c@gmail.com')).toBe('abc@gmail.com');
+    expect(sameMailbox('some.one@gmail.com', 'someone@gmail.com')).toBe(true);
+    expect(sameMailbox(' Some.One+bank@GoogleMail.com ', 'someone@gmail.com')).toBe(true);
+    expect(mailboxKey('so.me.one@gmail.com')).toBe('someone@gmail.com');
   });
   it('compares other providers as typed (only case and spaces ignored)', () => {
     expect(sameMailbox('first.last@example.com', 'firstlast@example.com')).toBe(false);

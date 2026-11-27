@@ -57,7 +57,7 @@ describe('household users', () => {
     expect(addProblem(one, 'm@x.in')).toMatch(/already has access as member/);
     expect(addProblem(one, 'new@x.in')).toBeNull();
     // one Gmail inbox, another spelling
-    expect(addProblem([row('g', 'admin', 'rpname@gmail.com')], 'rp.name@gmail.com')).toMatch(
+    expect(addProblem([row('g', 'admin', 'someone@gmail.com')], 'some.one@gmail.com')).toMatch(
       /already has access/,
     );
   });

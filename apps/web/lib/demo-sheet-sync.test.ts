@@ -29,7 +29,7 @@ describe('the public sample of the Google Sheet sync', () => {
   it('is plain invented data: no real names, e-mail domains or addresses', () => {
     const text = JSON.stringify([demoSyncView(), DEMO_SYNC_INFO, DEMO_TEST]);
     expect(text).not.toMatch(
-      /gmail|verzdesign|docs\.google\.com\/spreadsheets\/d\/[A-Za-z0-9_-]{30,}/i,
+      /gmail|@(?!sample-project\.)[a-z0-9-]+\.[a-z]|docs\.google\.com\/spreadsheets\/d\/[A-Za-z0-9_-]{30,}/i,
     );
     expect(DEMO_SYNC_INFO.email).toMatch(/@sample-project\.iam\.gserviceaccount\.com$/);
   });

@@ -116,7 +116,7 @@ export async function signIn(formData: FormData) {
   const supabase = await createClient();
   let { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
-    // the same Gmail inbox spelled another way (rp.name@gmail.com for rpname@gmail.com): try once more with the login's own spelling
+    // the same Gmail inbox spelled another way (some.one@gmail.com for someone@gmail.com): try once more with the login's own spelling
     const env = supabaseEnv()!;
     const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (service) {

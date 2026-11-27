@@ -1,6 +1,6 @@
 /**
  * The mailbox an address reaches. Gmail ignores dots and anything after "+" in the name, and googlemail.com is gmail.com, so
- * rp.name+bank@gmail.com and rpname@gmail.com are one inbox; Supabase compares addresses letter for letter and treats them as two.
+ * some.one+bank@gmail.com and someone@gmail.com are one inbox; Supabase compares addresses letter for letter and treats them as two.
  * Logins are matched on this key so either spelling finds the same login. Other providers are compared as typed (lower case).
  */
 export function mailboxKey(email: string): string {

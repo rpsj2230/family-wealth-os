@@ -8,9 +8,7 @@ describe('the site’s web address', () => {
     expect(normaliseSiteUrl('https://wealth.example.com/settings?tab=x')).toBe(
       'https://wealth.example.com',
     );
-    expect(normaliseSiteUrl('family-wealth-os-nine.vercel.app')).toBe(
-      'https://family-wealth-os-nine.vercel.app',
-    );
+    expect(normaliseSiteUrl('your-app.vercel.app')).toBe('https://your-app.vercel.app');
   });
 
   it('refuses what the scheduler could not call', () => {

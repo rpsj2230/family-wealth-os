@@ -3,6 +3,8 @@ begin;
 select t.assert(
   (select count(*) from pg_tables p
      where p.schemaname = 'public'
+       -- the jobs' own lock (20261110000100) is not household data: taking it must not move the number
+       and p.tablename <> 'site_job_lease'
        and not exists (select 1 from pg_trigger g join pg_class c on c.oid = g.tgrelid join pg_namespace n on n.oid = c.relnamespace
                        where n.nspname = 'public' and c.relname = p.tablename and g.tgname = 'zz_data_version')) = 0,
   'every table in public moves the data version (a new table needs the zz_data_version trigger)');

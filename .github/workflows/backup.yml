@@ -30,7 +30,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Choose the encryption key
         run: |
-          if [ -z "$BACKUP_AGE_PUBLIC_KEY" ]; then echo "BACKUP_AGE_PUBLIC_KEY=$(tr -d '[:space:]' < scripts/backup/PUBLIC_KEY)" >> "$GITHUB_ENV"; fi
+          if [ -z "$BACKUP_AGE_PUBLIC_KEY" ]; then
+            if [ ! -s scripts/backup/PUBLIC_KEY ]; then
+              echo "::error::No backup key yet. Make one with scripts/backup/make-key.sh and commit scripts/backup/PUBLIC_KEY, or set the repository variable BACKUP_AGE_PUBLIC_KEY (docs/runbooks/backup-and-restore.md)."
+              exit 1
+            fi
+            echo "BACKUP_AGE_PUBLIC_KEY=$(tr -d '[:space:]' < scripts/backup/PUBLIC_KEY)" >> "$GITHUB_ENV"
+          fi
       - name: Check required settings
         run: |
           missing=""

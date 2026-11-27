@@ -9,7 +9,7 @@ create temp table ctx as select public.create_household('Timer household') as h;
 grant all on ctx to authenticated;
 select public.add_household_member((select h from ctx), 'timer-member@example.test', 'member');
 
-select t.assert(not (select token_saved from public.mail_job_status((select h from ctx))), 'no token at first');
+select t.assert((select token_saved from public.mail_job_status((select h from ctx))), 'a new household has the site key at once (20261110000100)');
 select t.assert(t.throws($q$select public.set_mail_job_token((select h from ctx), 'not-a-token')$q$), 'anything but a GitHub token is refused');
 select public.set_mail_job_token((select h from ctx), 'github_pat_' || repeat('A1b_', 20));
 select t.assert((select token_saved from public.mail_job_status((select h from ctx))), 'a token is saved');
@@ -30,9 +30,9 @@ select t.assert(t.throws($q$select public.start_mail_job_now((select h from ctx)
 
 select t.as_user('00000000-0000-0000-0000-0000000000d1');
 select public.set_mail_job_token((select h from ctx), '');
-select t.assert(not (select token_saved from public.mail_job_status((select h from ctx))), 'it is removed');
-select t.assert(public.start_mail_job_now((select h from ctx)) = 'no_token', 'with no token nothing is started');
 select t.as_root();
-select t.assert(public.start_mail_job() = 0, 'the scheduler starts nothing without a token');
+select t.assert((select token is null and site_token is not null from public.mail_job_timer where household_id = (select h from ctx)),
+                'the GitHub token is removed; the site key stays (20261110000100)');
+select t.assert(public.start_mail_job() = 0, 'without pg_net the scheduler starts nothing');
 rollback;
 \echo 'ALL MAIL JOB TIMER TESTS PASSED'

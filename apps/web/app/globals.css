@@ -3081,13 +3081,60 @@ a.pill.pill-link:focus-visible {
 }
 
 /* Monthly update > Mutual funds: statements found in e-mail, in plain words */
-.fm-check{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:8px 0 12px}
-.fm-statements{list-style:none;margin:8px 0;padding:0;display:grid;gap:10px}
-.fm-statement{border:1px solid var(--border);border-radius:10px;padding:10px 12px}
-.fm-head{display:flex;gap:8px;align-items:center}
-.fm-person{margin-top:6px}
-.fm-group{margin:6px 0}
-.fm-group-title{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:4px 0}
-.fm-list{margin:0;padding-left:18px;display:grid;gap:3px}
-.fm-statement summary{cursor:pointer}
-.fm-keep{display:flex;gap:6px;align-items:flex-start;margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--surface-2, transparent);border:1px dashed var(--border)}
+.fm-check {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin: 8px 0 12px;
+}
+.fm-statements {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.fm-statement {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.fm-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.fm-person {
+  margin-top: 6px;
+}
+.fm-group {
+  margin: 6px 0;
+}
+.fm-group-title {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin: 4px 0;
+}
+.fm-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 3px;
+}
+.fm-statement summary {
+  cursor: pointer;
+}
+.fm-keep {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-2, transparent);
+  border: 1px dashed var(--border);
+}
