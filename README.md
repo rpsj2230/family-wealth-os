@@ -11,8 +11,8 @@ Vercel, with its data in Supabase. Every push to `main` deploys it, and the depl
 - **A new household:** follow [DEPLOY.md on the template branch](../../blob/template/DEPLOY.md).
 - **Updating a household:** [Actions → Update a household](../../actions/workflows/update-household.yml). Run it with
   **Preview** first to see how far the household is behind the template, then again without Preview to send the update.
-- **Setting up that button (once):** [the steps](docs/runbooks/template.md#set-up-the-button-once). It needs a token, a
-  secret and a variable, all in GitHub.
+- **Adding a household to that button:** [the steps](docs/runbooks/template.md#each-households-accounts-and-token). Each
+  household has its own GitHub account; a token made there goes into this repository as a secret.
 
 ## Runbooks
 

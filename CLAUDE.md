@@ -24,8 +24,10 @@ the build and changes nothing, so check the deploy's build log (`Database update
 
 ## Households' own repositories
 
-The user updates a household with the **Update a household** button (`.github/workflows/update-household.yml`): Preview shows
-how far it is behind the template, then a run without Preview sends it. Never push to a household's repository yourself
+Each household has its own GitHub, Supabase and Vercel accounts (the user keeps their logins). The user updates a household with
+the **Update a household** button (`.github/workflows/update-household.yml`), which reaches its repository with a token made
+in the household's own account (secret `HOUSEHOLD_TOKEN_<NAME>` here): Preview shows how far it is behind the template, then
+a run without Preview sends it. Never push to a household's repository yourself
 unless the user asks for that household in this conversation. Never give a household access to this repository or to a
 template repository.
 

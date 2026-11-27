@@ -4,9 +4,11 @@ name: Update a household
 #      updates, from which date, and which database changes would come. Nothing is sent.
 #   2. Preview not ticked: sends the newest template to that household. Its Vercel project then deploys it and brings its
 #      database up to date.
+# Each household's repository is in that household's own GitHub account and is reached with a token made in that account:
+# the secret HOUSEHOLD_TOKEN_<NAME> here (HOUSEHOLD_TOKEN_SHARMA for "sharma"), which can write to that repository only.
 # Only the template is ever sent, never main or this household's data, and never over changes made in the household's
-# repository. Households never get access to this repository. Set up once (docs/runbooks/template.md): the repository
-# variable HOUSEHOLDS (one line per household: a short name, then its repository) and the secret HOUSEHOLDS_TOKEN.
+# repository. Households never get access to this repository. Set up: docs/runbooks/template.md (the HOUSEHOLDS variable,
+# one line per household: a short name, then its repository).
 on:
   workflow_dispatch:
     inputs:
@@ -25,25 +27,44 @@ concurrency:
   group: update-household
   cancel-in-progress: false
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      households: ${{ steps.list.outputs.households }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Which households
+        id: list
+        env:
+          HOUSEHOLDS: ${{ vars.HOUSEHOLDS }}
+          WHICH: ${{ inputs.household }}
+        run: |
+          list="$(scripts/template/update-households.sh plan)"
+          echo "households=$list" >> "$GITHUB_OUTPUT"
   update:
+    needs: plan
+    name: ${{ matrix.household.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        household: ${{ fromJSON(needs.plan.outputs.households) }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: Compare with the template, and send it unless previewing
         env:
-          HOUSEHOLDS: ${{ vars.HOUSEHOLDS }}
-          HOUSEHOLDS_TOKEN: ${{ secrets.HOUSEHOLDS_TOKEN }}
-          WHICH: ${{ inputs.household }}
+          # this household's own token only; HOUSEHOLDS_TOKEN, if set, serves households without one of their own
+          HOUSEHOLDS_TOKEN: ${{ secrets[matrix.household.secret] || secrets.HOUSEHOLDS_TOKEN }}
+          TOKEN_NAME: ${{ matrix.household.secret }}
+          NAME: ${{ matrix.household.name }}
+          REPO: ${{ matrix.household.repo }}
           PREVIEW: ${{ inputs.preview }}
           TEMPLATE_FETCHED: '1'
         run: |
-          if [ -z "$HOUSEHOLDS_TOKEN" ]; then
-            echo "::error::Add the HOUSEHOLDS_TOKEN secret first (docs/runbooks/template.md)."
-            exit 1
-          fi
-          # households are reached with HOUSEHOLDS_TOKEN alone, never with this repository's own token
+          # the household is reached with its own token alone, never with this repository's token
           git config --unset-all http.https://github.com/.extraheader || true
-          scripts/template/update-households.sh
+          scripts/template/update-households.sh one "$NAME" "$REPO"
