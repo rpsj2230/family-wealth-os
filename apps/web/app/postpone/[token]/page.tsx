@@ -22,7 +22,7 @@ export default async function PostponePage({
   const { done, bad } = await searchParams;
   return (
     <main className="auth" data-testid="alert-postpone">
-      <img className="logo" src="/brand/rp-logo.png" alt="" />
+      <img className="logo" src="/brand/rp-logo.png" alt="RP" />
       <h1>{done ? 'Postponed' : 'Are you all right?'}</h1>
       {done ? (
         <p className="notice ok" role="status">

@@ -27,7 +27,7 @@ export default async function NewPasswordPage({
   if (!user && !done) redirect('/login/forgot?error=expired');
   return (
     <main className="auth">
-      <img className="logo" src="/brand/rp-logo.png" alt="" />
+      <img className="logo" src="/brand/rp-logo.png" alt="RP" />
       <h1>Set a new password</h1>
       {done ? (
         <>

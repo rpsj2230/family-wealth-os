@@ -22,7 +22,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <div className="viewer">
         <header className="topbar">
           <Link href="/emergency" className="brand">
-            <img className="logo sm" src="/brand/rp-logo.png" alt="" />
+            <img className="logo sm" src="/brand/rp-logo.png" alt="RP" />
             <span>Family handbook</span>
           </Link>
           <form action={signOut} style={{ marginLeft: 'auto' }}>
@@ -41,7 +41,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <div>
         <header className="topbar">
           <Link href="/" className="brand">
-            <img className="logo sm" src="/brand/rp-logo.png" alt="" />
+            <img className="logo sm" src="/brand/rp-logo.png" alt="RP" />
             <span>Family Wealth OS</span>
           </Link>
           <CommandPalette />

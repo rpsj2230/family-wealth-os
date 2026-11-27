@@ -18,7 +18,7 @@ export default async function ForgotPage({
   const configured = supabaseEnv() !== null;
   return (
     <main className="auth">
-      <img className="logo" src="/brand/rp-logo.png" alt="" />
+      <img className="logo" src="/brand/rp-logo.png" alt="RP" />
       <h1>Forgot your password?</h1>
       {error && MESSAGES[error] && (
         <p className="notice warn" role="alert">

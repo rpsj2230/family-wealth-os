@@ -1,10 +1,12 @@
 -- Family Wealth OS: the empty database. Every table, rule and function the app needs, and no data.
 --
+-- You rarely need this file: with SUPABASE_DB_PASSWORD set in Vercel, each production deploy of the site makes these changes
+-- itself (DEPLOY.md, Step 3). Without it:
 -- A new database:      Supabase → SQL Editor → New query → paste this whole file → Run.
 -- After an update:     run the same file again. Only the changes the database does not have yet are made; the rest is skipped.
 -- Is it up to date?    select max(version) from supabase_migrations.schema_migrations;   must show 20261122000200
 --
--- Made from supabase/migrations (77 files, newest 20261122000200) on every update of the template. Do not edit it by hand.
+-- Made from supabase/migrations (77 files, newest 20261122000200) on every update of the template. Do not edit it.
 -- If a part fails, the error names it and that part changes nothing (in the SQL Editor, the whole run is undone).
 
 create schema if not exists supabase_migrations;

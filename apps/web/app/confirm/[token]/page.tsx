@@ -22,7 +22,7 @@ export default async function ConfirmPage({
   const { done, bad } = await searchParams;
   return (
     <main className="auth" data-testid="alert-confirm">
-      <img className="logo" src="/brand/rp-logo.png" alt="" />
+      <img className="logo" src="/brand/rp-logo.png" alt="RP" />
       <h1>{done ? 'Thank you' : 'Did you receive the message?'}</h1>
       {done ? (
         <p className="notice ok" role="status">

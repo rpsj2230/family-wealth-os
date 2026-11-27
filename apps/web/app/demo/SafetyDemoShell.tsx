@@ -19,7 +19,7 @@ export function SafetyDemoShell({
       <div>
         <header className="topbar">
           <Link href="/login" className="brand">
-            <img className="logo sm" src="/brand/rp-logo.png" alt="" />
+            <img className="logo sm" src="/brand/rp-logo.png" alt="RP" />
             <span>Family Wealth OS</span>
           </Link>
         </header>

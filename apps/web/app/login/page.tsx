@@ -17,7 +17,7 @@ export default async function LoginPage({
   const configured = supabaseEnv() !== null;
   return (
     <main className="auth">
-      <img className="logo" src="/brand/rp-logo.png" alt="" />
+      <img className="logo" src="/brand/rp-logo.png" alt="RP" />
       <h1>Family Wealth OS</h1>
       {!configured && <p className="notice warn">{MESSAGES.setup}</p>}
       {error && configured && MESSAGES[error] && (
