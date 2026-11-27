@@ -27,19 +27,37 @@ scripts/template/sync.sh --dry-run  # build and check only; prints where the cop
 ## Setting up and updating a household
 
 Each household gets a private repository of its own, which you make and update. It never gets access to this repository, so
-it cannot fetch anything from it, and nothing is ever pushed to it by itself.
+it cannot fetch anything from it, and nothing is ever pushed to it by itself. Everything is compared with the **template**
+branch, never with main.
 
-- **A new household:** make an empty private repository for it, then copy the template in:
-  `scripts/template/push-to-client.sh <owner>/<repository>`. Then follow DEPLOY.md from Step 2.
-- **An update, when you choose:** the same line. Add `--dry-run` first to see how many template updates the household is
-  behind and which database changes come with them. It copies only the template (never main), and it refuses, changing
-  nothing, if the household's repository has commits that did not come from the template.
-- **What then happens there:** the household's Vercel project deploys the new version, and the deploy brings its database up
-  to date (`docs/runbooks/database-updates.md`). A branch named `template` never deploys by itself anywhere: the copy's
+**The button:** **Actions → Update a household → Run workflow** (`.github/workflows/update-household.yml`).
+
+- **Preview** (ticked by default): for the household named (or `all`), how many template updates it is behind, the date of
+  its copy and of the newest template, and which database changes would come. Nothing is sent. The run's summary page shows it.
+- **Preview unticked:** sends the newest template. It copies only the template (never main), and it refuses, changing
+  nothing, if the household's repository has commits that did not come from the template. For an empty repository it makes
+  the first copy, so a new household starts the same way.
+- **Then, in the household's repository:** its Vercel project deploys the new version, and the deploy brings its database
+  up to date (`docs/runbooks/database-updates.md`). A branch named `template` never deploys by itself anywhere: the copy's
   `apps/web/vercel.json` says so (`TRANSFORM` in `config.mjs`).
 
-The script needs write access to the household's repository: your own GitHub login, or a Claude session given that
-repository.
+**Set up once** in this repository, **Settings → Secrets and variables → Actions**:
+
+1. The variable `HOUSEHOLDS`: one line per household, a short name and then its repository, for example:
+
+   ```text
+   sharma  your-github-name/wealth-sharma
+   gupta   your-github-name/wealth-gupta
+   ```
+
+2. The secret `HOUSEHOLDS_TOKEN`: GitHub → **Settings → Developer settings → Personal access tokens → Fine-grained tokens →
+   Generate new token**. Resource owner: the account that holds the households' repositories. Repository access: **Only
+   select repositories**, then the households' repositories (add each new one here too). Permissions: **Contents: Read and
+   write**. Pick an expiry date and renew it before then. For repositories under several accounts, a classic token with the
+   `repo` scope is needed instead.
+
+The button runs on GitHub Actions, like the template sync. Without GitHub, the same is one line from a computer:
+`scripts/template/push-to-client.sh <owner>/<repository> [--dry-run]`.
 
 ## Optional: a copy of the template in a separate repository
 

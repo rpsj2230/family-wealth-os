@@ -6,9 +6,10 @@
 #   scripts/template/push-to-client.sh <owner/repo>             copy the newest template there (the first time, or an update)
 #   scripts/template/push-to-client.sh <owner/repo> --dry-run   say what would change, and change nothing
 #
-# You need write access to that repository (your own GitHub login). Its Vercel project then deploys the new version and brings
-# its database up to date (DEPLOY.md, Step 7). It refuses when that repository has commits that did not come from the template:
-# someone changed the household's copy, and an update would overwrite that work. Nothing is pushed then.
+# It compares the household's copy with the TEMPLATE branch only, never with main. You need write access to that repository:
+# your own GitHub login, or HOUSEHOLDS_TOKEN (the Update a household button). Its Vercel project then deploys the new version
+# and brings its database up to date (DEPLOY.md, Step 7). It refuses when that repository has commits that did not come from
+# the template: someone changed the household's copy, and an update would overwrite that work. Nothing is pushed then.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 target="${1:-}"
@@ -30,10 +31,18 @@ if [ "$(echo "$target" | sed -E 's#\.git$##; s#.*github\.com[/:]##' | tr '[:uppe
   exit 2
 fi
 
-git fetch -q origin "+refs/heads/template:refs/remotes/origin/template"
+# the household's repository is reached with HOUSEHOLDS_TOKEN when one is given (the button), else with your own login
+auth=()
+if [ -n "${HOUSEHOLDS_TOKEN:-}" ] && [[ "$url" == https://github.com/* ]]; then
+  auth=(-c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$HOUSEHOLDS_TOKEN" | base64 | tr -d '\n')")
+fi
+g() { git ${auth[@]+"${auth[@]}"} "$@"; }
+
+# the button's checkout has already fetched every branch; by hand, fetch the newest template first
+[ "${TEMPLATE_FETCHED:-}" = 1 ] || git fetch -q origin "+refs/heads/template:refs/remotes/origin/template"
 new="$(git rev-parse refs/remotes/origin/template)"
 short="$(git rev-parse --short "$new")"
-if ! heads="$(git ls-remote "$url" refs/heads/main 2>/dev/null)"; then
+if ! heads="$(g ls-remote "$url" refs/heads/main 2>/dev/null)"; then
   echo "Cannot reach $target: check the name, and that your GitHub login can write to it." >&2
   exit 1
 fi
@@ -45,7 +54,7 @@ elif [ "$old" = "$new" ]; then
   echo "$target already has the newest template ($short). Nothing to do."
   exit 0
 else
-  git fetch -q "$url" "+refs/heads/main:refs/fwos-client/main"
+  g fetch -q "$url" "+refs/heads/main:refs/fwos-client/main"
   trap 'git update-ref -d refs/fwos-client/main 2>/dev/null || true' EXIT
   if ! git merge-base --is-ancestor "$old" "$new" 2>/dev/null; then
     echo "Refused: $target has commits that did not come from the template, so an update would overwrite them." >&2
@@ -53,7 +62,8 @@ else
     exit 1
   fi
   n="$(git rev-list --count "$old..$new")"
-  echo "$target is $n template update(s) behind. It will get the template as it is now ($short)."
+  echo "$target is $n template update(s) behind: its copy is the template of $(git log -1 --format=%cd --date=format:'%-d %b %Y' "$old"),"
+  echo "the newest template is of $(git log -1 --format=%cd --date=format:'%-d %b %Y' "$new") ($short)."
   added="$(git diff --name-only --diff-filter=A "$old" "$new" -- supabase/migrations | sed 's#.*/##')"
   if [ -n "$added" ]; then
     echo "Database changes its next deploy will apply:"
@@ -67,6 +77,6 @@ if $dry; then
   echo "Dry run: nothing was pushed."
   exit 0
 fi
-git push -q "$url" "$new:refs/heads/main"
+g push -q "$url" "$new:refs/heads/main"
 echo "Done: $target now has the template at $short. Its Vercel project deploys it now; its build log shows the"
 echo "'Database update:' lines."

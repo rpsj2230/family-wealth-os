@@ -1,0 +1,49 @@
+name: Update a household
+# The button for households' own repositories: Actions → Update a household → Run workflow.
+#   1. Preview (ticked): shows how far each household's repository is behind the TEMPLATE (not main): how many template
+#      updates, from which date, and which database changes would come. Nothing is sent.
+#   2. Preview not ticked: sends the newest template to that household. Its Vercel project then deploys it and brings its
+#      database up to date.
+# Only the template is ever sent, never main or this household's data, and never over changes made in the household's
+# repository. Households never get access to this repository. Set up once (docs/runbooks/template.md): the repository
+# variable HOUSEHOLDS (one line per household: a short name, then its repository) and the secret HOUSEHOLDS_TOKEN.
+on:
+  workflow_dispatch:
+    inputs:
+      household:
+        description: 'Household: its name in the HOUSEHOLDS variable, or all'
+        required: true
+        type: string
+        default: all
+      preview:
+        description: 'Preview only: show how far behind the template it is, send nothing'
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: update-household
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Compare with the template, and send it unless previewing
+        env:
+          HOUSEHOLDS: ${{ vars.HOUSEHOLDS }}
+          HOUSEHOLDS_TOKEN: ${{ secrets.HOUSEHOLDS_TOKEN }}
+          WHICH: ${{ inputs.household }}
+          PREVIEW: ${{ inputs.preview }}
+          TEMPLATE_FETCHED: '1'
+        run: |
+          if [ -z "$HOUSEHOLDS_TOKEN" ]; then
+            echo "::error::Add the HOUSEHOLDS_TOKEN secret first (docs/runbooks/template.md)."
+            exit 1
+          fi
+          # households are reached with HOUSEHOLDS_TOKEN alone, never with this repository's own token
+          git config --unset-all http.https://github.com/.extraheader || true
+          scripts/template/update-households.sh

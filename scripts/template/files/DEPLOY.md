@@ -28,11 +28,10 @@ chat.
 1. On GitHub, choose **New repository**. Name it, for example, `wealth-sharma`, make it **Private**, and leave it **empty**
    (no README, licence or `.gitignore`). Make it under your own account, or under the household's account with you added as
    a collaborator who can write.
-2. Copy the newest template into it. From your copy of the main project, run the line below, or ask Claude to do it:
-
-   ```bash
-   scripts/template/push-to-client.sh <owner>/wealth-sharma
-   ```
+2. Copy the newest template into it, with the **Update a household** button in your main project on GitHub:
+   - In your main project's **Settings → Secrets and variables → Actions → Variables**, add the household as one line of the
+     `HOUSEHOLDS` variable: a short name, then the repository (for example `sharma your-github-name/wealth-sharma`).
+   - Open **Actions → Update a household → Run workflow**, enter the name, untick **Preview**, and choose **Run workflow**.
 
    The repository then holds the app and the empty database, and no data of anyone. Your own repositories stay private: the
    household is never given access to them.
@@ -114,21 +113,18 @@ summary each morning. Nothing else has to run for that.
 ## Step 7: Updating a household
 
 Only you update a household, and only when you choose: for example, after a new version has run well on your own site.
-Nothing reaches its repository or its site otherwise, and the household cannot fetch updates from your GitHub.
+Nothing reaches its repository or its site otherwise, and the household cannot fetch updates from your GitHub. Everything is
+compared with the **template**, never with your main project.
 
-1. See what would change:
-
-   ```bash
-   scripts/template/push-to-client.sh <owner>/wealth-sharma --dry-run
-   ```
-
-   It says how many template updates the household is behind, and which database changes come with them.
-
-2. Send it: the same line without `--dry-run`, or ask Claude to. It copies the newest template into the household's
-   repository. If that repository has changes that did not come from the template, it refuses and changes nothing.
-3. The household's Vercel project deploys the new version by itself. The deploy first brings the database up to date (every
-   new change, or none), then puts the new version live. If a change cannot be applied, the build stops and the site keeps the
-   version it had. The build log's `Database update:` lines say what happened
+1. **See how far behind it is.** In your main project on GitHub: **Actions → Update a household → Run workflow**. Enter the
+   household's name (or `all`), leave **Preview** ticked, and choose **Run workflow**. The run's summary says, for each
+   household, how many template updates it is behind, the date of its copy and of the newest template, and which database
+   changes would come. Nothing is sent.
+2. **Send it.** Run it again with **Preview** unticked. Only the newest template is sent. If the household's repository has
+   changes that did not come from the template, it refuses and changes nothing.
+3. **It goes live by itself.** The household's Vercel project deploys the new version. The deploy first brings the database
+   up to date (every new change, or none), then puts the new version live. If a change cannot be applied, the build stops and
+   the site keeps the version it had. The build log's `Database update:` lines say what happened
    ([docs/runbooks/database-updates.md](docs/runbooks/database-updates.md)).
 
 Without `SUPABASE_DB_PASSWORD` in the household's Vercel project, the deploy leaves the database alone. Then, before step 2,
@@ -170,7 +166,7 @@ Supabase **Pro** also keeps daily backups for seven days.
 | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | The build stops: `Database update: the database password was refused` | Check `SUPABASE_DB_PASSWORD` in Vercel (Step 3.3), then redeploy.                       |
 | The build stops: `Database update: <file> failed`               | Nothing was changed and the site kept its version. Send the line to whoever maintains the template. |
-| `push-to-client.sh` refuses: the repository has commits that did not come from the template | Someone changed the household's copy. Nothing was overwritten. Find out what changed before going on. |
+| The button refuses: the repository has commits that did not come from the template | Someone changed the household's copy. Nothing was overwritten. Find out what changed before going on. |
 | The site says it cannot reach the database                      | Check the three Supabase values in Vercel (Step 3.3), then redeploy.                          |
 | Vercel asks for a login on the site's address                   | Step 3.6.                                                                                     |
 | _Invalid login credentials_                                     | Make the login again with **Auto Confirm User** ticked (Step 6.1).                           |

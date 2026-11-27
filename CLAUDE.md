@@ -24,9 +24,10 @@ the build and changes nothing, so check the deploy's build log (`Database update
 
 ## Households' own repositories
 
-Never push to a household's repository unless the user asks for that household in this conversation. Then use
-`scripts/template/push-to-client.sh <owner/repo>` (`--dry-run` first), which copies only the template and refuses over changes
-made there. Never give a household access to this repository or to a template repository.
+The user updates a household with the **Update a household** button (`.github/workflows/update-household.yml`): Preview shows
+how far it is behind the template, then a run without Preview sends it. Never push to a household's repository yourself
+unless the user asks for that household in this conversation. Never give a household access to this repository or to a
+template repository.
 
 ## When a deploy does not update the database
 
