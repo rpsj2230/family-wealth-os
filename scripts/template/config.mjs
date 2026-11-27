@@ -146,10 +146,13 @@ export const HASHED_WORDS = [
 
 /** Changes to one file's content after the swaps above. */
 export const TRANSFORM = {
-  // each new site picks its own region in Vercel (DEPLOY.md, step 5), near its own Supabase project
   'apps/web/vercel.json': (text) => {
     const json = JSON.parse(text);
+    // each new site picks its own region in Vercel (DEPLOY.md, Step 3), near its own Supabase project
     delete json.regions;
+    // A household's site never changes by itself: a push to the template deploys nothing, and each site gets a new version
+    // only when its owner deploys it (DEPLOY.md, Step 7). This household's own site (main) still deploys on every push.
+    json.git = { ...json.git, deploymentEnabled: false };
     return `${JSON.stringify(json, null, 2)}\n`;
   },
 };

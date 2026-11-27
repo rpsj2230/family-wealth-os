@@ -4,7 +4,7 @@ This copy of Family Wealth OS has the full application and an **empty database**
 inside it use invented names.
 
 Setting up one household takes about 30 minutes. You need three free accounts and no programming. The first deploy creates the
-database by itself, and every later deploy keeps it up to date.
+database by itself. After that, a household's site changes only when you deploy a new version to it.
 
 | Service                         | What it does                                   | Plan                                                                     |
 | ------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------ |
@@ -21,8 +21,9 @@ chat.
 
 ## Step 1: Choose where the site's code comes from
 
-**A. Straight from the template (recommended).** The household's site is built from the template repository. Every update of
-the template reaches the site by itself, database included. Use this when you look after the site for the household.
+**A. Straight from the template (recommended).** The household's site is built from the template repository. A new version
+of the template never reaches the site by itself: you deploy it to each household when you choose (Step 7). Use this when you
+look after the site for the household.
 
 **B. A copy owned by the household.** Open the template repository on GitHub, then **Use this template → Create a new
 repository** (private). The household owns that copy and takes updates when it chooses (see Step 7). Use this when the
@@ -59,7 +60,8 @@ household must hold its own code.
    | `SMTP_USER` _(optional)_         | the Gmail address that sends the daily summary                               |
    | `SMTP_APP_PASSWORD` _(optional)_ | that Gmail account's app password; tick **Sensitive**                        |
 
-4. Choose **Deploy**. The first build takes about three minutes. On the way, it creates the empty database: the build log
+4. Choose **Deploy**. (If no deployment starts, use **Deployments → Create Deployment** with the branch `main`.) The first
+   build takes about three minutes. On the way, it creates the empty database: the build log
    shows `Database update: 77 of 77 changes to apply` and then `done` (the numbers grow as the app grows). Note the site's
    address, for example `https://wealth-sharma.vercel.app`.
 5. Open **Settings → Functions → Function Region** and choose the region nearest the Supabase project (**Mumbai, bom1** for a
@@ -106,17 +108,27 @@ summary each morning. Nothing else has to run for that.
 
 ## Step 7: Updating a site
 
-**With `SUPABASE_DB_PASSWORD` set, there is nothing to do.** Each deploy first brings the database up to date, in one step that
-either applies every new change or none, and only then puts the new version live. If a change cannot be applied, the build
-stops and the site keeps the version it had. How it works: [docs/runbooks/database-updates.md](docs/runbooks/database-updates.md).
+**A household's site never changes by itself.** The template's `apps/web/vercel.json` turns off Vercel's automatic deploys, so
+a new version of the template waits until you choose to deploy it, one household at a time. For example, deploy it after it
+has run well on your own site.
 
-- With choice A, every update of the template is deployed by itself.
-- With choice B, the household's repository takes updates when you copy the template into it again (or use **Sync fork** if
-  it was made as a fork). Its next deploy updates the database the same way.
+To give one household the newest version:
 
-**Without the password**, run the new `supabase/empty-database.sql` again in the SQL Editor whenever an update changes the
-database. The template's history says so in the update's message (_database changes: run supabase/empty-database.sql
-again_). Only the new parts run, and no data is touched.
+1. In Vercel, open that household's project → **Deployments → Create Deployment**.
+2. Enter the branch the project is built from (`main` for the template repository) and choose **Create Deployment**.
+3. The deploy first brings the household's database up to date, then puts the new version live. Each database change is
+   applied with the others or not at all: if one cannot be applied, the build stops and the site keeps the version it had.
+   How it works: [docs/runbooks/database-updates.md](docs/runbooks/database-updates.md).
+
+**Redeploy** on an existing deployment builds that same version again: use it to retry a deploy, not to update.
+
+With choice B, copy the new version of the template into the household's repository first (or use **Sync fork** if it was made
+as a fork), then deploy it the same way.
+
+**Without `SUPABASE_DB_PASSWORD`**, the deploy leaves the database alone. Before you deploy an update that changes the
+database, run the new `supabase/empty-database.sql` in that household's SQL Editor. The template's history says when an update
+changes the database (_database changes: run supabase/empty-database.sql again_). Only the new parts run, and no data is
+touched.
 
 ## Step 8: Optional extras
 

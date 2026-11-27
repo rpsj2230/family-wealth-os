@@ -40,8 +40,15 @@ data. So share a separate repository instead. Set it up once:
 5. Run **Actions → Template sync → Run workflow** once. The template repository then gets the copy, and gets it again on every
    push to main.
 
-Each household's Vercel project then imports `wealth-template` (DEPLOY.md, Step 1, choice A). Every update reaches every site
-by itself. The template repository is overwritten on every sync: do not edit it directly.
+Each household's Vercel project then imports `wealth-template` (DEPLOY.md, Step 1, choice A). The template repository is
+overwritten on every sync: do not edit it directly.
+
+## What reaches a household's site, and when
+
+Nothing, until you deploy it. The template stays up to date with main by itself, but the copy's `apps/web/vercel.json` turns off
+Vercel's automatic deploys (set by `TRANSFORM` in `config.mjs`). So a change to this app reaches the template within minutes, and
+reaches a household's site only when you deploy it there (DEPLOY.md, Step 7): one household at a time, when you choose. That
+deploy also brings that household's database up to date. This household's own site keeps deploying on every push to main.
 
 ## When the leak check stops the sync
 
