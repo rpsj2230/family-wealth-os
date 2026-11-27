@@ -1,0 +1,41 @@
+name: Read bank emails
+# By hand only. The site reads the bank e-mails itself (apps/web/app/api/cron/inbox): the database's timer (pg_cron) starts it every
+# 4 hours and "Check bank mail now" at once, so it no longer depends on GitHub Actions minutes. A run here skips every message the
+# site has already handled. Needs IMAP switched on in Gmail and the same app password as the daily summary.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: inbox
+  cancel-in-progress: false
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_APP_PASSWORD: ${{ secrets.SMTP_APP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check required secrets
+        run: |
+          missing=""
+          for v in SUPABASE_SERVICE_ROLE_KEY SMTP_USER SMTP_APP_PASSWORD; do
+            if [ -z "${!v}" ]; then missing="$missing $v"; fi
+          done
+          if [ -n "$missing" ]; then echo "::notice::Bank-email reading is waiting for GitHub secrets:$missing (DEPLOY.md, step 10)"; exit 0; fi
+          echo ready=1 >> "$GITHUB_ENV"
+      - if: env.ready == '1'
+        uses: pnpm/action-setup@v4
+      - if: env.ready == '1'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - if: env.ready == '1'
+        run: pnpm install --frozen-lockfile
+      - if: env.ready == '1'
+        run: pnpm --filter @fwos/workers inbox

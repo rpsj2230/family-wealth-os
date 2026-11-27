@@ -1,0 +1,335 @@
+.tr-bar {
+  display: flex;
+  height: 12px;
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 0.5rem 0;
+  background: var(--border);
+}
+.tr-cut,
+.tr-swatch {
+  display: inline-block;
+}
+.tr-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+}
+.tr-singapore {
+  background: var(--accent, #4f46e5);
+}
+.tr-interest,
+.tr-deposit_interest {
+  background: var(--ok, #16a34a);
+}
+.tr-before_records {
+  background: var(--muted, #64748b);
+}
+.tr-outside,
+.tr-rent {
+  background: #d97706;
+}
+.tr-untraced_account,
+.tr-untraced_deposit {
+  background: color-mix(in srgb, var(--muted, #64748b) 45%, var(--card, #fff));
+}
+.tr-unexplained {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--muted, #64748b),
+    var(--muted, #64748b) 3px,
+    var(--card, #fff) 3px,
+    var(--card, #fff) 6px
+  );
+}
+.tr-parts li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.25rem 0;
+}
+.tr-what {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tr-holdings {
+  columns: 2 18rem;
+}
+.tr-holdings li {
+  break-inside: avoid;
+  padding: 0.15rem 0;
+  overflow-wrap: anywhere;
+}
+.tr-holdings a.on {
+  font-weight: 650;
+}
+.tr-h3 {
+  margin-top: 1rem;
+  font-size: 1rem;
+}
+.tr-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.tr-scroll table {
+  min-width: 30rem;
+}
+
+/* a step of a transaction's trail: the line on the other side, the whole account's trail */
+.ln-step {
+  margin: 0.6rem 0;
+}
+
+/* ---- the trail step by step (components/MoneyChainView.tsx) ---- */
+.tr-untraced_fund {
+  background: color-mix(in srgb, var(--muted, #64748b) 45%, var(--card, #fff));
+}
+.tr-still,
+.tr-end-still {
+  background: var(--primary, #4f46e5);
+}
+.tr-end-spent,
+.tr-end-fee,
+.tr-end-tax {
+  background: #d97706;
+}
+.tr-end-untraced_account,
+.tr-end-not_found,
+.tr-end-untraced_fund,
+.tr-small {
+  background: color-mix(in srgb, var(--muted, #64748b) 45%, var(--card, #fff));
+}
+.tr-end-unexplained {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--muted, #64748b),
+    var(--muted, #64748b) 3px,
+    var(--card, #fff) 3px,
+    var(--card, #fff) 6px
+  );
+}
+.ch {
+  min-width: 0;
+}
+.ch-items {
+  margin: 0.15rem 0 0;
+  padding: 0;
+}
+.ch-items li {
+  display: block;
+  padding: 0.05rem 0;
+  overflow-wrap: anywhere;
+}
+.tr-parts li.ch-group {
+  align-items: start;
+}
+/* the way most of the money went: holdings as chips joined by arrows, wrapping on a phone */
+.ch-path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.1rem;
+  margin: 0.6rem 0;
+  padding: 0;
+}
+.ch-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  font-size: 0.8rem;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--soft, var(--card));
+  overflow-wrap: anywhere;
+}
+.ch-chip + .ch-chip::before {
+  content: '→';
+  margin: 0 0.35rem 0 -0.2rem;
+  color: var(--muted);
+}
+.ch-chip-start {
+  font-weight: 600;
+}
+/* the steps: nested lists, each level a little in from the one it leads to, opening with a tap */
+.ch-tree,
+.ch-kids {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.ch-kids {
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--border);
+  margin-left: 0.35rem;
+}
+.ch-deep > details > .ch-kids,
+.ch-deep .ch-kids {
+  /* far down a long chain: no further in, so a phone keeps its width */
+  padding-left: 0.25rem;
+  margin-left: 0;
+}
+.ch-node,
+.ch-leaf {
+  display: block;
+  padding: 0.2rem 0;
+  min-width: 0;
+}
+.ch-node > details > summary {
+  cursor: pointer;
+  list-style: none;
+}
+.ch-node > details > summary::-webkit-details-marker {
+  display: none;
+}
+.ch-node > details > summary::before {
+  content: '▸';
+  display: inline-block;
+  width: 1rem;
+  color: var(--muted);
+}
+.ch-node > details[open] > summary::before {
+  content: '▾';
+}
+.ch-node > details > summary .ch-row,
+.ch-solo .ch-row {
+  display: inline-grid;
+  width: calc(100% - 1rem);
+  vertical-align: top;
+}
+.ch-solo {
+  padding-left: 1rem;
+}
+.ch-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+.ch-what {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ch-meta {
+  display: block;
+}
+.ch-via {
+  font-size: 0.85em;
+  color: var(--muted);
+}
+.ch-amt {
+  text-align: right;
+  white-space: nowrap;
+}
+.ch-leaf .ch-row {
+  padding-left: 1rem;
+}
+@media (max-width: 480px) {
+  .ch-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .ch-amt {
+    text-align: left;
+    white-space: normal;
+  }
+}
+.ch-kpis {
+  margin: 0.5rem 0;
+}
+.ch-gaps li {
+  padding: 0.3rem 0;
+  overflow-wrap: anywhere;
+}
+
+/* the flow tree: steps that were matched rather than verified are dashed on the left */
+.ch-node.ch-matched > details > summary,
+.ch-node.ch-matched > .ch-solo {
+  border-left: 2px dashed var(--viz-other);
+  padding-left: 4px;
+}
+
+/* Choose a holding: one folding group per bank, tiles inside */
+.tr-groups {
+  display: grid;
+  gap: 8px;
+}
+.tr-bank {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0 12px;
+  margin: 0;
+}
+.tr-bank > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.tr-bank[open] {
+  padding-bottom: 10px;
+}
+.tr-kind-h {
+  margin: 6px 0 4px;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.tr-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 6px;
+}
+.tr-tile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--fg);
+  text-decoration: none;
+  min-width: 0;
+}
+.tr-tile:hover {
+  border-color: var(--primary);
+}
+.tr-tile.on {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.tr-tile-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+/* Money moved between you */
+.tr-matrix td.tr-self {
+  background: var(--soft);
+}
+.tr-matrix tfoot th,
+.tr-matrix tfoot td,
+.tr-years tfoot th,
+.tr-years tfoot td {
+  border-top: 2px solid var(--border);
+}
+.tr-years th.tr-dir {
+  white-space: normal;
+  line-height: 1.25;
+  min-width: 5.5rem;
+}
+.tr-years th.tr-dir span {
+  display: block;
+}
+.tr-years th,
+.tr-years td {
+  padding-left: 0.45rem;
+  padding-right: 0.45rem;
+}
+.tr-fy {
+  white-space: nowrap;
+}

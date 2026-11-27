@@ -1,0 +1,149 @@
+.entry-tools {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+.entry-tools details > summary {
+  cursor: pointer;
+  color: var(--primary);
+  width: fit-content;
+}
+.ok-note {
+  color: var(--ok-fg);
+  margin: 0;
+}
+.numberfix label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.numberfix .numinput {
+  width: 9.5rem;
+  max-width: 100%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.mailcopy {
+  margin: 8px 0 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--soft);
+  overflow: hidden;
+}
+.mailcopy figcaption {
+  display: grid;
+  gap: 2px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8125rem;
+  background: var(--card);
+}
+.mailcopy figcaption b {
+  display: inline-block;
+  min-width: 4.5rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+.mailbody {
+  margin: 0;
+  padding: 12px;
+  max-height: 22rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.mailbody mark {
+  background: #fde68a;
+  color: #1f2937;
+  padding: 0 3px;
+  border-radius: 4px;
+  font-weight: 700;
+  outline: 2px solid #f59e0b;
+}
+/* a kind with no e-mail yet: still offered, quieter */
+.fchip.none:not(.on) {
+  opacity: 0.6;
+}
+
+/* Overview: the e-mails by kind */
+.ib-wrap {
+  overflow-x: auto;
+}
+.ib-summary th[scope='row'] {
+  font-weight: 600;
+  white-space: nowrap;
+  padding-right: 12px;
+}
+.ib-summary td.num a {
+  font-weight: 600;
+}
+.ib-summary a.ib-ok {
+  color: var(--ok-fg);
+}
+.ib-summary a.ib-warn {
+  color: var(--warn-fg);
+}
+.ib-summary a.ib-bad {
+  color: var(--bad-fg, var(--warn-fg));
+}
+.ib-summary tr.ib-none th {
+  color: var(--muted);
+  font-weight: 500;
+}
+.ib-summary tfoot th,
+.ib-summary tfoot td {
+  border-top: 2px solid var(--border);
+  font-weight: 700;
+}
+.ib-stmts {
+  margin-top: 12px;
+}
+@media (max-width: 560px) {
+  .ib-summary thead {
+    display: none;
+  }
+  .ib-summary,
+  .ib-summary tbody,
+  .ib-summary tfoot,
+  .ib-summary tr {
+    display: block;
+  }
+  .ib-summary tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .ib-summary th[scope='row'] {
+    grid-column: 1 / -1;
+    white-space: normal;
+    padding: 0;
+  }
+  .ib-summary td,
+  .ib-summary td.num {
+    border: 0;
+    padding: 0;
+    text-align: left;
+    min-width: 0;
+  }
+  .ib-summary td::before {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    content: attr(data-label);
+    display: block;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--muted);
+  }
+  .ib-summary tfoot th,
+  .ib-summary tfoot td {
+    border-top: 0;
+  }
+}

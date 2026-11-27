@@ -1,0 +1,909 @@
+/* Goals: one progress card per goal. */
+.gl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  gap: 14px;
+  /* the cards in a row share one height, so the row ends on one line; the cards are ordered by length (lib/goal-card-order) */
+  align-items: stretch;
+}
+.gl-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+}
+.gl-card {
+  border-top: 4px solid var(--border);
+}
+.gl-card.v-hit {
+  border-top-color: var(--ok-fg);
+}
+.gl-card.v-miss {
+  border-top-color: var(--warn-fg);
+}
+.gl-head {
+  display: flex;
+  gap: 8px 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.gl-title {
+  min-width: 0;
+}
+.gl-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  overflow-wrap: anywhere;
+}
+.gl-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  margin-top: 4px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+/* Hit or miss, as a pill */
+.gl-badge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  white-space: nowrap;
+  background: var(--soft);
+  color: var(--muted);
+}
+.gl-badge.hit {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+.gl-badge.miss {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+
+/* Goal, collected, left, achieved */
+.gl-figs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.gl-figs > div {
+  background: var(--soft);
+  border-radius: 10px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+.gl-figs dt {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.gl-figs dd {
+  margin: 2px 0 0;
+  font-size: 1.15rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.gl-figs > div > span {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.gl-figs .pct {
+  background: var(--primary-soft);
+}
+.gl-figs .pct dd {
+  color: var(--primary);
+}
+:root[data-theme='dark'] .gl-figs .pct dd {
+  color: var(--fg);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .gl-figs .pct dd {
+    color: var(--fg);
+  }
+}
+
+/* A filled bar: share collected, or share the pace reaches */
+.gl-meter {
+  display: block;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--soft);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.gl-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+}
+.gl-pace.hit .gl-meter > span {
+  background: var(--ok-fg);
+}
+.gl-pace.miss .gl-meter > span {
+  background: var(--warn-fg);
+}
+.kpi .gl-meter {
+  margin-top: 8px;
+  height: 6px;
+}
+
+/* At this pace: the projection, the verdict and how to close a gap */
+.gl-pace {
+  border-radius: 12px;
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+  background: var(--soft);
+  border: 1px solid var(--border);
+}
+.gl-pace.hit {
+  background: color-mix(in srgb, var(--ok-bg) 70%, var(--card));
+  border-color: color-mix(in srgb, var(--ok-fg) 30%, var(--border));
+}
+.gl-pace.miss {
+  background: color-mix(in srgb, var(--warn-bg) 70%, var(--card));
+  border-color: color-mix(in srgb, var(--warn-fg) 30%, var(--border));
+}
+.gl-pace-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 10px;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.gl-pace-pct {
+  font-weight: 650;
+  color: var(--fg);
+}
+.gl-pace-big {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.gl-pace-big .muted {
+  font-weight: 400;
+  font-size: 0.95rem;
+}
+.gl-verdict {
+  margin: 0;
+  line-height: 1.45;
+}
+.gl-pace.hit .gl-verdict b {
+  color: var(--ok-fg);
+}
+.gl-pace.miss .gl-verdict b {
+  color: var(--warn-fg);
+}
+.gl-fix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  background: var(--card);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.gl-fix-h {
+  flex-basis: 100%;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.gl-fix b {
+  font-variant-numeric: tabular-nums;
+}
+.gl-or {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.gl-assume {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+/* Page top: totals and every goal in one table */
+.gl-kpis .kpi-value {
+  font-size: 1.4rem;
+}
+.gl-kpi-hit .kpi-value {
+  color: var(--ok-fg);
+}
+.gl-kpi-miss .kpi-value {
+  color: var(--warn-fg);
+}
+.gl-note {
+  margin: -6px 0 12px;
+}
+.gl-overview {
+  margin-bottom: 14px;
+}
+.gl-overview h2 {
+  margin-top: 0;
+}
+.gl-tablewrap {
+  overflow-x: auto;
+}
+.gl-table {
+  min-width: 760px;
+}
+.gl-table th[scope='row'] {
+  font-weight: 600;
+  padding-right: 12px;
+}
+.gl-table td {
+  padding-left: 12px;
+}
+.gl-table td:not(.num) {
+  white-space: nowrap;
+}
+.gl-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.gl-mini .gl-meter {
+  width: 70px;
+  height: 8px;
+}
+@media (max-width: 560px) {
+  .gl-figs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gl-pace-big {
+    font-size: 1.15rem;
+  }
+}
+.gl-funds {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.gl-funds li {
+  /* the name takes the room; Remove always sits on the right, never on a line of its own */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  align-items: center;
+  background: var(--soft);
+  border-radius: 10px;
+  padding: 6px 10px;
+}
+.gl-funds form {
+  margin: 0;
+}
+.gl-funds .nm {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gl-sub {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin: 0 0 4px;
+}
+.gl-edit {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.gl-edit label {
+  display: grid;
+  gap: 4px;
+}
+.gl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.gl-free {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 14px;
+  padding: 12px 0;
+  align-items: center;
+}
+.gl-free + .gl-free {
+  border-top: 1px solid var(--border);
+}
+.gl-free form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 0;
+}
+.gl-free form.gl-earmark input[name='percent'][inputmode] {
+  width: 5rem;
+}
+@media (max-width: 560px) {
+  .gl-free {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* On a phone, each goal's row in the overview stacks as a small labelled block instead of scrolling sideways */
+@media (max-width: 640px) {
+  .gl-table {
+    min-width: 0;
+  }
+  .gl-table thead {
+    display: none;
+  }
+  .gl-table,
+  .gl-table tbody,
+  .gl-table tr {
+    display: block;
+  }
+  .gl-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .gl-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .gl-table th[scope='row'] {
+    grid-column: 1 / -1;
+    border: 0;
+    padding: 0;
+  }
+  .gl-table td,
+  .gl-table td.num {
+    display: block;
+    border: 0;
+    padding: 0;
+    text-align: left;
+    white-space: normal;
+  }
+  .gl-table td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+}
+
+/* What it takes: the ways to close a gap, the funds' own return, the what-if table */
+.gl-own {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+.gl-own b {
+  font-variant-numeric: tabular-nums;
+}
+.gl-ok {
+  color: var(--ok-fg);
+}
+.gl-bad {
+  color: var(--warn-fg);
+}
+.gl-scen summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.gl-scen[open] summary {
+  margin-bottom: 6px;
+}
+.gl-scen-tbl {
+  width: 100%;
+  font-size: 0.82rem;
+}
+.gl-scen-tbl th,
+.gl-scen-tbl td {
+  padding: 4px 5px;
+}
+.gl-scen-tbl td {
+  white-space: nowrap;
+}
+.gl-scen-tbl tbody th {
+  font-weight: 400;
+  text-align: left;
+}
+.gl-scen-k {
+  display: block;
+  font-size: 0.74rem;
+}
+.gl-scen-base {
+  background: var(--card);
+}
+.gl-sipcheck {
+  background: var(--card);
+  border-color: var(--line, rgba(127, 127, 127, 0.25));
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+/* Verdict badge and chance */
+.gl-badge {
+  font-weight: 700;
+  font-size: 0.85rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+.gl-badge.ok {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+.gl-badge.bad {
+  background: var(--bad-bg);
+  color: var(--fail);
+}
+.gl-chance {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.gl-chance b {
+  color: var(--fg);
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The return scale: likely range, expected, your funds, needed */
+.gl-ret {
+  background: var(--card);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 6px;
+}
+.gl-ret-h {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.gl-scale {
+  position: relative;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--border);
+  overflow: hidden;
+}
+.gl-scale-hit {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  background: var(--ok-bg);
+}
+.gl-scale-band {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--primary) 30%, transparent);
+}
+.gl-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+}
+.gl-mark.exp,
+.gl-dot.exp,
+.gl-sw.w-anc {
+  background: var(--primary);
+}
+.gl-mark.own,
+.gl-dot.own,
+.gl-sw.w-own {
+  background: #a855f7;
+}
+.gl-mark.need,
+.gl-dot.need {
+  background: var(--fail);
+}
+.gl-scale-ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+.gl-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.gl-stat {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.gl-stat-k {
+  font-size: 0.72rem;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.gl-stat b {
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+.gl-stat-n {
+  font-size: 0.7rem;
+  color: var(--muted);
+  line-height: 1.3;
+}
+.gl-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+/* Ways to hit it on time, as tiles */
+.gl-ways {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 6px;
+}
+.gl-way {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  display: grid;
+  gap: 1px;
+}
+.gl-way b {
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+.gl-way span {
+  font-size: 0.75rem;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+/* How the expected return is built */
+.gl-basis summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.gl-basis[open] summary {
+  margin-bottom: 6px;
+}
+.gl-wbar {
+  display: flex;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+.gl-wbar .w-rec,
+.gl-sw.w-rec {
+  background: #0ea5a4;
+}
+.gl-wbar .w-own {
+  background: #a855f7;
+}
+.gl-wbar .w-anc {
+  background: var(--primary);
+}
+.gl-basis-list {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+  font-size: 0.85rem;
+}
+.gl-sw {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-right: 5px;
+  vertical-align: baseline;
+}
+.gl-basis p {
+  margin: 0;
+  line-height: 1.45;
+}
+.gl-pace-top .gl-badge,
+.gl-pace-top .gl-chance {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* The projection chart, the plan notes (glide and tax) and the fund-fit notes */
+.gl-chart {
+  background: var(--card);
+  border-radius: 10px;
+  padding: 6px 8px;
+}
+.gl-notes {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+.gl-fit {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--warn-fg);
+  border-radius: 8px;
+  padding: 7px 10px;
+  display: grid;
+  gap: 4px;
+}
+.gl-fit ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+/* Trend since last month, money ideas, what-if sliders */
+.gl-trend {
+  font-size: 0.78rem;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.gl-trend.up {
+  color: var(--ok-fg);
+}
+.gl-trend.down {
+  color: var(--warn-fg);
+}
+.gl-ideas {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--ok-fg);
+  border-radius: 8px;
+  padding: 7px 10px;
+  display: grid;
+  gap: 4px;
+}
+.gl-ideas ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+.gl-whatif summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.gl-whatif[open] {
+  background: var(--card);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.gl-wi-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px 12px;
+  margin: 8px 0;
+}
+.gl-wi-grid label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82rem;
+  margin-top: 6px;
+}
+.gl-wi-grid label b {
+  font-variant-numeric: tabular-nums;
+}
+.gl-wi-grid input[type='range'] {
+  width: 100%;
+  min-height: 28px;
+}
+.gl-wi-out {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  font-size: 0.88rem;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.gl-wi-out.ok {
+  background: var(--ok-bg);
+}
+.gl-wi-out.bad {
+  background: var(--warn-bg);
+}
+.gl-wi-verdict {
+  font-weight: 700;
+}
+.gl-wi-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 4px;
+}
+
+/* The SIP budget split */
+.gl-budget {
+  margin-bottom: 14px;
+}
+.gl-budget summary {
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+}
+.gl-budget[open] summary {
+  margin-bottom: 10px;
+}
+.gl-budget-sum {
+  margin: 0 0 8px;
+  line-height: 1.5;
+}
+.gl-budget-in {
+  display: grid;
+  gap: 4px;
+  max-width: 280px;
+  margin-bottom: 10px;
+  font-size: 0.85rem;
+}
+.gl-budget-tbl {
+  width: 100%;
+  font-size: 0.85rem;
+}
+.gl-budget-tbl th,
+.gl-budget-tbl td {
+  padding: 5px 6px;
+  vertical-align: top;
+}
+.gl-budget-tbl tbody th {
+  font-weight: 500;
+  text-align: left;
+}
+.gl-budget form > .btn,
+.gl-budget > .btn {
+  margin-top: 10px;
+}
+
+.gl-budget-tbl tbody th {
+  min-width: 9.5rem;
+}
+.gl-budget-tbl tbody th select {
+  display: block;
+  margin-top: 4px;
+  width: 100%;
+}
+
+/* The graded verdict: on track and likely in green, a close call in amber, likely short in red */
+.gl-badge.v-ok,
+.gl-badge.v-likely {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+.gl-badge.v-likely {
+  font-weight: 600;
+}
+.gl-badge.v-close {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+.gl-badge.v-short {
+  background: var(--bad-bg);
+  color: var(--fail);
+}
+
+/* The graded counts can run to three parts: keep them readable in the tile */
+.gl-kpi-graded {
+  font-size: 1.05rem;
+  line-height: 1.35;
+}
+
+/* Each fund's expected return on a goal; funds above the flag level are marked */
+.gl-fundrates {
+  margin: 10px 0;
+}
+.gl-fundrates-tbl th[scope='row'] {
+  font-weight: 600;
+}
+.gl-fundrates-tbl tr.gl-above td:last-child b {
+  color: var(--warn-fg);
+}
+.gl-flag {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 650;
+  color: var(--warn-fg);
+  white-space: nowrap;
+}
+.gl-fundrates-note {
+  font-size: 0.85rem;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 8px 0 0;
+}
+/* On a phone: each fund's name on its own line, its three figures labelled underneath */
+@media (max-width: 560px) {
+  .gl-fundrates-tbl thead {
+    display: none;
+  }
+  .gl-fundrates-tbl,
+  .gl-fundrates-tbl tbody {
+    display: block;
+    width: 100%;
+  }
+  .gl-fundrates-tbl tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 8px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line, rgba(127, 127, 127, 0.25));
+  }
+  .gl-fundrates-tbl th[scope='row'] {
+    grid-column: 1 / -1;
+    text-align: left;
+    padding: 0 0 4px;
+    border: 0;
+  }
+  .gl-fundrates-tbl td {
+    text-align: left;
+    padding: 0;
+    border: 0;
+  }
+  .gl-fundrates-tbl td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+}
+
+/* Where the collected money sits: closed until opened */
+.gl-where > summary {
+  cursor: pointer;
+  list-style: revert;
+  padding: 4px 0;
+}
+.gl-where > summary .gl-sub {
+  display: inline;
+}
+.gl-where[open] > summary {
+  margin-bottom: 6px;
+}

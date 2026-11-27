@@ -1,0 +1,107 @@
+.userlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.userrow {
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.userrow:first-child {
+  border-top: 0;
+}
+.userhead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.useremail {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.usermeta {
+  margin: 2px 0 0;
+}
+.useredit > summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  padding: 4px 0;
+  width: fit-content;
+}
+.useredit form {
+  margin-top: 8px;
+}
+.users-page .formrow,
+.useredit .formrow,
+.adduser {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: end;
+}
+.adduser .fld {
+  display: grid;
+  gap: 2px;
+  font-size: 0.85rem;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+.adduser .fld-label {
+  font-weight: 600;
+}
+.adduser input,
+.adduser select,
+.useredit select {
+  min-width: 0;
+  max-width: 100%;
+}
+.useredit .tick,
+.adduser .tick {
+  flex-basis: 100%;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 0.85rem;
+}
+.roles {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.roles dt {
+  font-weight: 600;
+}
+.roles dd {
+  margin: 0;
+}
+@media (max-width: 560px) {
+  .adduser > *,
+  .useredit .formrow > * {
+    flex: 1 1 100%;
+  }
+  .adduser input,
+  .adduser select {
+    width: 100%;
+  }
+}
+.useredit label.tick,
+.adduser label.tick {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
+  text-align: left;
+  gap: 8px;
+}
+.useredit label.tick input,
+.adduser label.tick input {
+  width: auto;
+  flex: 0 0 auto;
+  margin: 0;
+}

@@ -1,0 +1,53 @@
+name: Daily summary email
+# By hand only (the test e-mail lives here). Every morning the site's own scheduler (apps/web/app/api/cron/daily, vercel.json) runs
+# the fund prices and then this job, so the summary no longer depends on GitHub Actions minutes. A run here on a day the summary
+# has gone sends nothing again: every send is claimed in the delivery log first.
+on:
+  workflow_dispatch:
+    inputs:
+      test:
+        description: 'Digest test: send one [Test] e-mail to the people who can sign in, without using up today’s summary'
+        type: boolean
+        default: false
+      inactivity_dry_run:
+        description: 'Inactivity alert: only log what it would send (nothing is sent or recorded)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: digest
+  cancel-in-progress: false
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_APP_PASSWORD: ${{ secrets.SMTP_APP_PASSWORD }}
+      # links in the e-mails: the site's address kept in the app (Settings → Connections → This app's web address), else the Vercel
+      # address. Nothing here changes with the domain.
+      DIGEST_TEST: ${{ inputs.test }}
+      INACTIVITY_DRY_RUN: ${{ inputs.inactivity_dry_run }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check required secrets
+        run: |
+          missing=""
+          for v in SUPABASE_SERVICE_ROLE_KEY SMTP_USER SMTP_APP_PASSWORD; do
+            if [ -z "${!v}" ]; then missing="$missing $v"; fi
+          done
+          if [ -n "$missing" ]; then echo "::error::Missing GitHub secrets:$missing (DEPLOY.md, step 10)"; exit 1; fi
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # the newest fund prices first, so "Today's change" uses the latest the fund houses have published, however late the run starts
+      - name: Refresh fund prices
+        run: pnpm --filter @fwos/workers market-data
+        continue-on-error: true
+      - run: pnpm --filter @fwos/workers digest

@@ -1,0 +1,104 @@
+name: CI
+# Kept lean to save Actions minutes. Every push: lint, private-data check, format, types, unit tests, audit and build. The database
+# tests run only when the database or backup scripts changed (and weekly). The browser tests (phone, tablet, desktop, ~17 minutes)
+# run weekly and on demand (Run workflow); every change is run through them locally before it is pushed. A newer push cancels the
+# run of an older one on the same branch, and a push that only changes documents runs nothing.
+on:
+  push:
+    branches-ignore: [backups]
+    paths-ignore: ['**/*.md', 'docs/**']
+  pull_request:
+    paths-ignore: ['**/*.md', 'docs/**']
+  schedule:
+    - cron: '23 21 * * 0'
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      db: ${{ steps.changed.outputs.db }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: what changed
+        id: changed
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != "push" ] || [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "db=true" >> "$GITHUB_OUTPUT"
+          elif git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -qE '^(supabase/|scripts/backup/|\.github/workflows/ci\.yml)'; then
+            echo "db=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "db=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: scripts/check-private-data.sh
+      - run: pnpm format:check
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm audit --prod --audit-level=high
+      # Vercel builds every push anyway: the build here runs on the weekly and the on-demand runs only, to save Actions minutes
+      - run: pnpm build
+        if: github.event_name != 'push'
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+
+  database:
+    name: database (migrations + row level security tests)
+    needs: verify
+    if: needs.verify.outputs.db == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./supabase/tests/run.sh
+      - name: backup and restore self-test
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq age
+          scripts/backup/selftest.sh
+
+  e2e:
+    name: browser tests (phone, tablet, desktop)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @fwos/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @fwos/web e2e
+        env:
+          CI: '1'
+          NEXT_TELEMETRY_DISABLED: '1'

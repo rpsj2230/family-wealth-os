@@ -1,0 +1,197 @@
+/* Transactions > Bank statements: the overview by bank and account, and the sections folded below it */
+.shelf .shelf-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.shelf .shelf-kpi {
+  background: var(--soft);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+.shelf .shelf-kpi dt {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.shelf .shelf-kpi dd {
+  margin: 2px 0 0;
+  font-size: 1.25rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.shelf .shelf-kpi dd.small {
+  font-size: 0.95rem;
+}
+.shelf .shelf-kpi.ok {
+  background: var(--ok-bg);
+}
+.shelf .shelf-kpi.ok dd {
+  color: var(--ok-fg);
+}
+.shelf .shelf-kpi.warn {
+  background: var(--warn-bg);
+}
+.shelf .shelf-kpi.warn dd {
+  color: var(--warn-fg);
+}
+.shelf .shelf-kpi.bad {
+  background: var(--bad-bg);
+}
+.shelf .shelf-kpi.bad dd {
+  color: var(--fail);
+}
+
+.shelf .shelf-bank {
+  margin-top: 14px;
+}
+.shelf .shelf-bank h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+.shelf .shelf-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.shelf .shelf-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: 4px 14px;
+  align-items: start;
+  padding: 10px 12px;
+  border-left: 4px solid transparent;
+}
+.shelf .shelf-row + .shelf-row {
+  border-top: 1px solid var(--border);
+}
+.shelf .shelf-row.shelf-current {
+  border-left-color: var(--ok-fg);
+}
+.shelf .shelf-row.shelf-behind {
+  border-left-color: var(--warn-fg);
+}
+.shelf .shelf-row.shelf-none {
+  border-left-color: var(--fail);
+}
+.shelf .shelf-name,
+.shelf .shelf-missing {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.shelf .shelf-name .chip {
+  margin-left: 6px;
+}
+.shelf .shelf-upto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+.shelf .shelf-upto > .muted:first-child {
+  flex-basis: 100%;
+}
+.shelf .shelf-cover {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.shelf .shelf-bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--soft);
+  overflow: hidden;
+}
+.shelf .shelf-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+}
+.shelf .shelf-files {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.shelf .shelf-files summary {
+  cursor: pointer;
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  padding: 0;
+  min-height: 36px;
+}
+.shelf .shelf-files ul {
+  margin: 0 0 4px;
+}
+.shelf .chip.shelf-current {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+.shelf .chip.shelf-behind {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+.shelf .chip.shelf-none {
+  background: var(--bad-bg);
+  color: var(--fail);
+}
+.shelf .shelf-diff,
+.shelf .shelf-rebuild {
+  margin-top: 12px;
+}
+.shelf .shelf-diff summary {
+  cursor: pointer;
+}
+
+@media (max-width: 720px) {
+  .shelf .shelf-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The sections below the overview, each folded to its heading until opened */
+.rc-more-h {
+  margin: 20px 0 8px;
+  font-size: 1rem;
+  color: var(--muted);
+}
+details.rc-fold > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+details.rc-fold > summary::-webkit-details-marker {
+  display: none;
+}
+details.rc-fold > summary::before {
+  content: '▸';
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+details.rc-fold[open] > summary::before {
+  transform: rotate(90deg);
+}
+details.rc-fold > summary h2 {
+  margin: 0;
+}
+details.rc-fold[open] > summary {
+  margin-bottom: 10px;
+}
+.shelf .shelf-quiet-to {
+  flex-basis: 100%;
+  color: var(--ok-fg);
+}
+.shelf .shelf-missing > div + div {
+  margin-top: 2px;
+}

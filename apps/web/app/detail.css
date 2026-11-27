@@ -1,0 +1,300 @@
+/* Detail pages: breadcrumb, header, facts, history and log */
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 0.8rem;
+  margin: 0 0 6px;
+  color: var(--muted);
+}
+.crumbs a {
+  text-decoration: none;
+}
+.crumbs a:hover {
+  text-decoration: underline;
+}
+.detailhead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+  margin: 4px 0 12px;
+  padding-left: 12px;
+  border-left: 5px solid var(--person, var(--border));
+}
+.detailhead h1 {
+  margin: 0;
+  font-size: 1.35rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.detailhead .sub {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0;
+}
+.detailhead .actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.detailhead .bigvalue {
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 0;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.facts > div {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  min-width: 0;
+}
+.facts dt {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  font-weight: 600;
+  margin: 0 0 2px;
+}
+.facts dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.facts dd .small {
+  font-weight: 400;
+  display: block;
+}
+.detailsection {
+  margin: 16px 0;
+}
+.detailsection h2 {
+  font-size: 1.05rem;
+  margin: 0 0 8px;
+}
+.dtable-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+table.dtable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+table.dtable th,
+table.dtable td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+  text-align: left;
+}
+table.dtable thead th {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+table.dtable .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+table.dtable tr.dim td {
+  opacity: 0.55;
+}
+.historyline {
+  width: 100%;
+  height: auto;
+  display: block;
+  color: var(--primary, #4f46e5);
+}
+.historyline .axis {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.historyline text {
+  fill: var(--muted);
+  font-size: 10px;
+}
+.activity {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0;
+}
+.activity li {
+  padding: 10px 0 10px 16px;
+  border-left: 2px solid var(--border);
+  position: relative;
+}
+.activity li::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 15px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--card);
+  border: 2px solid var(--primary, #4f46e5);
+}
+.activity li.mail::before {
+  border-color: var(--ok, #16a34a);
+}
+.activity li.import::before {
+  border-color: #d97706;
+}
+.activity .when {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.activity .title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.activity .changes {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+}
+.activity .changes li {
+  border: 0;
+  padding: 1px 0;
+}
+.activity .changes li::before {
+  display: none;
+}
+.activity .changes .arrow {
+  color: var(--muted);
+  padding: 0 4px;
+}
+.activity .changes del {
+  color: var(--muted);
+}
+.detail-empty {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* detail page v2: key figures, term bar, related accounts, record pages */
+.assetkpis {
+  margin: 12px 0;
+}
+.termtrack {
+  position: relative;
+  padding-top: 40px;
+}
+.termline {
+  position: absolute;
+  bottom: -4px;
+  height: 20px;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--text, #111827);
+  box-shadow: 0 0 0 2px var(--card, #fff);
+}
+.termnow {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  padding: 3px 10px 4px;
+  border-radius: 8px;
+  background: var(--text, #111827);
+  color: var(--card, #fff);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  white-space: nowrap;
+}
+.termnow span {
+  display: block;
+  font-size: 0.66rem;
+  font-weight: 500;
+  opacity: 0.85;
+}
+.termnow::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  margin-left: -6px;
+  border: 6px solid transparent;
+  border-top-color: var(--text, #111827);
+}
+.termbar {
+  height: 12px;
+  border-radius: 8px;
+  background: var(--border, #e5e7eb);
+  overflow: hidden;
+}
+.termbar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--ok, #15803d), var(--primary, #4f46e5));
+}
+.termends {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+.related {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.related li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--border, #e5e7eb);
+  padding: 6px 0;
+}
+.recordgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px 16px;
+}
+.recordgrid dt {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted, #6b7280);
+}
+.recordgrid dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+/* what tells a deposit apart from its neighbours: amount, rate, dates, number */
+.related-note {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+/* the dark headline of a holding's page (money words v6) sits between the heading and the light figures */
+.detailhead + .hl {
+  margin-bottom: 16px;
+}
