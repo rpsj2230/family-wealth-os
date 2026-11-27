@@ -6,6 +6,8 @@ inside it use invented names.
 **Who does what.** Each household has accounts of its own (GitHub, Supabase and Vercel), made for it. You keep their logins
 and use them to set the household up and, when you choose, to update it. A household's accounts never get access to your
 repositories, so it cannot take updates by itself: a new version reaches it only when you send it (Step 7).
+A household is only ever made and updated from this template, never from the maintainer's own project: the Update a household
+button sends nothing else.
 
 Setting up one household takes about 30 minutes, with three free accounts and no programming. The first deploy creates the
 database by itself.
@@ -179,6 +181,7 @@ Supabase **Pro** also keeps daily backups for seven days.
 | The build stops: `Database update: <file> failed`               | Nothing was changed and the site kept its version. Send the line to whoever maintains the template. |
 | The button refuses: the repository has commits that did not come from the template | Someone changed the household's copy. Nothing was overwritten. Find out what changed before going on. |
 | The button says `No token for …` or `Cannot reach …` | The household's token is missing, expired or not allowed to write to its repository. Make a new one in the household's GitHub account (Step 1.2) and replace its secret in your main project. |
+| The button says `shares history with main` or `found something private` | The template is not as it should be, so nothing was sent. Rebuild it from the main project (Template sync), then send again. |
 | The site says it cannot reach the database                      | Check the three Supabase values in Vercel (Step 3.3), then redeploy.                          |
 | Vercel asks for a login on the site's address                   | Step 3.6.                                                                                     |
 | _Invalid login credentials_                                     | Make the login again with **Auto Confirm User** ticked (Step 6.1).                           |
