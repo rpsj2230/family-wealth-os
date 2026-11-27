@@ -4,7 +4,8 @@ A private wealth portal for one household: bank accounts, deposits, mutual funds
 in one place. Each household runs its own copy, with its own database.
 
 This repository is the **template**: the full application and an empty database, with no household's data. It is made
-automatically from the main project on every change. Do not edit it here; changes made here are overwritten.
+automatically from the main project on every change. Do not edit it here; changes made here are overwritten. A site built
+from it changes only when its owner deploys a new version (DEPLOY.md, Step 7).
 
 **To set up a new household, follow [DEPLOY.md](DEPLOY.md).**
 

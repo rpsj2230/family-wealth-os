@@ -8,5 +8,8 @@
       "path": "/api/cron/inbox",
       "schedule": "0 18 * * *"
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": false
+  }
 }
