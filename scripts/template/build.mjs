@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { EXCLUDE, INCLUDE, REPLACE, TRANSFORM } from './config.mjs';
+import { listMigrations, upgradeSql } from '../db/migrations.mjs';
 import { ROOT, isText, namePatterns, swapNames, trackedFiles, walk } from './lib.mjs';
 
 const OVERLAY = path.join(ROOT, 'scripts/template/files');
@@ -51,53 +52,26 @@ function clean(file, text, tally, names) {
 }
 
 /**
- * Every migration in one SQL file. Each one runs only when the database has not had it yet (it is recorded in
- * supabase_migrations.schema_migrations, the table the Supabase command line uses too), so the same file sets up a new database
- * and later brings it up to date. One run is one transaction: if any part fails, nothing changes.
+ * Every migration in one SQL file. Each one runs only when the database has not had it yet, so the same file sets up a new
+ * database and later brings it up to date (scripts/db/migrations.mjs, which the site's own database update uses too).
  */
 export function emptyDatabase(migrationsDir) {
-  const files = fs
-    .readdirSync(migrationsDir)
-    .filter((f) => /^\d+_.+\.sql$/.test(f))
-    .sort();
-  if (!files.length) throw new Error('no migrations found');
-  const newest = files[files.length - 1].split('_')[0];
-  const parts = [
-    `-- Family Wealth OS: the empty database. Every table, rule and function the app needs, and no data.
+  const migrations = listMigrations(migrationsDir);
+  if (!migrations.length) throw new Error('no migrations found');
+  const newest = migrations[migrations.length - 1].version;
+  const header = `-- Family Wealth OS: the empty database. Every table, rule and function the app needs, and no data.
 --
+-- You rarely need this file: with SUPABASE_DB_PASSWORD set in Vercel, each production deploy of the site makes these changes
+-- itself (DEPLOY.md, Step 3). Without it:
 -- A new database:      Supabase → SQL Editor → New query → paste this whole file → Run.
 -- After an update:     run the same file again. Only the changes the database does not have yet are made; the rest is skipped.
 -- Is it up to date?    select max(version) from supabase_migrations.schema_migrations;   must show ${newest}
 --
--- Made from supabase/migrations (${files.length} files, newest ${newest}) on every update of the template. Do not edit it by hand.
+-- Made from supabase/migrations (${migrations.length} files, newest ${newest}) on every update of the template. Do not edit it.
 -- If a part fails, the error names it and that part changes nothing (in the SQL Editor, the whole run is undone).
 
-create schema if not exists supabase_migrations;
-create table if not exists supabase_migrations.schema_migrations (version text not null primary key);
-alter table supabase_migrations.schema_migrations add column if not exists statements text[];
-alter table supabase_migrations.schema_migrations add column if not exists name text;
-`,
-  ];
-  for (const f of files) {
-    const sql = fs.readFileSync(path.join(migrationsDir, f), 'utf8');
-    if (/\$fwos_(sql|step)\$/.test(sql)) throw new Error(`${f} uses a quoting tag this file needs`);
-    const version = f.split('_')[0];
-    const name = f.slice(version.length + 1, -4);
-    parts.push(`
--- ${f}
-do $fwos_step$
-begin
-  if exists (select 1 from supabase_migrations.schema_migrations where version = '${version}') then return; end if;
-  raise notice 'applying ${f}';
-  execute $fwos_sql$
-${sql.trimEnd()}
-$fwos_sql$;
-  insert into supabase_migrations.schema_migrations (version, name) values ('${version}', '${name}');
-end
-$fwos_step$;
-`);
-  }
-  return { sql: parts.join(''), count: files.length, newest };
+`;
+  return { sql: header + upgradeSql(migrations), count: migrations.length, newest };
 }
 
 function main() {

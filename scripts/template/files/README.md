@@ -16,8 +16,8 @@ automatically from the main project on every change. Do not edit it here; change
 | `packages/core`                 | The calculations: values, goals, tax and the daily summary                               |
 | `packages/data`, `packages/ingest` | Reading and writing the database; reading bank e-mails, statements and spreadsheets   |
 | `workers`                       | Jobs that GitHub Actions can run by hand                                                 |
-| `supabase/empty-database.sql`   | The empty database in one file: run it in the Supabase SQL Editor (DEPLOY.md, Step 3)    |
-| `supabase/migrations`           | The same database, one change per file, for the Supabase command line                    |
+| `supabase/empty-database.sql`   | The empty database in one file, for the Supabase SQL Editor; each deploy can do it instead (DEPLOY.md, Steps 3 and 4) |
+| `supabase/migrations`           | The same database, one change per file: each production deploy applies the new ones     |
 | `docs`                          | Guides to the settings and to each part of the app                                       |
 
 ## For developers

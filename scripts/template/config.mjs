@@ -14,6 +14,7 @@ export const INCLUDE = [
   'supabase/migrations/',
   'supabase/tests/',
   'scripts/backup/',
+  'scripts/db/',
   'scripts/check-private-data.sh',
   'scripts/db-url.sh',
   'scripts/restore-drill.sh',
@@ -48,6 +49,7 @@ export const INCLUDE = [
   'docs/runbooks/backup-and-restore.md',
   'docs/runbooks/bank-rates.md',
   'docs/runbooks/change-domain.md',
+  'docs/runbooks/database-updates.md',
   'docs/runbooks/daily-summary.md',
   'docs/runbooks/fund-statement-priority.md',
   'docs/runbooks/gmail-statements.md',
@@ -98,7 +100,6 @@ export const REPLACE = [
   { from: 'rupash.indevs.in', to: 'example.com' },
   { from: 'indevs.in', to: 'example.com' },
   { from: 'rpsj2230', to: 'your-github-name' },
-  { from: 'alt="RP"', to: 'alt=""' },
   { in: /^docs\//, from: '₹43.01 L', to: '₹12.50 L' },
 ];
 

@@ -15,3 +15,9 @@ scripts/template/sync.sh
 
 If its leak check stops the sync, fix the finding on main (an invented value in place of a real one), or adjust
 `scripts/template/config.mjs`. Never publish the template around the check.
+
+## Database changes reach the database on deploy
+
+A production deploy on Vercel applies the new files in `supabase/migrations` before it builds the site, when the project has
+`SUPABASE_DB_PASSWORD` (`apps/web/scripts/db-update.mjs`, `docs/runbooks/database-updates.md`). A migration that fails stops
+the build and changes nothing, so check the deploy's build log (`Database update:` lines) after pushing a migration.

@@ -57,5 +57,12 @@ Then push again, or run `scripts/template/sync.sh`.
 ## What is left out
 
 Everything not listed in `INCLUDE`. That covers this household's documents (the workbook analysis, the plan, the user guide,
-the needs list), the by-hand jobs that fix this household's own records, the workbook tool, this household's backup key and
-logo, and `scripts/template` itself. The neutral logo, `README.md` and `DEPLOY.md` come from `scripts/template/files`.
+the needs list), the by-hand jobs that fix this household's own records, the workbook tool, this household's backup key, and
+`scripts/template` itself. `README.md` and `DEPLOY.md` come from `scripts/template/files`. The RP logo stays: it is the
+brand of every copy.
+
+## The database of each copy
+
+Each copy's production deploy brings its own database up to date when its Vercel project has `SUPABASE_DB_PASSWORD`. A new
+household's first deploy creates the whole empty database (`docs/runbooks/database-updates.md`). Without that setting,
+`supabase/empty-database.sql` does the same by hand in the SQL Editor.
