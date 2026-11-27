@@ -3,9 +3,9 @@
 This copy of Family Wealth OS has the full application and an **empty database**. It holds no household's data. The examples
 inside it use invented names.
 
-**Who does what.** You, the maintainer, set up each household and update it when you choose. Each household gets its own
-repository, website and database. It never gets access to your repositories, so it cannot take updates by itself: a new
-version reaches it only when you send it (Step 7).
+**Who does what.** Each household has accounts of its own (GitHub, Supabase and Vercel), made for it. You keep their logins
+and use them to set the household up and, when you choose, to update it. A household's accounts never get access to your
+repositories, so it cannot take updates by itself: a new version reaches it only when you send it (Step 7).
 
 Setting up one household takes about 30 minutes, with three free accounts and no programming. The first deploy creates the
 database by itself.
@@ -25,34 +25,30 @@ chat.
 
 ## Step 1: Make the household's repository
 
-1. On GitHub, choose **New repository**. Name it, for example, `wealth-sharma`, make it **Private**, and leave it **empty**
-   (no README, licence or `.gitignore`). Make it under your own account: the button's token reaches one account's
-   repositories only.
-2. **The first time only: set up the Update a household button** in your main project. Everything is in GitHub; nothing goes
-   in Vercel.
-   1. Create a token: GitHub → your profile photo → **Settings → Developer settings → Personal access tokens →
-      Fine-grained tokens → Generate new token**
-      ([direct link](https://github.com/settings/personal-access-tokens/new)). Name it `Update a household` and give it an
-      expiry date (renew it before then). **Resource owner:** your account. **Repository access:** **Only select
-      repositories**, then the household's repository, never your main project. **Permissions:** **Contents: Read and
-      write**. Generate it and copy it: GitHub shows it only once.
-   2. Your main project → **Settings → Secrets and variables → Actions → Secrets → New repository secret**. Name:
-      `HOUSEHOLDS_TOKEN`. Secret: the token.
-3. **For every household, the first included:**
-   1. Add its repository to the token: **Developer settings → Fine-grained tokens →** the token **→ Edit → Repository
-      access**.
-   2. Add a line for it to your main project's `HOUSEHOLDS` variable (**Settings → Secrets and variables → Actions →
-      Variables**; the first time, **New repository variable** named `HOUSEHOLDS`): a short name, then the repository, for
-      example `sharma your-github-name/wealth-sharma`.
-4. Copy the template in: your main project → **Actions → Update a household → Run workflow**. Enter the name, untick
+1. **In the household's own GitHub account:** choose **New repository**. Name it, for example, `wealth-sharma`, make it
+   **Private**, and leave it **empty** (no README, licence or `.gitignore`).
+2. **Still in the household's account, make its token** for the Update a household button: your profile photo →
+   **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**
+   ([direct link](https://github.com/settings/personal-access-tokens/new)).
+   - **Name:** `Update a household`. **Expiration:** for example one year; note the date and renew it before then.
+   - **Resource owner:** the household's account. **Repository access:** **Only select repositories**, then `wealth-sharma`.
+   - **Permissions → Repository permissions → Contents: Read and write.**
+   - **Generate token**, and copy it: GitHub shows it only once.
+3. **In your own account, in your main project:** **Settings → Secrets and variables → Actions**.
+   - **Secrets → New repository secret.** Name: `HOUSEHOLD_TOKEN_` and the household's short name in capitals, for example
+     `HOUSEHOLD_TOKEN_SHARMA`. Secret: the token.
+   - **Variables →** `HOUSEHOLDS` (the first time: **New repository variable** named `HOUSEHOLDS`). Add a line: the short
+     name, then the repository, for example `sharma sharma-family/wealth-sharma`.
+4. **Copy the template in:** your main project → **Actions → Update a household → Run workflow**. Enter the name, untick
    **Preview**, and choose **Run workflow**.
 
-The repository then holds the app and the empty database, and no data of anyone. Your own repositories stay private: the
-household is never given access to them.
+The repository then holds the app and the empty database, and no data of anyone. The token can write to that one repository
+only, and it is kept in your main project, which the household cannot see.
 
 ## Step 2: Create the Supabase project
 
-1. Go to [supabase.com](https://supabase.com) and choose **New project**.
+1. Go to [supabase.com](https://supabase.com), signed in to the **household's own** Supabase account, and choose **New
+   project**.
 2. Give it a name, for example `wealth-sharma`. Choose **Generate a password**, then copy the **database password** and keep
    it safe: Step 3 needs it.
 3. Choose the region nearest the household: **Mumbai** for India, **Singapore** for South-East Asia.
@@ -64,8 +60,8 @@ household is never given access to them.
 
 ## Step 3: Create the website on Vercel
 
-1. Go to [vercel.com](https://vercel.com) and choose **Add New… → Project**, then import the household's repository from
-   Step 1.
+1. Go to [vercel.com](https://vercel.com), signed in to the **household's own** Vercel account (connected to its own GitHub
+   account), and choose **Add New… → Project**. Import the household's repository from Step 1.
 2. Set **Root Directory** to `apps/web`. The framework (Next.js) is detected by itself.
 3. Under **Environment Variables**, add:
 
@@ -135,7 +131,8 @@ compared with the **template**, never with your main project.
    household, how many template updates it is behind, the date of its copy and of the newest template, and which database
    changes would come. Nothing is sent.
 2. **Send it.** Run it again with **Preview** unticked. Only the newest template is sent. If the household's repository has
-   changes that did not come from the template, it refuses and changes nothing.
+   changes that did not come from the template, it refuses and changes nothing. If its token has expired, it says so: make
+   a new one in the household's account (Step 1.2) and replace its secret.
 3. **It goes live by itself.** The household's Vercel project deploys the new version. The deploy first brings the database
    up to date (every new change, or none), then puts the new version live. If a change cannot be applied, the build stops and
    the site keeps the version it had. The build log's `Database update:` lines say what happened
@@ -181,6 +178,7 @@ Supabase **Pro** also keeps daily backups for seven days.
 | The build stops: `Database update: the database password was refused` | Check `SUPABASE_DB_PASSWORD` in Vercel (Step 3.3), then redeploy.                       |
 | The build stops: `Database update: <file> failed`               | Nothing was changed and the site kept its version. Send the line to whoever maintains the template. |
 | The button refuses: the repository has commits that did not come from the template | Someone changed the household's copy. Nothing was overwritten. Find out what changed before going on. |
+| The button says `No token for …` or `Cannot reach …` | The household's token is missing, expired or not allowed to write to its repository. Make a new one in the household's GitHub account (Step 1.2) and replace its secret in your main project. |
 | The site says it cannot reach the database                      | Check the three Supabase values in Vercel (Step 3.3), then redeploy.                          |
 | Vercel asks for a login on the site's address                   | Step 3.6.                                                                                     |
 | _Invalid login credentials_                                     | Make the login again with **Auto Confirm User** ticked (Step 6.1).                           |
