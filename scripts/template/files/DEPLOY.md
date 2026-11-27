@@ -26,15 +26,29 @@ chat.
 ## Step 1: Make the household's repository
 
 1. On GitHub, choose **New repository**. Name it, for example, `wealth-sharma`, make it **Private**, and leave it **empty**
-   (no README, licence or `.gitignore`). Make it under your own account, or under the household's account with you added as
-   a collaborator who can write.
-2. Copy the newest template into it, with the **Update a household** button in your main project on GitHub:
-   - In your main project's **Settings → Secrets and variables → Actions → Variables**, add the household as one line of the
-     `HOUSEHOLDS` variable: a short name, then the repository (for example `sharma your-github-name/wealth-sharma`).
-   - Open **Actions → Update a household → Run workflow**, enter the name, untick **Preview**, and choose **Run workflow**.
+   (no README, licence or `.gitignore`). Make it under your own account: the button's token reaches one account's
+   repositories only.
+2. **The first time only: set up the Update a household button** in your main project. Everything is in GitHub; nothing goes
+   in Vercel.
+   1. Create a token: GitHub → your profile photo → **Settings → Developer settings → Personal access tokens →
+      Fine-grained tokens → Generate new token**
+      ([direct link](https://github.com/settings/personal-access-tokens/new)). Name it `Update a household` and give it an
+      expiry date (renew it before then). **Resource owner:** your account. **Repository access:** **Only select
+      repositories**, then the household's repository, never your main project. **Permissions:** **Contents: Read and
+      write**. Generate it and copy it: GitHub shows it only once.
+   2. Your main project → **Settings → Secrets and variables → Actions → Secrets → New repository secret**. Name:
+      `HOUSEHOLDS_TOKEN`. Secret: the token.
+3. **For every household, the first included:**
+   1. Add its repository to the token: **Developer settings → Fine-grained tokens →** the token **→ Edit → Repository
+      access**.
+   2. Add a line for it to your main project's `HOUSEHOLDS` variable (**Settings → Secrets and variables → Actions →
+      Variables**; the first time, **New repository variable** named `HOUSEHOLDS`): a short name, then the repository, for
+      example `sharma your-github-name/wealth-sharma`.
+4. Copy the template in: your main project → **Actions → Update a household → Run workflow**. Enter the name, untick
+   **Preview**, and choose **Run workflow**.
 
-   The repository then holds the app and the empty database, and no data of anyone. Your own repositories stay private: the
-   household is never given access to them.
+The repository then holds the app and the empty database, and no data of anyone. Your own repositories stay private: the
+household is never given access to them.
 
 ## Step 2: Create the Supabase project
 

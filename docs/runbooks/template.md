@@ -41,20 +41,40 @@ branch, never with main.
   up to date (`docs/runbooks/database-updates.md`). A branch named `template` never deploys by itself anywhere: the copy's
   `apps/web/vercel.json` says so (`TRANSFORM` in `config.mjs`).
 
-**Set up once** in this repository, **Settings → Secrets and variables → Actions**:
+### Set up the button once
 
-1. The variable `HOUSEHOLDS`: one line per household, a short name and then its repository, for example:
+Everything is in GitHub; nothing goes in Vercel. Make the first household's empty repository first (DEPLOY.md, Step 1),
+because the token has to name it.
+
+1. **Create the token.** GitHub → your profile photo (top right) → **Settings** → **Developer settings** (bottom of the left
+   menu) → **Personal access tokens → Fine-grained tokens → Generate new token**. Direct link:
+   [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new).
+   - **Token name:** `Update a household`. **Expiration:** for example one year; note the date and renew it before then.
+   - **Resource owner:** your account, the one that holds the households' repositories.
+   - **Repository access:** **Only select repositories**, then the households' repositories. Never this repository.
+   - **Permissions → Repository permissions → Contents: Read and write.**
+   - **Generate token**, then copy it: GitHub shows it only once.
+2. **Add the token to this repository.** **Settings → Secrets and variables → Actions → Secrets → New repository secret**.
+   Name: `HOUSEHOLDS_TOKEN`. Secret: the token. Then **Add secret**.
+3. **List the households.** Same page, **Variables → New repository variable**. Name: `HOUSEHOLDS`. Value: one line per
+   household, a short name and then its repository:
 
    ```text
    sharma  your-github-name/wealth-sharma
    gupta   your-github-name/wealth-gupta
    ```
 
-2. The secret `HOUSEHOLDS_TOKEN`: GitHub → **Settings → Developer settings → Personal access tokens → Fine-grained tokens →
-   Generate new token**. Resource owner: the account that holds the households' repositories. Repository access: **Only
-   select repositories**, then the households' repositories (add each new one here too). Permissions: **Contents: Read and
-   write**. Pick an expiry date and renew it before then. For repositories under several accounts, a classic token with the
-   `repo` scope is needed instead.
+### For each new household
+
+1. Make its empty private repository (DEPLOY.md, Step 1).
+2. Add that repository to the token: **Developer settings → Fine-grained tokens →** the token **→ Edit → Repository
+   access**, add it, then **Update**.
+3. Add its line to `HOUSEHOLDS`: **Settings → Secrets and variables → Actions → Variables →** `HOUSEHOLDS` → edit.
+4. Press the button with its name and **Preview** unticked: it makes the first copy.
+
+Keep the households' repositories under your own account. A fine-grained token reaches the repositories of one account only.
+For repositories under several accounts, a classic token with the `repo` scope is needed instead. It can write to every
+repository you can, so keep it safe.
 
 The button runs on GitHub Actions, like the template sync. Without GitHub, the same is one line from a computer:
 `scripts/template/push-to-client.sh <owner>/<repository> [--dry-run]`.
