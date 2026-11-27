@@ -6,7 +6,7 @@ Rates are read only from a bank's own published pages. No comparison or aggregat
 
 One function, `syncBankRates` (`packages/data/src/rate-sync.ts`), reads one bank. Two callers use it, so their behaviour cannot differ:
 
-- The monthly job `workers/src/rates.ts` (GitHub Actions workflow `rates.yml`, started daily; it reads the pages on the day set under Rates in Settings, the 30th by default, or the last day of a shorter month; a manual run always reads them). It uses the service-role client and reads every enabled row of `rate_sources`, grouped by bank.
+- The monthly job `workers/src/rates.ts` (GitHub Actions workflow `rates.yml`, run by hand: Actions → **Refresh interest rates**; a run reads every page). It uses the service-role client and reads every enabled row of `rate_sources`, grouped by bank.
 - The page **Sync bank rates** (`/rates/sync`, `apps/web/app/(app)/rates/sync/`). The browser calls the server action `syncBank` once per bank, one after the other, so each call stays within the page's `maxDuration` of 60 seconds (the same limit the Settings and Import pages already use; the Hobby plan limit was not re-verified against Vercel documentation, and 60 seconds is within every documented Hobby configuration). The action uses the signed-in member's client, so row level security applies and the service-role key never reaches Vercel. The AI keys are fetched through the member-only function `ai_keys_for_server`, as the Settings checks do.
 
 For each bank the function:

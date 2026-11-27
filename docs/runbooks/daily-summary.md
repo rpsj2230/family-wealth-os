@@ -1,7 +1,7 @@
 # Daily summary e-mail: how it is built, previewed and tested
 
-The summary goes out every day at 08:30 Singapore time from the GitHub Actions workflow **Daily summary email**
-(`.github/workflows/digest.yml`, `workers/src/digest.ts`). The same numbers also go to Telegram (plain text, compact) and to
+The summary goes out every morning from the site's own scheduler (`apps/web/app/api/cron/daily`, `apps/web/lib/jobs/daily.ts`).
+The GitHub Actions workflow **Daily summary email** (`.github/workflows/digest.yml`) is kept for a test send by hand. The same numbers also go to Telegram (plain text, compact) and to
 the WhatsApp share (**Share** in the app).
 
 ## Where each number comes from
@@ -39,8 +39,7 @@ the e-mail and Home ever disagree on a shared figure.
 
 ## A test send into your inbox ("digest test")
 
-The Gmail sign-in (`SMTP_USER`, `SMTP_APP_PASSWORD`) exists only as GitHub Actions secrets, so the web app cannot send mail and has
-no "send me a test" button. Instead:
+The app has no "send me a test" button. Instead:
 
 1. GitHub > Actions > **Daily summary email** > **Run workflow**.
 2. Tick **Digest test** and run it.

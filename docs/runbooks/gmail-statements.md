@@ -1,8 +1,8 @@
 # Runbook — Fund statements from Gmail
 
-The job **Read fund statements from Gmail** (code in `apps/web/lib/jobs/statements.ts`, run by the site from `app/api/cron/inbox` right after the bank e-mails, which the database's scheduler starts every 4 hours and **Scan now** / **Check bank mail now** start at once; rules in `packages/ingest/src/statement-mail.ts` and `statement-scan.ts`) finds the consolidated account statements that CAMS, KFintech, NSDL, CDSL and MF Central e-mail to you, anywhere in your Gmail, and imports them. It uses fixed rules only: **no AI key is read, no AI service is called and no `ai_usage` row is written.** The cost is nil (it runs on the site; a scan takes under half a minute). `.github/workflows/statements.yml` is kept for a run by hand only (no schedule), with `workers/src/statements.ts` calling the same job.
+The job **Read fund statements from Gmail** (code in `apps/web/lib/jobs/statements.ts`, run by the site from `app/api/cron/inbox` right after the bank e-mails, which the database's scheduler starts every 4 hours and **Scan now** / **Check bank mail now** start at once; rules in `packages/ingest/src/statement-mail.ts` and `statement-scan.ts`) finds the consolidated account statements that CAMS, KFintech, NSDL, CDSL and MF Central e-mail to you, anywhere in your Gmail, and imports them. It uses fixed rules only: **no AI key is read, no AI service is called and no `ai_usage` row is written.** The cost is nil (it runs on the site; a scan takes under half a minute).
 
-It is the second way statements reach the app. The first, the `FWOS/Inbox` label (`inbox.yml`), still works and shares the same importer and the same record of messages already handled, so a message is never imported twice by the two jobs.
+It is the second way statements reach the app. The first, the `FWOS/Inbox` label (the bank-mail job), still works and shares the same importer and the same record of messages already handled, so a message is never imported twice by the two jobs.
 
 ## What you need
 
@@ -51,9 +51,11 @@ Defaults, checked on 27 Oct 2026 (Settings holds the live list; domains also cov
 
 Only the CAMS line is confirmed first-hand. If a statement from NSDL or CDSL does not arrive in the scan, open one in Gmail, look at the real sender address (Show original) and add its domain in Settings.
 
-## Scan now, and why it is not instant
+## Scan now
 
-The app (on Vercel) has no credential that can start a GitHub job, and adding one would be a new secret with write access to the repository, so it was not added. **Scan now** therefore leaves a request (`statement_scans`, `requested_at`); the job checks for it every time it starts, which is every 6 hours (`40 0,6,12,18 * * *` UTC). A scheduled start without a request does the work only if the last scan finished more than the Settings gap (20 hours) ago, so there is one scan a day. To run at once: GitHub > Actions > *Read fund statements from Gmail* > Run workflow (a manual start always scans, and also retries statements that could not be opened). (The bank-mail job, `inbox.yml`, is started on time by the database with a token saved under Settings > Connections > Bank e-mails on time; that token can start jobs only and is not used for this scan.) If you wish the button to start the job directly, a fine-grained token with only *Actions: write* on this repository, stored as an environment variable of the Vercel project, would allow a call to the workflow-dispatch API; that is a decision for the owner.
+**Scan now** (Import page) and **Check bank mail now** start the job on the site at once: the bank e-mails, then the fund
+statements. A press within two minutes of the last start waits for that run. A press always scans, and tries again the
+statements that could not be opened before.
 
 ## Asking for a statement (guided, not automated)
 
@@ -77,7 +79,7 @@ The PAN, saved write-only in Settings, is the expected password: choose it on th
 
 | Sign | Likely cause and fix |
 |---|---|
-| "Last scan" never appears | The job has not run. Run it by hand (Actions). The Actions log says "waiting for GitHub secrets" if `SMTP_USER`, `SMTP_APP_PASSWORD` or the service-role key is missing. |
+| "Last scan" never appears | The job has not run. Press **Scan now** on the Import page. If it still does not appear, check the app's web address (Settings → Connections) and that `SMTP_USER` and `SMTP_APP_PASSWORD` are set in Vercel. |
 | The scan stopped: Invalid credentials | The Gmail app password was revoked or IMAP is switched off (Gmail > Settings > Forwarding and POP/IMAP). |
 | "Could not open: none of the saved passwords fits" | The PDF is protected by a password other than the saved PAN. Ask for the statement again with the PAN as the password, or save its password under Statement passwords and press Scan now. A PAN that is not saved for that person gives the same message. |
 | "The statement opened without a password, but its PAN does not match anyone saved" | Save the PAN of the person it belongs to (Settings > People). |
