@@ -28,8 +28,7 @@ the password filled in. It is needed only when the Supabase address is a custom 
 1. It runs only for a **production** build. A preview build never touches the database, because its branch may hold changes
    that are not on main yet.
 2. It connects, takes a lock so two deploys cannot update at once, and reads which changes the database already has. It reads
-   them from `supabase_migrations.schema_migrations`, the table the Supabase command line and the GitHub job **Apply
-   database migrations** use too, so all three agree.
+   them from `supabase_migrations.schema_migrations`, the table the Supabase command line uses too, so both agree.
 3. It applies the missing changes **in one transaction**. If any of them fails, none is kept, the build stops, and the site
    stays on the version it had. The build log names the change that failed.
 
@@ -60,5 +59,4 @@ DB_UPDATE=on SUPABASE_DB_URL='postgresql://…' node apps/web/scripts/db-update.
 The same changes can still be applied in other ways, and every way records them in the same table:
 
 - run `supabase/empty-database.sql` from the template in the SQL Editor;
-- run the GitHub job **Apply database migrations**;
 - run `supabase db push` from a computer.

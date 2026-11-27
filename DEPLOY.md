@@ -3,8 +3,12 @@
 This copy of Family Wealth OS has the full application and an **empty database**. It holds no household's data. The examples
 inside it use invented names.
 
-Setting up one household takes about 30 minutes. You need three free accounts and no programming. The first deploy creates the
-database by itself. After that, a household's site changes only when you deploy a new version to it.
+**Who does what.** You, the maintainer, set up each household and update it when you choose. Each household gets its own
+repository, website and database. It never gets access to your repositories, so it cannot take updates by itself: a new
+version reaches it only when you send it (Step 7).
+
+Setting up one household takes about 30 minutes, with three free accounts and no programming. The first deploy creates the
+database by itself.
 
 | Service                         | What it does                                   | Plan                                                                     |
 | ------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------ |
@@ -19,19 +23,19 @@ chat.
 
 ---
 
-## Step 1: Choose where the site's code comes from
+## Step 1: Make the household's repository
 
-**A. Straight from the template (recommended).** The household's site is built from the template repository. A new version
-of the template never reaches the site by itself: you deploy it to each household when you choose (Step 7). Use this when you
-look after the site for the household.
+1. On GitHub, choose **New repository**. Name it, for example, `wealth-sharma`, make it **Private**, and leave it **empty**
+   (no README, licence or `.gitignore`). Make it under your own account, or under the household's account with you added as
+   a collaborator who can write.
+2. Copy the newest template into it. From your copy of the main project, run the line below, or ask Claude to do it:
 
-**B. A copy owned by the household.** Open the template repository on GitHub, then **Use this template → Create a new
-repository** (private). The household owns that copy and takes updates when it chooses (see Step 7). Use this when the
-household must hold its own code.
+   ```bash
+   scripts/template/push-to-client.sh <owner>/wealth-sharma
+   ```
 
-> A site built from the `template` branch of the original repository works too. Vercel builds the main branch first, so
-> switch the project's production branch to `template` (Vercel → Settings → Environments → Production → Branch Tracking)
-> before you share the address.
+   The repository then holds the app and the empty database, and no data of anyone. Your own repositories stay private: the
+   household is never given access to them.
 
 ## Step 2: Create the Supabase project
 
@@ -47,7 +51,8 @@ household must hold its own code.
 
 ## Step 3: Create the website on Vercel
 
-1. Go to [vercel.com](https://vercel.com) and choose **Add New… → Project**, then import the repository from Step 1.
+1. Go to [vercel.com](https://vercel.com) and choose **Add New… → Project**, then import the household's repository from
+   Step 1.
 2. Set **Root Directory** to `apps/web`. The framework (Next.js) is detected by itself.
 3. Under **Environment Variables**, add:
 
@@ -106,49 +111,49 @@ It must show the version written at the top of [`supabase/empty-database.sql`](s
 The site is now ready. The scheduler in the database asks the site to read bank e-mails every four hours and to send the
 summary each morning. Nothing else has to run for that.
 
-## Step 7: Updating a site
+## Step 7: Updating a household
 
-**A household's site never changes by itself.** The template's `apps/web/vercel.json` turns off Vercel's automatic deploys, so
-a new version of the template waits until you choose to deploy it, one household at a time. For example, deploy it after it
-has run well on your own site.
+Only you update a household, and only when you choose: for example, after a new version has run well on your own site.
+Nothing reaches its repository or its site otherwise, and the household cannot fetch updates from your GitHub.
 
-To give one household the newest version:
+1. See what would change:
 
-1. In Vercel, open that household's project → **Deployments → Create Deployment**.
-2. Enter the branch the project is built from (`main` for the template repository) and choose **Create Deployment**.
-3. The deploy first brings the household's database up to date, then puts the new version live. Each database change is
-   applied with the others or not at all: if one cannot be applied, the build stops and the site keeps the version it had.
-   How it works: [docs/runbooks/database-updates.md](docs/runbooks/database-updates.md).
+   ```bash
+   scripts/template/push-to-client.sh <owner>/wealth-sharma --dry-run
+   ```
 
-**Redeploy** on an existing deployment builds that same version again: use it to retry a deploy, not to update.
+   It says how many template updates the household is behind, and which database changes come with them.
 
-With choice B, copy the new version of the template into the household's repository first (or use **Sync fork** if it was made
-as a fork), then deploy it the same way.
+2. Send it: the same line without `--dry-run`, or ask Claude to. It copies the newest template into the household's
+   repository. If that repository has changes that did not come from the template, it refuses and changes nothing.
+3. The household's Vercel project deploys the new version by itself. The deploy first brings the database up to date (every
+   new change, or none), then puts the new version live. If a change cannot be applied, the build stops and the site keeps the
+   version it had. The build log's `Database update:` lines say what happened
+   ([docs/runbooks/database-updates.md](docs/runbooks/database-updates.md)).
 
-**Without `SUPABASE_DB_PASSWORD`**, the deploy leaves the database alone. Before you deploy an update that changes the
-database, run the new `supabase/empty-database.sql` in that household's SQL Editor. The template's history says when an update
-changes the database (_database changes: run supabase/empty-database.sql again_). Only the new parts run, and no data is
-touched.
+Without `SUPABASE_DB_PASSWORD` in the household's Vercel project, the deploy leaves the database alone. Then, before step 2,
+run the new `supabase/empty-database.sql` in the household's SQL Editor: only the new parts run, and no data is touched.
 
 ## Step 8: Optional extras
 
 - **A custom domain** (for example `wealth.sharma.in`): Vercel → **Settings → Domains → Add**. Then set the address in Supabase
   (Step 5.1) and in the app (**Settings → Connections → This app's web address**). The steps are in
   [docs/runbooks/change-domain.md](docs/runbooks/change-domain.md).
-- **GitHub jobs** (choice B only). In the household's repository, open **Settings → Secrets and variables → Actions** and add:
-  - _Variables:_ `SUPABASE_URL` (the Project URL), `SUPABASE_PROJECT_REF` (its first part, before `.supabase.co`) and
-    `SUPABASE_PUBLISHABLE_KEY`.
+- **GitHub jobs** that can be run by hand (read bank e-mails or fund statements now, refresh prices or rates). In the
+  household's repository, open **Settings → Secrets and variables → Actions** and add:
+  - _Variables:_ `SUPABASE_URL` (the Project URL) and `SUPABASE_PROJECT_REF` (its first part, before `.supabase.co`).
   - _Secrets:_ `SUPABASE_DB_PASSWORD`, `SUPABASE_SERVICE_ROLE_KEY`, `SMTP_USER` and `SMTP_APP_PASSWORD`.
-
-  **Keep Supabase awake** then stops a free project from pausing, and the jobs that can be run by hand work.
 
 ## Step 9: Backups
 
-- **Choice B:** run `scripts/backup/make-key.sh` on a computer, commit the `scripts/backup/PUBLIC_KEY` it writes, and keep the
-  private key in a password manager. The **Daily database backup** job then saves an encrypted copy every night in the
-  `backups` branch. The details are in [docs/runbooks/backup-and-restore.md](docs/runbooks/backup-and-restore.md).
-- **Choice A:** Supabase **Pro** keeps daily backups for seven days. You can also give the household a repository of its own
-  (choice B) just for the nightly backup.
+1. On a computer, run `scripts/backup/make-key.sh`. Keep the private key it makes in a password manager: only it can open a
+   backup.
+2. In the household's repository, add the variable `BACKUP_AGE_PUBLIC_KEY` (the public key it printed), plus the variable
+   `SUPABASE_PROJECT_REF` and the secret `SUPABASE_DB_PASSWORD` (Step 8).
+3. The **Daily database backup** job then saves an encrypted copy every night in the repository's `backups` branch. Until the
+   key is set, it is skipped. The details are in [docs/runbooks/backup-and-restore.md](docs/runbooks/backup-and-restore.md).
+
+Supabase **Pro** also keeps daily backups for seven days.
 
 ## Step 10: The daily summary e-mail
 
@@ -165,9 +170,10 @@ touched.
 | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | The build stops: `Database update: the database password was refused` | Check `SUPABASE_DB_PASSWORD` in Vercel (Step 3.3), then redeploy.                       |
 | The build stops: `Database update: <file> failed`               | Nothing was changed and the site kept its version. Send the line to whoever maintains the template. |
+| `push-to-client.sh` refuses: the repository has commits that did not come from the template | Someone changed the household's copy. Nothing was overwritten. Find out what changed before going on. |
 | The site says it cannot reach the database                      | Check the three Supabase values in Vercel (Step 3.3), then redeploy.                          |
 | Vercel asks for a login on the site's address                   | Step 3.6.                                                                                     |
 | _Invalid login credentials_                                     | Make the login again with **Auto Confirm User** ticked (Step 6.1).                           |
 | Password-reset e-mails never arrive                             | Custom SMTP (Step 5.3).                                                                       |
 | Bank e-mails are not read, or no summary each morning           | **Settings → Connections:** the web address must be the site's own (Step 6.2).               |
-| A page shows an error after an update                           | Without `SUPABASE_DB_PASSWORD`: run `supabase/empty-database.sql` again (Step 7).             |
+| A page shows an error after an update | Without `SUPABASE_DB_PASSWORD`: run `supabase/empty-database.sql` in its SQL Editor (Step 7). |

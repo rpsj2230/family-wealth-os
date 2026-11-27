@@ -12,6 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   backup:
+    if: vars.BACKUP_AGE_PUBLIC_KEY != ''
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
@@ -24,6 +25,8 @@ jobs:
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      # the project (scripts/db-url.sh): a repository variable where one is set, else the script's own default
+      SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
       # a public key is not secret: it lives in the repository (scripts/backup/PUBLIC_KEY); a repository variable can override it
       BACKUP_AGE_PUBLIC_KEY: ${{ vars.BACKUP_AGE_PUBLIC_KEY }}
     steps:
