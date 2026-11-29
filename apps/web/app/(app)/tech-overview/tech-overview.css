@@ -1,0 +1,122 @@
+/* The technical overview: long-form reading in the app's cards, and the two architecture drawings. */
+.to {
+  display: grid;
+  gap: 16px;
+  max-width: 1040px;
+}
+.to h2 {
+  margin-top: 0;
+}
+.to p,
+.to li {
+  line-height: 1.55;
+}
+.to code {
+  overflow-wrap: anywhere;
+}
+.to-toc ol {
+  margin: 0;
+  padding-left: 20px;
+  columns: 2 260px;
+  column-gap: 24px;
+}
+.to-steps,
+.to-list {
+  display: grid;
+  gap: 6px;
+  padding-left: 20px;
+}
+.to .tbl th[scope='row'] {
+  font-weight: 600;
+  text-align: left;
+  vertical-align: top;
+}
+.to .tbl td {
+  vertical-align: top;
+}
+.to-sronly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* the drawings: coloured by the theme, scrolled sideways on a phone rather than shrunk */
+.ta-fig {
+  margin: 4px 0 12px;
+}
+.ta-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.ta-fig svg {
+  display: block;
+  width: 100%;
+  min-width: 760px;
+  height: auto;
+}
+.ta-fig figcaption {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.ta-zone {
+  fill: var(--soft);
+  stroke: var(--border);
+  stroke-width: 1.5;
+}
+.ta-box {
+  fill: var(--card);
+  stroke: var(--muted);
+  stroke-width: 1.2;
+}
+.ta-keybox {
+  stroke: var(--primary);
+  stroke-width: 2;
+}
+.ta-zonetitle {
+  fill: var(--fg);
+  font-size: 14px;
+  font-weight: 700;
+}
+.ta-title {
+  fill: var(--fg);
+  font-size: 14px;
+  font-weight: 700;
+}
+.ta-line {
+  fill: var(--muted);
+  font-size: 12.5px;
+}
+.ta-edge {
+  stroke: var(--muted);
+  stroke-width: 1.6;
+  fill: none;
+}
+.ta-keyedge {
+  stroke: var(--primary);
+  stroke-width: 2.2;
+}
+.ta-head {
+  fill: var(--muted);
+}
+.ta-head-key {
+  fill: var(--primary);
+}
+.ta-label {
+  fill: var(--muted);
+  font-size: 12px;
+}
+.ta-keylabel {
+  fill: var(--primary);
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .to .tbl th,
+  .to .tbl td {
+    min-width: 130px;
+  }
+}

@@ -7,7 +7,8 @@ Vercel, with its data in Supabase. Every push to `main` deploys it, and the depl
 ## Other households
 
 Everything flows one way: this project → the template (blank) → each household. The full guide is in the app: **More tools →
-Deployment guide** (in this app only).
+Deployment guide**, with **More tools → Technical overview** for the architecture and the technology (both in this app
+only).
 
 - **The template:** the `template` branch is a clean copy of this app, with an empty database and none of this household's
   data. It follows `main` by itself ([how it works](docs/runbooks/template.md)).

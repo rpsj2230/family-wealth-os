@@ -131,7 +131,10 @@ A household's production deploy brings its own database up to date when its Verc
 household's first deploy creates the whole empty database (`docs/runbooks/database-updates.md`). Without that setting,
 `supabase/empty-database.sql` does the same by hand in the SQL Editor.
 
-## The deployment guide in the app
+## The deployment guide and the technical overview in the app
+
+**More tools → Technical overview** (`/tech-overview`) shows how the app is built: two architecture drawings, the schedules,
+the technology, every outside service and library. It stays in this app only, like the guide.
 
 **More tools → Deployment guide** (`/deploy-guide`) explains all of this inside the app: how the system works, setting up a
 household, and sending it updates. It exists in this household's own app only. The template leaves out the page and its menu

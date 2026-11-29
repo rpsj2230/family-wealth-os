@@ -1,4 +1,4 @@
-import { BookOpenCheck } from 'lucide-react';
+import { BookOpenCheck, Network } from 'lucide-react';
 import type { MenuGroup } from './menu';
 
 /**
@@ -8,8 +8,14 @@ import type { MenuGroup } from './menu';
  */
 export const OWNER_MENU: MenuGroup[] = [
   {
-    title: 'Other households',
+    title: 'This system',
     items: [
+      {
+        href: '/tech-overview',
+        label: 'Technical overview',
+        hint: 'How the app is built: architecture drawings, schedules, technology, outside services and libraries.',
+        icon: Network,
+      },
       {
         href: '/deploy-guide',
         label: 'Deployment guide',
