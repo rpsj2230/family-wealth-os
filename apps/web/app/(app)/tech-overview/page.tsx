@@ -128,13 +128,13 @@ export default async function TechOverview() {
             Google Sheet sync, matching funds to schemes (mfapi.in) and the AI key tests.
           </li>
           <li>
-            <b>Server work is kept low</b>, because Vercel counts it (and pauses the site on the free
-            plan when the month&rsquo;s allowance is used up). Links do not fetch pages ahead of a
-            click (<code>components/Link.tsx</code>), so each page opened is one call to the site; a
-            bar at the top of the window shows the click was taken. Pages reuse what they worked out
-            while the data has not changed. A bank statement the mail job could not read is tried
-            again once a day (or when you press Check bank mail now), and the fund follow-ups run
-            only after something new came in.
+            <b>Server work is kept low</b>, because Vercel counts it (and pauses the site on the
+            free plan when the month&rsquo;s allowance is used up). Links do not fetch pages ahead
+            of a click (<code>components/Link.tsx</code>), so each page opened is one call to the
+            site; a bar at the top of the window shows the click was taken. Pages reuse what they
+            worked out while the data has not changed. A bank statement the mail job could not read
+            is tried again once a day (or when you press Check bank mail now), and the fund
+            follow-ups run only after something new came in.
           </li>
         </ol>
       </section>
