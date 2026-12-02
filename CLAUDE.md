@@ -56,8 +56,13 @@ still in `workers/`, and every old workflow is in the git history). A workflow m
 job is done.
 
 **Temporary, December 2026:** `while-paused` runs the bank e-mails, fund statements and the morning job on GitHub while Vercel has
-paused the site (it does nothing once the site's health check answers). Remove it once the site is back, and remind the user to
-sign in once so the inactivity alert's clock restarts.
+paused the site (it does nothing once the site's health check answers). Once the site is back (expected from 1 Jan 2027):
+
+1. Remove `while-paused.yml` and this note, and push: that push also deploys `main`, which carries the lower-server-work changes of
+   2 Dec 2026 (833686c onwards) that never reached Vercel while it was paused. Check the deploy is READY and its `Database update:`
+   line, then CI and Template sync.
+2. Remind the user to sign in once on the real site, so the inactivity alert's clock restarts, and that they may delete their
+   codespace (the `.devcontainer` viewer itself stays).
 
 ## The Codespaces viewer
 
