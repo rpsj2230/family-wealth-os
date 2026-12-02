@@ -478,19 +478,26 @@ export async function runInboxJob(o: InboxJobOptions): Promise<{
         }
       const onRecord = new Map<string, MessageOnRecord>();
       const ids = [...underLabel];
+      let unchecked = 0;
       for (let i = 0; i < ids.length; i += ID_BATCH) {
-        const rows = must(
-          await db
-            .from('inbox_messages')
-            .select(
-              'message_id, outcome, reason, subject, reading, resolved_at, rescan_requested_at',
-            )
-            .eq('household_id', hh)
-            .in('message_id', ids.slice(i, i + ID_BATCH)),
-          'messages on record',
-        ) as (MessageOnRecord & { message_id: string })[];
-        for (const r of rows) onRecord.set(r.message_id, r);
+        const r = await db
+          .from('inbox_messages')
+          .select('message_id, outcome, reason, subject, reading, resolved_at, rescan_requested_at')
+          .eq('household_id', hh)
+          .in('message_id', ids.slice(i, i + ID_BATCH));
+        // a look-up that fails (an ID the request cannot carry) only costs downloads: those messages are read and checked one by
+        // one, as every downloaded message is
+        if (r.error) {
+          unchecked += Math.min(ID_BATCH, ids.length - i);
+          continue;
+        }
+        for (const row of (r.data ?? []) as (MessageOnRecord & { message_id: string })[])
+          onRecord.set(row.message_id, row);
       }
+      if (unchecked > 0)
+        log(
+          `Messages on record: ${unchecked} could not be looked up at once; they are read in full.`,
+        );
       const plan = splitLabel(heads, onRecord, retry);
       log(
         `Label ${label}: ${heads.length} messages in the last ${o.days ?? 35} days; ${plan.read.length} to read, ${plan.done} already handled (not downloaded), ${plan.spam} in Spam or Trash (not read)${retry.retryStatements ? '; statements not read are tried again in this run' : ''}.`,
