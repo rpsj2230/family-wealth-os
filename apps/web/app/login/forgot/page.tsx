@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { supabaseEnv } from '@/lib/supabase/env';
 import { requestReset } from '../actions';
 

@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { buildDigestEmail, withHome } from '@fwos/core';
 import { siteUrl } from '@/lib/site-url';
 import { buildDigestInput } from '@fwos/data';

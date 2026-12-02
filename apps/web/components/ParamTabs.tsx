@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 
 /**
  * Tabs that are links (like Tabs) and also carry other address parameters along, so switching tab keeps the amount you typed.

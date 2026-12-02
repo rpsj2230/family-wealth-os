@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { STATUS_LABEL, statementsBySender, type StatementReportRow } from '@/lib/statement-report';
 import './statement-report.css';
 

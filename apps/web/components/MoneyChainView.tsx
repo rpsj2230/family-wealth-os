@@ -1,5 +1,5 @@
 import { pushTo } from '@fwos/core';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import type { ReactNode } from 'react';
 import {
   END_LABEL,

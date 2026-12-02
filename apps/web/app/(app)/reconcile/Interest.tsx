@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { formatInr, type InterestCheckRow } from '@fwos/core';
 import { recordInterestDifference, undoInterestDifference } from './actions';
 

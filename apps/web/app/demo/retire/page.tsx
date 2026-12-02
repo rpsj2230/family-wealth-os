@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS } from '@fwos/core';
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { RetireClient } from '@/components/RetireClient';
 
 export const metadata: Metadata = {

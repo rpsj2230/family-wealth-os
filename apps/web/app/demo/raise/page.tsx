@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { DEFAULT_CONFIG, answerHard, answerRaise, buildSources } from '@fwos/core';
 import { HardResult, RaiseResult } from '@/components/RaiseResult';
 import { PageHead } from '@/components/PageHead';

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { buildDigestEmail } from '@fwos/core';
 import { DemoShell } from '@/components/DemoShell';
 import { DigestFrames } from '@/components/DigestFrames';

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { accountLines, lineDetail } from '@fwos/data';
 import { BottomNav, Sidebar } from '@/components/AppNav';
 import { LineView } from '@/components/LineView';

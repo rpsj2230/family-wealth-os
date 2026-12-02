@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { effectiveRules, fundsEarnedThisFy, parseRange, personStyles } from '@fwos/core';
 import {
   capitalDays,

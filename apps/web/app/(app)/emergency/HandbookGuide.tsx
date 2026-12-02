@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useEffect, useState, useTransition, type ReactNode } from 'react';
 import { Heart, MessageCircle, Phone, ShieldCheck, Smile, Users } from 'lucide-react';
 import {

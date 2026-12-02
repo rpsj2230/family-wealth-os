@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { TabPending } from './TabPending';
 
 /** Tabs that are links, so each view has its own address and the back button works. */

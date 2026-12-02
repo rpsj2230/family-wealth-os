@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { Fragment, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { SETTINGS_TABS, tabForAnchor, type SettingsTab } from '@/lib/settings-tabs';

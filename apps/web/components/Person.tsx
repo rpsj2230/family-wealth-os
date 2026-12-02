@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import type { PersonStyle } from '@fwos/core';
 
 /** Whose it is: colour, initial and (optionally) name together, so colour is never the only cue. */

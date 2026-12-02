@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { formatInr, formatInrCompact, type HistoryReview } from '@fwos/core';
 import { niceDate } from '@/lib/dates';
 import type { HistoryAnswer } from '@/lib/history-data';

@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { capacityLabel, formatInr, partnerMissing, type PersonStyle } from '@fwos/core';
 import './deposits.css';
 import { BankBadge } from '@/components/BankBadge';

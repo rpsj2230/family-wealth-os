@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { Phone } from 'lucide-react';
 import type { Handbook } from '@fwos/core';
 import { PageHead } from '@/components/PageHead';

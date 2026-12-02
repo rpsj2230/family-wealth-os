@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { formatInr, type Disagreement, type StatementCoverageRow } from '@fwos/core';
 import { niceDate } from '@/lib/dates';
 import './statement-shelf.css';

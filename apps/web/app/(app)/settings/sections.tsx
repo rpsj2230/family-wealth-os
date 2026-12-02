@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { formatInr, personStyles, type AppConfig, type EmergencyProfile } from '@fwos/core';
 import { SetupChecklist, type SetupChecklistItem } from '@/components/SetupChecklist';
 import {

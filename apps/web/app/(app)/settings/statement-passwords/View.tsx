@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { PageHead } from '@/components/PageHead';
 import type { statementPasswordGrid } from '@/lib/statement-password-grid';
 import type { StatementFormat } from '@fwos/ingest';

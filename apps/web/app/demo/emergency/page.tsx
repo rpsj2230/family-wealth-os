@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { buildHandbook } from '@fwos/core';
 import { HandbookGuide } from '@/app/(app)/emergency/HandbookGuide';
 import { demoHandbookInput } from '@/lib/demo-handbook';

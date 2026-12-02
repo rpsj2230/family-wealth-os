@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { BottomNav, Sidebar } from '@/components/AppNav';
 import { AccountEditGrid } from '@/components/AccountEditGrid';
 import { gridBanks } from '@/lib/account-edit';

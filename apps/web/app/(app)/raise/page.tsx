@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { personStyles, type LiquidityKind } from '@fwos/core';
 import { hardAnswer, loadRaiseContext, raiseAnswer } from '@fwos/data';
 import type { SupabaseClient } from '@supabase/supabase-js';

@@ -6,6 +6,10 @@
  * One function, run by the site (app/api/cron/inbox: the database's timer every 4 hours and "Check bank mail now") and by the GitHub
  * job (workers/src/inbox.ts), so both do exactly the same. Messages already handled are skipped, so a run that meets another does no
  * harm; the site also lets only one run at a time. The log carries counts and the banks' subjects' kinds, never an amount.
+ *
+ * A run reads the label by each message's envelope first and downloads only the messages it reads (new ones, Read again, and the few
+ * kinds read again: inbox-seen.ts), so a run with no new mail costs a few small requests rather than decoding every message of the
+ * last five weeks.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ImapFlow } from 'imapflow';
@@ -16,7 +20,6 @@ import {
   PROVIDER_SHORT,
   bankSearchTerms,
   bankSenderOf,
-  looksLikeDepositCredit,
   runInbox,
   type AiAttempt,
   type InboxIo,
@@ -36,6 +39,15 @@ import {
   rebuildSnapshots,
   saveAlertLine,
 } from '@fwos/data';
+import { RUN_HOURS_UTC } from '../gmail-statements';
+import {
+  handledOnRecord,
+  messageIdOf,
+  retryStatementsNow,
+  splitLabel,
+  type LabelHead,
+  type MessageOnRecord,
+} from './inbox-seen';
 
 export interface InboxJobOptions {
   /** a service-role client */
@@ -44,8 +56,18 @@ export interface InboxJobOptions {
   gmail: { user: string; pass: string };
   /** how many days back to look (messages already handled are skipped) */
   days?: number;
+  /**
+   * Try again the bank statements that were not read. By default only in the first scheduled run of the day (inbox-seen.ts); the
+   * site sets it when Check bank mail now was pressed, and a run by hand sets it too.
+   */
+  retryStatements?: boolean;
   log: (line: string) => void;
 }
+
+/** At most this many message IDs in one look-up of what is on record (they go in the request's address). */
+const ID_BATCH = 100;
+/** At most this many messages in one fetch from the mailbox. */
+const FETCH_BATCH = 200;
 
 const must = <T>(r: { data: T | null; error: { message: string } | null }, what: string): T => {
   if (r.error) throw new Error(`${what}: ${r.error.message}`);
@@ -68,11 +90,26 @@ const stripHtml = (h: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-export async function runInboxJob(
-  o: InboxJobOptions,
-): Promise<{ ok: boolean; seen: number; applied: number; errors: number }> {
+export async function runInboxJob(o: InboxJobOptions): Promise<{
+  ok: boolean;
+  seen: number;
+  applied: number;
+  errors: number;
+  /** whether the run wrote anything that the fund and statement follow-ups read: a balance, a statement line, a deposit paid back */
+  changed: boolean;
+}> {
   const { db, log } = o;
   const today = new Date().toISOString().slice(0, 10);
+  const retry = {
+    retryStatements:
+      o.retryStatements ??
+      retryStatementsNow({
+        byHand: false,
+        now: new Date(),
+        firstRunHourUtc: RUN_HOURS_UTC[0],
+        nextRunHourUtc: RUN_HOURS_UTC[1],
+      }),
+  };
   const logAiFailure = (a: AiAttempt) => log(`AI: ${a.brief}${a.detail ? ` - ${a.detail}` : ''}`);
   const hh = await onlyHousehold(db);
   const settings = must(
@@ -163,39 +200,9 @@ export async function runInboxJob(
         .eq('message_id', messageId)
         .limit(1);
       if (r.error) throw new Error(`seen check: ${r.error.message}`);
-      const row = (r.data ?? [])[0] as
-        | {
-            outcome: string;
-            reason: string | null;
-            subject: string | null;
-            reading: { source?: string } | null;
-            resolved_at: string | null;
-          }
-        | undefined;
-      if (!row) return false;
-      // a balance read by the rules that no account matched (its last four digits were not on record yet): read again on every
-      // run, so it is recorded by itself once the account has its number (the AI is never asked again for it; one you ignored stays
-      // ignored)
-      if (
-        row.outcome === 'needs_review' &&
-        !row.resolved_at &&
-        /no single account matches/i.test(row.reason ?? '') &&
-        row.reading?.source !== 'ai'
-      )
-        return false;
-      // a deposit's payout e-mail that was waiting for a balance before payouts were read: read once more, so it settles the deposit
-      if (
-        row.outcome === 'needs_review' &&
-        !/deposit paid back/i.test(row.reason ?? '') &&
-        looksLikeDepositCredit(row.subject ?? '', '')
-      )
-        return false;
-      // a bank statement that was not read (a password, an account's last four digits, or a format the rules do not know yet) is read
-      // again on every run, so it goes in by itself once what it waits for is added
-      return !(
-        row.outcome === 'needs_review' &&
-        /^Bank statement not read|saved passwords|No account ending/i.test(row.reason ?? '')
-      );
+      const row = (r.data ?? [])[0] as MessageOnRecord | undefined;
+      // the kinds read again (a balance no account matched, a deposit's payout, a statement not read): inbox-seen.ts
+      return row ? handledOnRecord(row, retry) : false;
     },
     async bankStatementImport(m) {
       const r = await importBankStatementMail(db, hh, {
@@ -447,15 +454,59 @@ export async function runInboxJob(
   // which mailbox is read, masked (the first two letters and the domain), so a log can tell it from your other Gmail accounts
   const [user0, domain0] = o.gmail.user.split('@');
   log(`Reading the Gmail account ${(user0 ?? '').slice(0, 2)}…@${domain0 ?? ''}.`);
+  // every message under the label, by its ID, whether this run reads it or not (the search by the banks' addresses below leaves
+  // these to the label)
+  const underLabel = new Set<string>();
   await client.connect();
   try {
     const lock = await client.getMailboxLock(label);
     try {
-      const uids = (await client.search({ since })) || [];
-      for await (const m of client.fetch(uids, { source: true, uid: true, labels: true })) {
-        if (!m.source) continue;
-        messages.push(await toMessage(m.source, m.uid, label, m.labels));
+      const uids = (await client.search({ since }, { uid: true })) || [];
+      // Only the envelope and Gmail's labels first, a few hundred bytes a message. A message is downloaded only when this run reads
+      // it: new to the app, Read again pressed on it, or one of the kinds read again (inbox-seen.ts). What is done with is never
+      // downloaded and decoded again, which was most of a run's work.
+      const heads: LabelHead[] = [];
+      for (let i = 0; i < uids.length; i += FETCH_BATCH)
+        for await (const m of client.fetch(
+          uids.slice(i, i + FETCH_BATCH),
+          { envelope: true, uid: true, labels: true },
+          { uid: true },
+        )) {
+          const messageId = messageIdOf(m.envelope?.messageId, m.uid, label);
+          underLabel.add(messageId);
+          heads.push({ uid: m.uid, messageId, labels: m.labels ?? null });
+        }
+      const onRecord = new Map<string, MessageOnRecord>();
+      const ids = [...underLabel];
+      for (let i = 0; i < ids.length; i += ID_BATCH) {
+        const rows = must(
+          await db
+            .from('inbox_messages')
+            .select(
+              'message_id, outcome, reason, subject, reading, resolved_at, rescan_requested_at',
+            )
+            .eq('household_id', hh)
+            .in('message_id', ids.slice(i, i + ID_BATCH)),
+          'messages on record',
+        ) as (MessageOnRecord & { message_id: string })[];
+        for (const r of rows) onRecord.set(r.message_id, r);
       }
+      const plan = splitLabel(heads, onRecord, retry);
+      log(
+        `Label ${label}: ${heads.length} messages in the last ${o.days ?? 35} days; ${plan.read.length} to read, ${plan.done} already handled (not downloaded), ${plan.spam} in Spam or Trash (not read)${retry.retryStatements ? '; statements not read are tried again in this run' : ''}.`,
+      );
+      const want = plan.read.map((h) => h.uid);
+      for (let i = 0; i < want.length; i += FETCH_BATCH)
+        for await (const m of client.fetch(
+          want.slice(i, i + FETCH_BATCH),
+          { source: true, uid: true, labels: true },
+          { uid: true },
+        )) {
+          if (!m.source) continue;
+          const msg = await toMessage(m.source, m.uid, label, m.labels);
+          underLabel.add(msg.messageId);
+          messages.push(msg);
+        }
     } finally {
       lock.release();
     }
@@ -465,7 +516,7 @@ export async function runInboxJob(
     if (inboxSettings.findBankMailAnywhere) {
       const boxes = await client.list();
       const all = boxes.find((b) => b.specialUse === '\\All')?.path ?? '[Gmail]/All Mail';
-      const seen = new Set(messages.map((x) => x.messageId));
+      const seen = new Set(underLabel);
       const lockAll = await client.getMailboxLock(all, { readOnly: true });
       try {
         const uids = new Set<number>();
@@ -500,7 +551,8 @@ export async function runInboxJob(
           )) {
             const address = m.envelope?.from?.[0]?.address ?? '';
             const auth = m.headers?.toString('utf8') ?? '';
-            const id = m.envelope?.messageId ?? '';
+            // written as the mail reader writes it, so it matches the label's IDs and what is on record
+            const id = m.envelope?.messageId ? messageIdOf(m.envelope.messageId, m.uid, all) : '';
             // the bank's address itself (never the name shown), and not marked by Gmail as failing the bank's own checks
             const bank = bankSenderOf(address);
             const reason = !id
@@ -625,5 +677,6 @@ export async function runInboxJob(
     seen: report.seen,
     applied: report.applied,
     errors: report.errors,
+    changed: report.applied > 0 || alertLines > 0 || settledDeposits > 0,
   };
 }

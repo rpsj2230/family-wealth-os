@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { formatInr, harvestReportTable, type HarvestTable } from '@fwos/core';
 import { PrintButton, XlsxButton } from '@/components/CentreTools';
 import { niceDate } from './Parts';

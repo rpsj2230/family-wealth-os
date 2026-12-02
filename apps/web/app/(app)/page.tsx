@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { parseHomeRange, parseMovementKey } from '@fwos/core';
 import { redirect } from 'next/navigation';
 import { PageHead } from '@/components/PageHead';

@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { lastScanText, type GmailModel } from '@/lib/gmail-statements';
 
 /** One line on Settings > Connections for the Gmail statements scan: its state, the last scan and where to manage it. */

@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { buildBankBlocks, personStyles } from '@fwos/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AccountEditGrid } from '@/components/AccountEditGrid';

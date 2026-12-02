@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { Check, Circle } from 'lucide-react';
 import './SetupChecklist.css';
 

@@ -1,11 +1,19 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { after } from 'next/server';
 import { signOut } from '../login/actions';
 import { loadAccess } from '@/lib/data';
 import { BottomNav, SectionStrip, Sidebar, type NavCounts } from '@/components/AppNav';
 import { CommandPalette } from '@/components/CommandPalette';
+import { NavProgress } from '@/components/NavProgress';
 
 export const dynamic = 'force-dynamic';
+
+/**
+ * When this server last told the database that someone from a household is around, by household. The database keeps it at most
+ * once an hour, so the call is made at most once every ten minutes from here rather than on every page.
+ */
+const toldAround = new Map<string, number>();
+const TELL_EVERY_MS = 10 * 60_000;
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await loadAccess();
@@ -13,13 +21,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // after the page has been sent, so it never slows a page down
   if (ctx.role !== 'emergency_viewer' && ctx.householdId) {
     const { supabase, householdId } = ctx;
-    after(async () => {
-      await supabase.rpc('touch_member_activity', { p_household: householdId });
-    });
+    const now = Date.now();
+    if (now - (toldAround.get(householdId) ?? 0) > TELL_EVERY_MS) {
+      toldAround.set(householdId, now);
+      after(async () => {
+        await supabase.rpc('touch_member_activity', { p_household: householdId });
+      });
+    }
   }
   if (ctx.role === 'emergency_viewer')
     return (
       <div className="viewer">
+        <NavProgress />
         <header className="topbar">
           <Link href="/emergency" className="brand">
             <img className="logo sm" src="/brand/rp-logo.png" alt="RP" />
@@ -37,6 +50,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const counts = await navCounts(ctx);
   return (
     <div className="shell">
+      <NavProgress />
       <Sidebar email={ctx.email} signOut={signOut} counts={counts} />
       <div>
         <header className="topbar">

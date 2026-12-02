@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { formatInr, unitsText, type Explain, type FundTaxPanel, type PanelRow } from '@fwos/core';
 import { Est, LEDGER_EST_TITLE } from '@/components/Est';
 import { rupees, tone } from '@/components/InvestHeadline';

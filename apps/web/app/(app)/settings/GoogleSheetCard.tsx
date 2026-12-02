@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useRef, useState, useTransition } from 'react';
 import { saveGoogleSheet, testGoogleSheet, type GsheetTestState } from '../gsheet/actions';
 import { niceDate } from '@/lib/dates';

@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { categoryLabel, formatInr } from '@fwos/core';
 import type { AccountCheck } from '@fwos/data';
 import { BankStatementForm } from '@/app/(app)/import/BankStatementForm';

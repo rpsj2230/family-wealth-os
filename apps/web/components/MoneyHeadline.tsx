@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import type { ReactNode } from 'react';
 import { formatInr, formatInrCompact, formatPct, type Explain } from '@fwos/core';
 import { Why } from '@/components/Why';
