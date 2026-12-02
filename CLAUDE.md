@@ -55,3 +55,7 @@ summary and updates the database on deploy. The one-off repairs and investigatio
 still in `workers/`, and every old workflow is in the git history). A workflow made for a one-off job is removed again once the
 job is done.
 
+**Temporary, December 2026:** `while-paused` runs the bank e-mails, fund statements and the morning job on GitHub while Vercel has
+paused the site (it does nothing once the site's health check answers). Remove it once the site is back, and remind the user to
+sign in once so the inactivity alert's clock restarts.
+

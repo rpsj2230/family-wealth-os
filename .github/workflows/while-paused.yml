@@ -1,0 +1,119 @@
+name: Jobs while the site is paused
+# TEMPORARY (December 2026). Vercel has paused the site until its free allowance resets, so the site's own scheduler cannot read the
+# bank e-mails and fund statements or run the morning prices and summary e-mail. This runs the same jobs here, with the same code
+# (workers/src → apps/web/lib/jobs), on GitHub's timer, but only while the site does not answer: each run first asks the site's health
+# check, and once the site is back, its own scheduler takes over and every run here stops at that first step. Remove this file
+# once the site is back (CLAUDE.md: a workflow made for a one-off job is removed again once the job is done). Running twice never
+# takes anything in twice: messages already handled are skipped, and the summary is claimed in the delivery log before it is sent.
+#
+# The inactivity alert (Settings → Emergency and access) only logs here: nobody can sign in while the site is paused, and the
+# "I'm fine" link in its e-mail opens the site, so it would warn and then alert the trusted people for an absence nobody can end.
+on:
+  schedule:
+    # bank e-mails, then fund statements: every 4 hours (the site's own times are 00:20, 04:20, … UTC; GitHub may start late)
+    - cron: '23 */4 * * *'
+    # fund prices, exchange rates, the day's values, then the summary e-mail: 03:53 Singapore, as the site's morning job
+    - cron: '53 19 * * *'
+  workflow_dispatch:
+    inputs:
+      job:
+        description: 'What to run now'
+        type: choice
+        options:
+          - bank e-mails and fund statements
+          - morning prices and summary e-mail
+        default: bank e-mails and fund statements
+permissions:
+  contents: read
+env:
+  # this site's own address (its custom domain answers without Vercel's sign-in wall)
+  SITE: https://wealth.rupash.indevs.in
+  SUPABASE_URL: https://imrrsvpqdazjojeescwl.supabase.co
+  SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+  SMTP_USER: ${{ secrets.SMTP_USER }}
+  SMTP_APP_PASSWORD: ${{ secrets.SMTP_APP_PASSWORD }}
+jobs:
+  mail:
+    if: github.event.schedule == '23 */4 * * *' || inputs.job == 'bank e-mails and fund statements'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: while-paused-mail
+      cancel-in-progress: false
+    steps:
+      - name: Is the site paused?
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$SITE/api/health" || true)
+          if [ "$code" = "200" ]; then
+            echo "::notice::The site is up again: its own scheduler reads the mail, so nothing runs here. Remove this workflow."
+            exit 0
+          fi
+          echo "The site does not answer (health check: ${code:-no answer}), so the job runs here."
+          missing=""
+          for v in SUPABASE_SERVICE_ROLE_KEY SMTP_USER SMTP_APP_PASSWORD; do
+            if [ -z "${!v}" ]; then missing="$missing $v"; fi
+          done
+          if [ -n "$missing" ]; then echo "::error::Missing GitHub secrets:$missing"; exit 1; fi
+          echo "run=1" >> "$GITHUB_ENV"
+      - if: env.run == '1'
+        uses: actions/checkout@v4
+      - if: env.run == '1'
+        uses: pnpm/action-setup@v4
+      - if: env.run == '1'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - if: env.run == '1'
+        run: pnpm install --frozen-lockfile
+      - name: Bank e-mails
+        if: env.run == '1'
+        run: pnpm --filter @fwos/workers inbox
+      # on its own, so a problem with the bank e-mails never stops it; it reads only when due (Settings → Gmail statements)
+      - name: Fund statements
+        if: env.run == '1' && !cancelled()
+        run: pnpm --filter @fwos/workers statements
+
+  morning:
+    if: github.event.schedule == '53 19 * * *' || inputs.job == 'morning prices and summary e-mail'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: while-paused-morning
+      cancel-in-progress: false
+    env:
+      INACTIVITY_DRY_RUN: 'true'
+    steps:
+      - name: Is the site paused?
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$SITE/api/health" || true)
+          if [ "$code" = "200" ]; then
+            echo "::notice::The site is up again: its own scheduler runs the morning job, so nothing runs here. Remove this workflow."
+            exit 0
+          fi
+          echo "The site does not answer (health check: ${code:-no answer}), so the job runs here."
+          missing=""
+          for v in SUPABASE_SERVICE_ROLE_KEY SMTP_USER SMTP_APP_PASSWORD; do
+            if [ -z "${!v}" ]; then missing="$missing $v"; fi
+          done
+          if [ -n "$missing" ]; then echo "::error::Missing GitHub secrets:$missing"; exit 1; fi
+          echo "run=1" >> "$GITHUB_ENV"
+      - if: env.run == '1'
+        uses: actions/checkout@v4
+      - if: env.run == '1'
+        uses: pnpm/action-setup@v4
+      - if: env.run == '1'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - if: env.run == '1'
+        run: pnpm install --frozen-lockfile
+      # the newest fund prices first, so the summary's "Today's change" uses them; a failure here never stops the summary
+      - name: Fund prices, exchange rates and the day's values
+        if: env.run == '1'
+        run: pnpm --filter @fwos/workers market-data
+        continue-on-error: true
+      - name: The summary e-mail (and the housekeeping before it)
+        if: env.run == '1'
+        run: pnpm --filter @fwos/workers digest
