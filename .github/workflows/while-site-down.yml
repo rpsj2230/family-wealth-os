@@ -38,7 +38,9 @@ jobs:
   mail:
     if: github.event.schedule == '23 */4 * * *' || inputs.job == 'bank e-mails and fund statements'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Gmail can be slow to hand over large statement e-mails (2 Dec: 8 statements took 14 minutes of waiting); the time is waiting,
+    # not work, and only a run that has something to read takes long
+    timeout-minutes: 45
     concurrency:
       group: site-down-mail
       cancel-in-progress: false
