@@ -59,3 +59,10 @@ job is done.
 paused the site (it does nothing once the site's health check answers). Remove it once the site is back, and remind the user to
 sign in once so the inactivity alert's clock restarts.
 
+## The Codespaces viewer
+
+`.devcontainer` runs this app in the user's own GitHub Codespace (private to their GitHub login) for when the site on Vercel is
+down; `.devcontainer/README.md` says how to open it. It can stay: Vercel ignores it, and it is not in the template's `INCLUDE`. It
+sets `SERVER_ACTIONS_ALLOWED_ORIGINS` (read in `apps/web/next.config.ts`) so a form posted at `*.app.github.dev` is accepted; never
+set that variable on Vercel. It never runs the database update or the scheduled jobs.
+

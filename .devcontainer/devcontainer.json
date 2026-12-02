@@ -1,0 +1,27 @@
+// The app on your own GitHub Codespace, to open it while the site on Vercel is down (made for December 2026, when Vercel paused it).
+// Private: only your GitHub login can open its address. Nothing here reaches Vercel, your database's settings or the template.
+// How to open it: .devcontainer/README.md.
+{
+  "name": "Family Wealth OS (viewer)",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "hostRequirements": { "cpus": 2, "memory": "8gb" },
+  "containerEnv": {
+    // the public address and key of your Supabase project (the same two every visitor's browser gets from the site)
+    "NEXT_PUBLIC_SUPABASE_URL": "https://imrrsvpqdazjojeescwl.supabase.co",
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_u49rO6-l2BmftHCpENeCbQ_4HqoqCMp",
+    // the page is opened at *.app.github.dev while the app sees localhost behind the port forwarding (apps/web/next.config.ts)
+    "SERVER_ACTIONS_ALLOWED_ORIGINS": "*.app.github.dev",
+    "NEXT_TELEMETRY_DISABLED": "1"
+  },
+  // once, when the Codespace is made: the packages and a production build (about 5 minutes)
+  "postCreateCommand": "bash .devcontainer/viewer.sh install",
+  // every start: the newest main (built again only when it changed), then the app on port 3000
+  "postStartCommand": "bash .devcontainer/viewer.sh start",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": { "label": "Family Wealth OS", "onAutoForward": "openBrowser" }
+  },
+  "customizations": {
+    "codespaces": { "openFiles": [".devcontainer/README.md"] }
+  }
+}

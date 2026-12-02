@@ -282,7 +282,7 @@ export default async function TechOverview() {
             ],
             [
               'GitHub',
-              'The code, the template, the backups, and the Actions jobs',
+              'The code, the template, the backups, the Actions jobs, and a private copy of the app in Codespaces for when the site is down (.devcontainer)',
               <>
                 Secrets and variables of the repository (<code>HOUSEHOLDS</code>,{' '}
                 <code>HOUSEHOLD_TOKEN_…</code> and the job secrets)
