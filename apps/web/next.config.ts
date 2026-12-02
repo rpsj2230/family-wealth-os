@@ -15,12 +15,23 @@ const csp = [
   "frame-ancestors 'none'",
 ].join('; ');
 
+// A form (sign-in, a save) is taken only from the address the app itself sees, unless that address is listed here. Never set on
+// Vercel. The GitHub Codespaces viewer (.devcontainer) sets it, because its page is opened at *.app.github.dev while the app sees
+// localhost behind the port forwarding.
+const allowedOrigins = (process.env.SERVER_ACTIONS_ALLOWED_ORIGINS ?? '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
 const config: NextConfig = {
   transpilePackages: ['@fwos/core', '@fwos/ingest', '@fwos/data'],
   // mail and PDF readers used by the jobs (lib/jobs): loaded from node_modules as they are, not bundled
   serverExternalPackages: ['exceljs', 'imapflow', 'mailparser', 'unpdf'],
   experimental: {
-    serverActions: { bodySizeLimit: '6mb' },
+    serverActions: {
+      bodySizeLimit: '6mb',
+      ...(allowedOrigins.length > 0 ? { allowedOrigins } : {}),
+    },
     // a page seen in the last 30 seconds opens at once from the browser's memory (back, forward, the menu); saving anything
     // clears it, so a change always shows
     staleTimes: { dynamic: 30, static: 300 },
