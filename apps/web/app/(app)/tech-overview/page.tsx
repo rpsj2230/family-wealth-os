@@ -115,7 +115,8 @@ export default async function TechOverview() {
             <b>Every four hours</b>, the database&rsquo;s scheduler calls the site&rsquo;s{' '}
             <code>/api/cron/inbox</code> job with the site&rsquo;s own key. It reads new bank
             e-mails and fund statements from Gmail, asks an AI provider only about what fixed rules
-            cannot read, and saves the results.
+            cannot read, and saves the results. It looks at each message&rsquo;s envelope first and
+            downloads only mail it has not handled yet.
           </li>
           <li>
             <b>Each morning</b> (03:53 Singapore), it calls <code>/api/cron/daily</code>: fund
@@ -125,6 +126,15 @@ export default async function TechOverview() {
           <li>
             <b>A few pages call out directly:</b> Sync bank rates (the banks&rsquo; own pages), the
             Google Sheet sync, matching funds to schemes (mfapi.in) and the AI key tests.
+          </li>
+          <li>
+            <b>Server work is kept low</b>, because Vercel counts it (and pauses the site on the free
+            plan when the month&rsquo;s allowance is used up). Links do not fetch pages ahead of a
+            click (<code>components/Link.tsx</code>), so each page opened is one call to the site; a
+            bar at the top of the window shows the click was taken. Pages reuse what they worked out
+            while the data has not changed. A bank statement the mail job could not read is tried
+            again once a day (or when you press Check bank mail now), and the fund follow-ups run
+            only after something new came in.
           </li>
         </ol>
       </section>
@@ -174,10 +184,10 @@ export default async function TechOverview() {
               'The site, started by the database',
             ],
             [
-              'A second start of both, in case the first did not happen',
+              'A second start of both, only if the database’s did not happen',
               '18:00 (inbox), 20:00 (daily)',
               '02:00, 04:00',
-              'Vercel Cron; the summary is never sent twice',
+              'Vercel Cron, when CRON_SECRET is set; otherwise refused at once',
             ],
             ['Nightly backup', '18:30', '02:30', 'GitHub Actions'],
             ['Restore drill', '03:00 on the 5th', '11:00 on the 5th', 'GitHub Actions'],

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { NewMoneyView, parseNmTab } from '@/app/(app)/new-money/NewMoneyView';
 import {
   DEMO_HOLDINGS,

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { buildBoardCards, parseSort, parseView } from '@fwos/core';
 import { PageHead } from '@/components/PageHead';
 import { ratesExplain } from '@/lib/explain-rates';

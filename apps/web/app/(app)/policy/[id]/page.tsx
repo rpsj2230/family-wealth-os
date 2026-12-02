@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { ActionForm } from '@/components/ActionForm';
 import { ActivityLog } from '@/components/ActivityLog';
 import { AssetFacts, DetailHeader } from '@/components/AssetFacts';

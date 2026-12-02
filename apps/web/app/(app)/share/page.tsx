@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { PageHead } from '@/components/PageHead';
 import { loadContext } from '@/lib/data';
 import { SharePanel } from './SharePanel';

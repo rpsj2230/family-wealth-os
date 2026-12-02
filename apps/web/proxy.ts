@@ -68,6 +68,10 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
+// Not run for the files that are the same for everyone, nor for the scheduler's jobs and the health check, which have no session
+// and check what they need themselves (each call of this function is work for the site).
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|brand/).*)'],
+  matcher: [
+    '/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|robots.txt|brand/|api/cron/|api/health).*)',
+  ],
 };

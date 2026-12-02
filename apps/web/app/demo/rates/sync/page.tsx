@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { isThirdPartyNote } from '@fwos/core';
 import { PageHead } from '@/components/PageHead';
 import { DEMO_SYNC_OFFERS, DEMO_SYNC_SOURCES, DEMO_SYNC_TODAY } from '@/lib/demo-rates-sync';

@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useState, useTransition } from 'react';
 import { tagFundGoal } from '@/app/(app)/investments/actions';
 

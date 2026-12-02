@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { formatInr, unitsText, type LedgerVerdict, type PersonLedgerSummary } from '@fwos/core';
 import { niceDate } from '@/lib/dates';
 import './invest.css';

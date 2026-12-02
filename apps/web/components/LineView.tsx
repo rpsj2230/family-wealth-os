@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { formatInr } from '@fwos/core';
 import type { LineDetail, MoneyTrailData } from '@fwos/data';
 import { AssetFacts, DetailHeader, type Fact } from '@/components/AssetFacts';

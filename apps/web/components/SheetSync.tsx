@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useState, useTransition, type ReactNode } from 'react';
 import type { RowPlan, SyncResult, SyncView } from '@fwos/ingest';
 import { applySheetSync, previewSheetSync } from '@/app/(app)/gsheet/actions';

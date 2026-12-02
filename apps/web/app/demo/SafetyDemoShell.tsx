@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { BottomNav, Sidebar } from '@/components/AppNav';
 
 async function noSignOut() {

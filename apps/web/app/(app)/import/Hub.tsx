@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { changeLines, longDate, type AutomationCard, type StoredChange } from '@fwos/core';
 import { AutomationCards } from '@/components/AutomationCards';
 import { Tabs } from '@/components/Tabs';

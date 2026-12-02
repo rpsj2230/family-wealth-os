@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import {
   PRIORITY_SENTENCE,
   chipsOf,

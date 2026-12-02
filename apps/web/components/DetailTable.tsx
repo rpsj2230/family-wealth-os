@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import '@/app/detail.css';
 import { ListingTools } from './ListingTools';
 

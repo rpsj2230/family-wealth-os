@@ -26,4 +26,24 @@ export default tseslint.config(
       eqeqeq: ['error', 'always'],
     },
   },
+  {
+    // the app's links do not fetch pages ahead of a click: each such fetch is a call to the site (apps/web/components/Link.tsx)
+    files: ['apps/web/**/*.{ts,tsx}'],
+    ignores: ['apps/web/components/Link.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'next/link',
+              importNames: ['default'],
+              message:
+                "Use '@/components/Link': it does not prefetch every link in view (each prefetch is a call to the site).",
+            },
+          ],
+        },
+      ],
+    },
+  },
 );

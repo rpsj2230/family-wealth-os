@@ -1,7 +1,7 @@
 'use client';
 
 import { startTransition, useActionState, useMemo, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { BusyNote, ResultNote } from '@/components/BusyNote';
 import { FilePicker } from '@/components/FilePicker';
 import { AppliedChanges, FundChanges, SkippedFolios } from '@/components/FundChanges';

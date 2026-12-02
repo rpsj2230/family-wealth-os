@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { formatInr, type PersonStyle } from '@fwos/core';
 import '@/app/detail.css';
 import './accounts.css';

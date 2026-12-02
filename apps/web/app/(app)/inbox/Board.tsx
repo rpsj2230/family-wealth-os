@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import {
   EMAIL_KINDS,
   EMAIL_KIND_LABEL,
@@ -326,8 +326,8 @@ export function InboxBoard({
             months, by bank, and what became of each. They are read by each bank’s format (
             <Link href={`${settingsBase}/statement-passwords#formats`}>Statement formats</Link>), by
             the standard rules when no format fits, and by the AI only for the balance of a layout
-            the rules do not know. One that was not read is tried again on every run, so it goes in
-            by itself once what it waits for is added.
+            the rules do not know. One that was not read is tried again once a day, and whenever you
+            press Check bank mail now, so it goes in by itself once what it waits for is added.
           </p>
           {report ? (
             <StatementReport report={report} settingsBase={settingsBase} />

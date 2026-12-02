@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { StatementPasswordsView } from '@/app/(app)/settings/statement-passwords/View';
 import { statementPasswordGrid } from '@/lib/statement-password-grid';
 import { BUILT_IN_STATEMENT_FORMATS, effectiveStatementFormats } from '@fwos/ingest';

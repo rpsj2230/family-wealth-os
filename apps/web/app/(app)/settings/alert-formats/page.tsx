@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { bankDisplayName, bankNamesMatch } from '@fwos/ingest';
 import { BUILT_IN_TEMPLATES, effectiveTemplates } from '@fwos/ingest/src/alert-template';
 import { loadTemplateRows, templateOfRow } from '@fwos/data';

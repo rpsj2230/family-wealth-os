@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { TaxSimulator } from '@/components/TaxSimulator';
 import { taxExplainBare } from '@/lib/explain-tax';
 

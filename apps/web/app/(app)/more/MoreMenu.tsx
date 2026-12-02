@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { LogOut } from 'lucide-react';
 import { PageHead } from '@/components/PageHead';
 import { SetupChecklist, type SetupChecklistItem } from '@/components/SetupChecklist';

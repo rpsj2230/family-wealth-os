@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useMemo, useState, type ReactNode } from 'react';
 import {
   FUND_COLUMNS,

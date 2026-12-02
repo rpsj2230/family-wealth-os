@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { KIND_LABEL, LIQUIDITY_KINDS, type AppConfig, type LiquidityKind } from '@fwos/core';
 import './raise.css';
 

@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useActionState } from 'react';
 import { storyDate, type FundStory } from '@fwos/core';
 import type { FoundStatement } from '@/lib/fund-mail';

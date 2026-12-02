@@ -3,12 +3,13 @@ import { after } from 'next/server';
 import { liveAppUrl } from '@fwos/core';
 import { runDailyJob } from '@/lib/jobs/daily';
 import { runMarketJob } from '@/lib/jobs/market';
-import { claimJob, jobCaller, jobDb, releaseJob } from '@/lib/jobs/caller';
+import { claimJob, jobCaller, jobDb, ranWithin, releaseJob } from '@/lib/jobs/caller';
 
 /**
  * The morning job, run by the site so it never depends on GitHub Actions minutes: first the day's fund prices, exchange rates and
  * valuation, then the summary e-mail (and Telegram, the inactivity alert and the housekeeping before them). Started by the database's
- * scheduler at 3:53 AM Singapore with the key the database made, or by Vercel's scheduler (vercel.json) with CRON_SECRET.
+ * scheduler at 3:53 AM Singapore with the key the database made, or by Vercel's scheduler (vercel.json) with CRON_SECRET, as a fallback
+ * only: it does nothing when the database's run happened in the last 12 hours.
  *
  * It answers at once (202) and works in the background, one run at a time. Safe to run twice: every send is claimed in the
  * delivery log first, so a second run on the same day sends nothing again. The log carries counts only.
@@ -30,6 +31,10 @@ export async function GET(request: Request) {
     console.error('daily job: the site is missing its Gmail settings');
     return Response.json({ ok: false, error: 'missing settings' }, { status: 500 });
   }
+  // Vercel's scheduler is the fallback: when the database's morning run has happened, its call does nothing (the prices would be
+  // fetched and the day's values worked out again for nothing)
+  if (caller === 'vercel' && (await ranWithin(db, 'daily', 12 * 60)))
+    return Response.json({ ok: true, started: false, reason: 'ran recently' }, { status: 202 });
   if (!(await claimJob(db, 'daily', 6)))
     return Response.json({ ok: true, started: false, reason: 'already running' }, { status: 202 });
   const origin = new URL(request.url).origin;

@@ -1,7 +1,7 @@
 import { pauseActive, singaporeToday } from '@/lib/digest-pause';
 import { digestRecipients } from '@/lib/members';
 import { loadMembers } from '@/lib/members-data';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { Suspense } from 'react';
 import {
   addDaysIso,

@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { formatInr } from '@fwos/core';
 import { ActionForm, type ActionResult } from '@/components/ActionForm';
 import {

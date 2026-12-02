@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { daysUntil, dueText, taskConcern, type Concern } from '@fwos/core';
 import './tasks.css';
 

@@ -232,7 +232,12 @@ async function remindLateRequests(
   }
 }
 
-export async function runStatementsJob(o: StatementsJobOptions): Promise<void> {
+/** What a scan took in: the statements read and written (0 when it did not run: switched off, or not due yet). */
+export interface StatementsJobResult {
+  imported: number;
+}
+
+export async function runStatementsJob(o: StatementsJobOptions): Promise<StatementsJobResult> {
   const { db, log } = o;
   const today = new Date().toISOString().slice(0, 10);
   const hh = await onlyHousehold(db);
@@ -269,7 +274,7 @@ export async function runStatementsJob(o: StatementsJobOptions): Promise<void> {
         ok: false,
         note: 'Gmail statements are switched off in Settings (Gmail statements card), so nothing was read.',
       });
-    return;
+    return { imported: 0 };
   }
 
   const last = must(
@@ -290,7 +295,7 @@ export async function runStatementsJob(o: StatementsJobOptions): Promise<void> {
       log(
         `Last scan finished ${hours.toFixed(1)} hours ago (Settings: not more often than every ${sm.minGapHours}). Nothing to do.`,
       );
-      return;
+      return { imported: 0 };
     }
   }
 
@@ -396,6 +401,8 @@ export async function runStatementsJob(o: StatementsJobOptions): Promise<void> {
     auth: { user: o.gmail.user, pass: o.gmail.pass },
     logger: false,
   });
+  // what the scan took in; set once the scan has finished (a failed scan throws)
+  let imported: number;
   try {
     await client.connect();
     let report;
@@ -422,6 +429,7 @@ export async function runStatementsJob(o: StatementsJobOptions): Promise<void> {
       `Gmail statements (${trigger}, looked back ${days} days): ${scanLine(report)}; ${report.skipped} already handled.`,
     );
     for (const l of report.lines) log(` - ${l}`);
+    imported = report.imported;
     await finish(scanId, {
       ok: true,
       found: report.found,
@@ -458,4 +466,5 @@ export async function runStatementsJob(o: StatementsJobOptions): Promise<void> {
         (d) => d,
       ),
     );
+  return { imported };
 }

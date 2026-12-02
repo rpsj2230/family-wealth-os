@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { notFound } from 'next/navigation';
 import { canonicalBanks, sameBank, sourceStatus, withRunAge } from '@fwos/core';
 import { BankView, parseBankTab } from '@/app/(app)/rates/BankView';

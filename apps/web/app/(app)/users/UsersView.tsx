@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { ActionForm, type ActionResult } from '@/components/ActionForm';
 import { PageHead } from '@/components/PageHead';
 import { ROLES, roleLabel, sortMembers, type MemberRow, type Role } from '@/lib/members';

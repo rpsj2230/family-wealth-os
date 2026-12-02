@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { isDocKind, isThirdPartyNote } from '@fwos/core';
 import { loadRatesContext } from '@fwos/data';
 import { isLinkDoc, rateDocsFor } from '@fwos/ingest';

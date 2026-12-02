@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { BottomNav, Sidebar } from '@/components/AppNav';
 import type { ChainContext } from '@/components/MoneyChainView';
 import { PageHead } from '@/components/PageHead';

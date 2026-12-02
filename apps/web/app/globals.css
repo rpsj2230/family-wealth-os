@@ -2510,6 +2510,32 @@ details.bankdet {
     opacity: 0.6;
   }
 }
+/* the bar along the top of the window while the next page is on its way (components/NavProgress.tsx) */
+.navprogress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 90;
+  overflow: hidden;
+  pointer-events: none;
+}
+.navprogress.on::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: var(--primary, #4f46e5);
+  animation: tab2-pending 0.9s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .navprogress.on::after {
+    width: 100%;
+    animation: none;
+    opacity: 0.6;
+  }
+}
 .tab2-badge {
   font-size: 0.72rem;
   background: var(--soft, #eef2ff);

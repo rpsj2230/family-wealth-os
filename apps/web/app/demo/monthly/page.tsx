@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { buildMonthlyExplain, DEFAULT_CONFIG, standings, summarizeStandings } from '@fwos/core';
 import { BottomNav, Sidebar } from '@/components/AppNav';
 import { AutomationStrip } from '@/components/AutomationCards';

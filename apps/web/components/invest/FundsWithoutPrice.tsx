@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState, useId, useState, useTransition } from 'react';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { formatInr, unitsText } from '@fwos/core';
 import { niceDate } from '@/lib/dates';
 import type { MatchRow } from '@/lib/match-data';

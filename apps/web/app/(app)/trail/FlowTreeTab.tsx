@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { holdingSources, type ChainLink, type OriginKind } from '@fwos/core';
 import { Forest, type ChainContext } from '@/components/MoneyChainView';
 import { niceDate } from '@/lib/dates';

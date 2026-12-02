@@ -56,3 +56,36 @@ export async function releaseJob(db: SupabaseClient, kind: 'inbox' | 'daily'): P
     () => undefined,
   );
 }
+
+/**
+ * Whether a run of the job ended within the last `minutes` (its lease is set to the time it ended). Vercel's own scheduler is only a
+ * fallback for the database's: when the database's run has just happened, Vercel's call does nothing. On any doubt it says no, so
+ * the fallback still runs.
+ */
+export async function ranWithin(
+  db: SupabaseClient,
+  kind: 'inbox' | 'daily',
+  minutes: number,
+  now = Date.now(),
+): Promise<boolean> {
+  const r = await db.from('site_job_lease').select('until').eq('kind', kind).maybeSingle();
+  const until = Date.parse((r.data as { until?: string } | null)?.until ?? '');
+  return !r.error && Number.isFinite(until) && until <= now && now - until < minutes * 60_000;
+}
+
+/**
+ * Whether this bank-mail run was asked for by a person (Check bank mail now, or Scan now), not by the 4-hour timer: the database
+ * notes who started the job just before it calls the site (start_mail_job_for, migration 20261110000100).
+ */
+export async function startedByButton(db: SupabaseClient, now = Date.now()): Promise<boolean> {
+  const r = await db
+    .from('mail_job_timer')
+    .select('last_how, last_started_at')
+    .not('last_started_at', 'is', null)
+    .order('last_started_at', { ascending: false })
+    .limit(1);
+  const row = (r.data ?? [])[0] as { last_how: string | null; last_started_at: string } | undefined;
+  return (
+    !r.error && row?.last_how === 'button' && now - Date.parse(row.last_started_at) < 10 * 60_000
+  );
+}

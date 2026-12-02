@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { longDate } from '@fwos/core';
 import { REQUEST_PAGES, bankSenderDomains } from '@fwos/ingest';
 import { lastScanText, runTimesText, type GmailModel } from '@/lib/gmail-statements';

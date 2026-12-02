@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { notFound } from 'next/navigation';
 import { buildBankBlocks, personStyles, standings, withoutHiddenDeposits } from '@fwos/core';
 import { BankBadge } from '@/components/BankBadge';
