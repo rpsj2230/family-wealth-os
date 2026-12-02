@@ -189,6 +189,12 @@ export default async function TechOverview() {
               '02:00, 04:00',
               'Vercel Cron, when CRON_SECRET is set; otherwise refused at once',
             ],
+            [
+              'Fallback: the same jobs while the site does not answer',
+              'Every 4 hours (:23) and 19:53',
+              'The same',
+              'GitHub Actions (Jobs while the site is down); nothing while the site is up',
+            ],
             ['Nightly backup', '18:30', '02:30', 'GitHub Actions'],
             ['Restore drill', '03:00 on the 5th', '11:00 on the 5th', 'GitHub Actions'],
             ['Code checks (CI)', 'Every push; Sundays 21:23', 'Mondays 05:23', 'GitHub Actions'],

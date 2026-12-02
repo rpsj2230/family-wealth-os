@@ -1,13 +1,15 @@
-name: Jobs while the site is paused
-# TEMPORARY (December 2026). Vercel has paused the site until its free allowance resets, so the site's own scheduler cannot read the
-# bank e-mails and fund statements or run the morning prices and summary e-mail. This runs the same jobs here, with the same code
-# (workers/src → apps/web/lib/jobs), on GitHub's timer, but only while the site does not answer: each run first asks the site's health
-# check, and once the site is back, its own scheduler takes over and every run here stops at that first step. Remove this file
-# once the site is back (CLAUDE.md: a workflow made for a one-off job is removed again once the job is done). Running twice never
-# takes anything in twice: messages already handled are skipped, and the summary is claimed in the delivery log before it is sent.
+name: Jobs while the site is down
+# The fallback for the site's own scheduler (kept since December 2026, when Vercel paused the site). Every 4 hours and each
+# morning it asks the site's health check. While the site answers, it does nothing: the database's scheduler starts these jobs on
+# the site. When the site does not answer (paused, down, or its address broken), it runs the same jobs here with the same code
+# (workers/src → apps/web/lib/jobs): the bank e-mails and fund statements, then each morning the fund prices, exchange rates, the
+# day's values and the summary e-mail. Running alongside the site never takes anything in twice: messages already handled are
+# skipped, and the summary is claimed in the delivery log before it is sent. This app only: it is not in the template.
 #
-# The inactivity alert (Settings → Emergency and access) only logs here: nobody can sign in while the site is paused, and the
-# "I'm fine" link in its e-mail opens the site, so it would warn and then alert the trusted people for an absence nobody can end.
+# The inactivity alert (Settings → Emergency and access) only logs here: while the site is down nobody can sign in, and the "I'm
+# fine" link in its e-mail opens the site, so it would warn and then alert the trusted people for an absence nobody can end.
+#
+# Cost while the site is up: one short check per run, about 7 Actions minutes a day.
 on:
   schedule:
     # bank e-mails, then fund statements: every 4 hours (the site's own times are 00:20, 04:20, … UTC; GitHub may start late)
@@ -17,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: 'What to run now'
+        description: 'What to run now (only if the site is down; while it is up, use the buttons in the app)'
         type: choice
         options:
           - bank e-mails and fund statements
@@ -38,17 +40,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
-      group: while-paused-mail
+      group: site-down-mail
       cancel-in-progress: false
     steps:
-      - name: Is the site paused?
+      - name: Is the site down?
         run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$SITE/api/health" || true)
-          if [ "$code" = "200" ]; then
-            echo "::notice::The site is up again: its own scheduler reads the mail, so nothing runs here. Remove this workflow."
-            exit 0
-          fi
-          echo "The site does not answer (health check: ${code:-no answer}), so the job runs here."
+          # asked up to three times, so one slow answer does not count as the site being down
+          for try in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$SITE/api/health" || true)
+            if [ "$code" = "200" ]; then
+              echo "The site is up: its own scheduler reads the mail, so nothing runs here."
+              exit 0
+            fi
+            if [ "$try" -lt 3 ]; then sleep 15; fi
+          done
+          echo "::notice::The site does not answer (health check: ${code:-no answer}), so the job runs here."
           missing=""
           for v in SUPABASE_SERVICE_ROLE_KEY SMTP_USER SMTP_APP_PASSWORD; do
             if [ -z "${!v}" ]; then missing="$missing $v"; fi
@@ -79,19 +85,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
-      group: while-paused-morning
+      group: site-down-morning
       cancel-in-progress: false
     env:
       INACTIVITY_DRY_RUN: 'true'
     steps:
-      - name: Is the site paused?
+      - name: Is the site down?
         run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$SITE/api/health" || true)
-          if [ "$code" = "200" ]; then
-            echo "::notice::The site is up again: its own scheduler runs the morning job, so nothing runs here. Remove this workflow."
-            exit 0
-          fi
-          echo "The site does not answer (health check: ${code:-no answer}), so the job runs here."
+          for try in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$SITE/api/health" || true)
+            if [ "$code" = "200" ]; then
+              echo "The site is up: its own scheduler runs the morning job, so nothing runs here."
+              exit 0
+            fi
+            if [ "$try" -lt 3 ]; then sleep 15; fi
+          done
+          echo "::notice::The site does not answer (health check: ${code:-no answer}), so the job runs here."
           missing=""
           for v in SUPABASE_SERVICE_ROLE_KEY SMTP_USER SMTP_APP_PASSWORD; do
             if [ -z "${!v}" ]; then missing="$missing $v"; fi

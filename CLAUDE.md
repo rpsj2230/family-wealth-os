@@ -47,22 +47,23 @@ in `EXCLUDE` in `scripts/template/config.mjs`, with the empty `owner-menu.ts` in
 steps change, update the guide, `DEPLOY.md` and `docs/runbooks/template.md` together; when the architecture, a service or a
 library changes, update the technical overview.
 
-## GitHub workflows: only these seven
+## GitHub workflows: only these eight
 
-`ci`, `backup` (nightly), `restore-drill` (monthly), `template-sync`, `update-household`, `digest` (a test send by hand) and
-`rates` (a refresh by hand). The site itself reads the bank e-mails and fund statements, refreshes prices, sends the daily
-summary and updates the database on deploy. The one-off repairs and investigations were retired on 27 Nov 2026 (their code is
+`ci`, `backup` (nightly), `restore-drill` (monthly), `template-sync`, `update-household`, `digest` (a test send by hand),
+`rates` (a refresh by hand) and `while-site-down` (the fallback below). The site itself reads the bank e-mails and fund
+statements, refreshes prices, sends the daily summary and updates the database on deploy. The one-off repairs and investigations were retired on 27 Nov 2026 (their code is
 still in `workers/`, and every old workflow is in the git history). A workflow made for a one-off job is removed again once the
 job is done.
 
-**Temporary, December 2026:** `while-paused` runs the bank e-mails, fund statements and the morning job on GitHub while Vercel has
-paused the site (it does nothing once the site's health check answers). Once the site is back (expected from 1 Jan 2027):
+**The fallback when the site is down** (`while-site-down`, this app only, not in the template; kept permanently at the user's
+request since Vercel paused the site in December 2026): every 4 hours and each morning it asks the site's health check, and only
+when the site does not answer it runs the bank e-mails, the fund statements and the morning job on GitHub (the same code,
+`workers/src`), with the inactivity alert in log-only mode. Running alongside the site never takes anything in twice.
 
-1. Remove `while-paused.yml` and this note, and push: that push also deploys `main`, which carries the lower-server-work changes of
-   2 Dec 2026 (833686c onwards) that never reached Vercel while it was paused. Check the deploy is READY and its `Database update:`
-   line, then CI and Template sync.
-2. Remind the user to sign in once on the real site, so the inactivity alert's clock restarts, and that they may delete their
-   codespace (the `.devcontainer` viewer itself stays).
+**Pending since 2 Dec 2026:** the lower-server-work changes (833686c onwards) were pushed while Vercel had paused the site and reach
+Vercel with the first deploy after it is back (expected 31 Dec 2026): push to main, check the deploy is READY and its
+`Database update:` line, then CI and Template sync. Then remind the user to sign in once on the real site, so the inactivity
+alert's clock restarts, and remove this note.
 
 ## The Codespaces viewer
 
