@@ -76,7 +76,10 @@ export async function findHolding(o: {
     let sheet = 'not among what the sync writes (it writes the holdings the register lists)';
     if (s && view) {
       const name = syncName(s);
-      const row = name ? view.rows.find((r) => r.asset === name) : undefined;
+      // two people can hold the same scheme: the line in the holder's own group first
+      const named = name ? view.rows.filter((r) => r.asset === name) : [];
+      const owner = norm(s.owner);
+      const row = named.find((r) => owner !== '' && norm(r.group).includes(owner)) ?? named[0];
       const byHand = name ? view.placeByHand.find((n) => n.asset === name) : undefined;
       sheet = row
         ? `"${view.target.title}" row ${row.row} (${row.status})`
