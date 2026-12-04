@@ -9,6 +9,9 @@ name: Jobs while the site is down
 # The inactivity alert (Settings → Emergency and access) only logs here: while the site is down nobody can sign in, and the "I'm
 # fine" link in its e-mail opens the site, so it would warn and then alert the trusted people for an absence nobody can end.
 #
+# By hand only, it can also send this month to the Google Sheet (the app's own sync, preview or write), which otherwise needs the
+# site's button.
+#
 # Cost while the site is up: one short check per run, about 7 Actions minutes a day.
 on:
   schedule:
@@ -19,11 +22,13 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: 'What to run now (only if the site is down; while it is up, use the buttons in the app)'
+        description: 'What to run now (the jobs run only if the site is down; the Google Sheet runs either way)'
         type: choice
         options:
           - bank e-mails and fund statements
           - morning prices and summary e-mail
+          - 'Google Sheet: preview this month (writes nothing)'
+          - 'Google Sheet: write this month'
         default: bank e-mails and fund statements
 permissions:
   contents: read
@@ -128,3 +133,28 @@ jobs:
       - name: The summary e-mail (and the housekeeping before it)
         if: env.run == '1'
         run: pnpm --filter @fwos/workers digest
+
+  # The app's "Send this month to your Google Sheet", by hand: the same figures, rules and safety copy as the button
+  # (workers/src/sheet-sync.ts). Preview first; the write is remembered on the same Settings card. Counts only in the log.
+  sheet:
+    if: startsWith(inputs.job, 'Google Sheet')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: site-down-sheet
+      cancel-in-progress: false
+    env:
+      SHEET_APPLY: "${{ inputs.job == 'Google Sheet: write this month' && '1' || '0' }}"
+    steps:
+      - name: Check the secret
+        run: |
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then echo "::error::Missing GitHub secret: SUPABASE_SERVICE_ROLE_KEY"; exit 1; fi
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Google Sheet
+        run: pnpm --filter @fwos/workers sheet-sync

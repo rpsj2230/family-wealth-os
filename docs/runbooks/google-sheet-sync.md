@@ -21,6 +21,10 @@ On **Import** (section "Or send this month to your Google Sheet") or the **Month
 1. **Preview sync.** Reads the sheet and the app and lists, per row, `old → new`, new rows, rows to remove or clear, rows it could not match and accounts to place by hand. Nothing is changed in the spreadsheet.
 2. **Confirm and write to Google Sheet.** Does it. Syncing twice gives the same sheet.
 
+### When the site is down
+
+The same sync runs from GitHub: **Actions → Jobs while the site is down → Run workflow →** `Google Sheet: preview this month (writes nothing)`, then `Google Sheet: write this month`. It is the app's own sync (the same figures, rules and safety copy; `workers/src/sheet-sync.ts`), it reads the key with the repository's `SUPABASE_SERVICE_ROLE_KEY` secret, and the write is remembered on the same Settings card. The run's log shows the tab, the counts and the summary only; to see each row's `old → new`, preview in the app (or in your Codespace, `.devcontainer/README.md`) once the site is back.
+
 ### What the sync does
 
 | Situation | What happens |

@@ -58,7 +58,9 @@ job is done.
 **The fallback when the site is down** (`while-site-down`, this app only, not in the template; kept permanently at the user's
 request since Vercel paused the site in December 2026): every 4 hours and each morning it asks the site's health check, and only
 when the site does not answer it runs the bank e-mails, the fund statements and the morning job on GitHub (the same code,
-`workers/src`), with the inactivity alert in log-only mode. Running alongside the site never takes anything in twice.
+`workers/src`), with the inactivity alert in log-only mode. Running alongside the site never takes anything in twice. By hand, it
+also runs the Google Sheet sync (preview or write; `workers/src/sheet-sync.ts`, the same figures as the app via
+`apps/web/lib/sheet-sync-build.ts`).
 
 **Pending since 2 Dec 2026:** the lower-server-work changes (833686c onwards) were pushed while Vercel had paused the site and reach
 Vercel with the first deploy after it is back (expected 31 Dec 2026): push to main, check the deploy is READY and its
