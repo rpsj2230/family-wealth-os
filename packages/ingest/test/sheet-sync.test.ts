@@ -3,7 +3,9 @@ import { dateToSerial } from '../src/sheet-grid';
 import { classifyRegisterRow, fdNumberIn, foreignNoteIn, parseGroup } from '../src/sheet-rows';
 import {
   goalText,
+  isSyncNote,
   layoutOf,
+  notesColumn,
   planSheetSync,
   sameGoals,
   registerEnd,
@@ -176,6 +178,66 @@ describe('what is written for each kind of row', () => {
     // none of the formula columns of the sheet is among the writes
     for (const ref of Object.keys(w)) expect(ref).not.toMatch(/^[GI](5|6|8|9|10|11|12|15|17|18)$/);
     expect(Object.keys(w)).not.toContain('F20');
+  });
+});
+
+/**
+ * The household's own sheet: a column was taken out between the figures and the notes, so "Changes Req" is in L and "Notes" in M,
+ * and column N is a narrow empty column. An earlier sync wrote its notes in N, where they spilled over the summary to the right.
+ */
+const notesInM = () => {
+  const rows = monthRows();
+  for (const r of rows) {
+    if (r[12]) r[11] = r[12];
+    r[12] = r[13] ?? {};
+    r[13] = {};
+  }
+  return rows;
+};
+
+describe('the notes column', () => {
+  it('is the column headed Notes above the register, else N', async () => {
+    expect(notesColumn(await gridOf(monthRows()), OPTS.firstRow)).toBe(14);
+    expect(notesColumn(await gridOf(notesInM()), OPTS.firstRow)).toBe(13);
+    const none = monthRows();
+    none[0]![13] = {};
+    expect(notesColumn(await gridOf(none), OPTS.firstRow)).toBe(14);
+  });
+
+  it('notes headed in M are read and written in M: the Singapore figures and deposit numbers stay in the notes', async () => {
+    const { plan, w } = await writesOf(appAssets(), notesInM());
+    expect(w.M9).toBe('Base: $1= Rs 74.26\nBal : $100.00');
+    expect(row(plan.rows, 9).changes.find((c) => c.cell === 'M9')).toMatchObject({
+      column: 'Notes',
+    });
+    // the deposits are told apart by the numbers in their notes (row 3's is already right: nothing written)
+    expect(w.M3).toBeUndefined();
+    expect(Object.keys(w).filter((ref) => ref.startsWith('N'))).toEqual([]);
+  });
+
+  it('clears a note an earlier sync wrote one column too far right, and only one in its own wording', async () => {
+    const rows = notesInM();
+    rows[2]![13] = { v: 'FD Number : 555500001111-1' };
+    rows[8]![13] = { v: 'Base: $1= Rs 65\nBal : $100.00' };
+    rows[5]![13] = { v: 'Call the branch' };
+    const { plan, w } = await writesOf(appAssets(), rows);
+    expect(w.N3).toBe('');
+    expect(w.N9).toBe('');
+    expect(w.N6).toBeUndefined();
+    expect(row(plan.rows, 3).changes.find((c) => c.cell === 'N3')!.column).toMatch(/too far right/);
+    // with the notes in N (the usual layout), nothing in N is ever cleared as a stray note
+    const usual = monthRows();
+    usual[2]![13] = { v: 'FD Number : 555500001111-1' };
+    const again = await writesOf(appAssets(), usual);
+    expect(again.w.N3).toBeUndefined();
+  });
+
+  it('knows the sync’s own wording and nothing else', () => {
+    expect(isSyncNote('FD Number : 27851')).toBe(true);
+    expect(isSyncNote('Base: $1= Rs 71.864\nBal : $37537.11')).toBe(true);
+    expect(isSyncNote('FD Number : 0476\nRenew in March')).toBe(false);
+    expect(isSyncNote('No Debit Card')).toBe(false);
+    expect(isSyncNote('')).toBe(false);
   });
 });
 

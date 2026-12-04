@@ -212,6 +212,40 @@ const CLOSED = new Set(['closed', 'renewed', 'matured', 'gifted']);
 /** The register's columns, A to N: a line is removed from these only, so the summary blocks to the right never move. */
 export const REGISTER_COLUMNS = 14;
 
+/** The notes column where no heading says otherwise: N. */
+export const NOTES_COLUMN = 14;
+
+/**
+ * The column headed "Notes" above the register (columns J to P), else N. A workbook whose columns moved (a column taken out between
+ * the figures and the notes, as in the household's own sheet, where the notes are in M) keeps its notes where its heading says, and
+ * the sync reads and writes them there.
+ */
+export function notesColumn(grid: SheetGrid, firstRow: number): number {
+  for (let r = 1; r < Math.max(firstRow, 2); r++)
+    for (let c = 10; c <= 16; c++) if (/^notes?$/i.test(str(grid.at(r, c).value))) return c;
+  return NOTES_COLUMN;
+}
+
+/**
+ * Whether a cell holds only what the sync itself writes in a note: "FD Number : …", "Base: $1= Rs …" and "Bal : $…", one per line.
+ * Such a note in column N, on a tab whose notes are headed in another column, was written one column too far by an earlier sync.
+ */
+export function isSyncNote(text: string): boolean {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  return (
+    lines.length > 0 &&
+    lines.every(
+      (l) =>
+        /^FD\s*Number\s*:\s*[\d,\-\s]+$/i.test(l) ||
+        /^Base\s*:\s*\$\s*1\s*=\s*Rs\.?\s*[\d.]+$/i.test(l) ||
+        /^Bal\s*:\s*\$\s*[\d,]+(?:\.\d+)?$/i.test(l),
+    )
+  );
+}
+
 /** A1 range to 1-based rows and columns. */
 function rangeOf(a1: string): { r1: number; r2: number; c1: number; c2: number } | null {
   const m = /^([A-Z]{1,3})(\d+):([A-Z]{1,3})(\d+)$/.exec(a1);
@@ -499,6 +533,7 @@ function scan(
   grid: SheetGrid,
   opts: SyncOptions,
   end: number,
+  notesCol: number,
 ): { rows: SheetRow[]; spans: GroupSpan[] } {
   const rows: SheetRow[] = [];
   const spans: GroupSpan[] = [];
@@ -529,7 +564,7 @@ function scan(
       d: grid.at(r, 4).value,
       e,
       f,
-      note: String(grid.at(r, 14).value ?? ''),
+      note: String(grid.at(r, notesCol).value ?? ''),
     };
     rows.push(row);
     span.rows.push(row);
@@ -931,7 +966,7 @@ export interface SheetLayout {
 /** What a month's sheet holds, judged by the importer's own row rules: used to check a template before it is copied or filled. */
 export function layoutOf(grid: SheetGrid, opts: SyncOptions): SheetLayout {
   const end = registerEnd(grid, opts);
-  const { rows } = scan(grid, opts, end);
+  const { rows } = scan(grid, opts, end, notesColumn(grid, opts.firstRow));
   const byKind: SheetLayout['byKind'] = {};
   let unclassified = 0;
   for (const r of rows) {
@@ -952,7 +987,15 @@ export function layoutOf(grid: SheetGrid, opts: SyncOptions): SheetLayout {
 
 export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOptions): SyncPlan {
   const end = registerEnd(grid, opts);
-  const { rows, spans } = scan(grid, opts, end);
+  const notesCol = notesColumn(grid, opts.firstRow);
+  const NOTES = colLetters(notesCol);
+  const columnName = (col: string) =>
+    col === NOTES
+      ? 'Notes'
+      : col === 'N'
+        ? 'N (a note an earlier sync wrote one column too far right)'
+        : (COLUMN_NAME[col] ?? col);
+  const { rows, spans } = scan(grid, opts, end, notesCol);
   const inRegister = assets.filter((a) => IN_REGISTER.has(a.status) || CLOSED.has(a.status));
   const paired = matchAll(rows, inRegister, opts);
   // the lines left over may be duplicates of a fund the app joined into another: matched to those records only after the live ones
@@ -1117,7 +1160,7 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
       if (a.value !== null) want('F', { kind: 'money', v: round2(a.value) });
       if (a.foreign) {
         const note = withForeignNote(r.note, a.foreign.amount, a.foreign.rate);
-        if (note !== r.note) want('N', { kind: 'text', v: note });
+        if (note !== r.note) want(NOTES, { kind: 'text', v: note });
       }
     } else if (a.kind === 'fd' && a.fd) {
       want('C', { kind: 'rate', v: a.fd.rate });
@@ -1127,7 +1170,7 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
       want('G', { kind: 'money', v: round2(a.fd.maturityAmount) });
       if (a.fd.ref) {
         const note = withFdNumber(r.note, a.fd.ref);
-        if (note !== null) want('N', { kind: 'text', v: note });
+        if (note !== null) want(NOTES, { kind: 'text', v: note });
       }
     } else if (a.kind === 'fund' || a.kind === 'ulip') {
       if (a.value !== null) want('F', { kind: 'money', v: round2(a.value) });
@@ -1151,6 +1194,19 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
       }
     } else if (a.kind === 'loan') {
       if (a.value !== null) want('F', { kind: 'money', v: round2(a.value) });
+    }
+  }
+
+  // ---- a note an earlier sync wrote one column too far right (in N, while this tab's notes are headed further left) is cleared, and
+  //      only when it is exactly in the sync's own wording, so nothing anyone typed there is ever touched
+  if (notesCol !== NOTES_COLUMN) {
+    const planned = new Map(rowPlans.map((p) => [p.row, p.status]));
+    for (const r of rows) {
+      const status = planned.get(r.row);
+      const cell = grid.at(r.row, NOTES_COLUMN);
+      if (status === undefined || status === 'removed' || cell.formula) continue;
+      if (isSyncNote(String(cell.value ?? '')))
+        drafts.push({ row: r.row, col: 'N', next: { kind: 'clear' } });
     }
   }
 
@@ -1206,7 +1262,7 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
       });
       continue;
     }
-    const made = newRowCells(a, span);
+    const made = newRowCells(a, span, NOTES);
     if ('reason' in made) {
       placeByHand.push({ asset: name, reason: made.reason });
       continue;
@@ -1271,7 +1327,7 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
     const ref = `${p.col}${finalRow(p.row)}`;
     plan.changes.push({
       cell: ref,
-      column: COLUMN_NAME[p.col] ?? p.col,
+      column: columnName(p.col),
       old: p.cell.text,
       next: showNext(p.next),
     });
@@ -1309,7 +1365,7 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
         const ref = `${c.col}${row}`;
         x.plan.changes.push({
           cell: ref,
-          column: COLUMN_NAME[c.col] ?? c.col,
+          column: columnName(c.col),
           old: '',
           next: showNext(c.next),
         });
@@ -1367,6 +1423,7 @@ export function planSheetSync(grid: SheetGrid, assets: SyncAsset[], opts: SyncOp
 function newRowCells(
   a: SyncAsset,
   span: GroupSpan,
+  notes: string,
 ): { cells: { col: string; next: Next }[] } | { reason: string } {
   const text = (col: string, v: string) => ({ col, next: { kind: 'text', v } as Next });
   const money = (col: string, v: number) => ({
@@ -1401,7 +1458,7 @@ function newRowCells(
   if (a.kind === 'cash_sg') {
     if (a.value === null) return { reason: 'The app has no value for this balance yet.' };
     const out = [text('B', 'Cash'), text('E', 'Cash SG'), money('F', a.value)];
-    if (a.foreign) out.push(text('N', withForeignNote('', a.foreign.amount, a.foreign.rate)));
+    if (a.foreign) out.push(text(notes, withForeignNote('', a.foreign.amount, a.foreign.rate)));
     return { cells: out };
   }
   if (a.kind === 'fd' && a.fd) {
@@ -1413,7 +1470,7 @@ function newRowCells(
       money('F', a.fd.principal),
       money('G', a.fd.maturityAmount),
     ];
-    if (a.fd.ref) out.push(text('N', `FD Number : ${a.fd.ref}`));
+    if (a.fd.ref) out.push(text(notes, `FD Number : ${a.fd.ref}`));
     return { cells: out };
   }
   if (a.kind === 'fund' && a.fund && a.value !== null) {

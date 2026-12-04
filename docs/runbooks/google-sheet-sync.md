@@ -42,12 +42,14 @@ Only **constant cells the format uses**. A cell that holds a formula (`=F12`, `=
 | Row | Written |
 |---|---|
 | Indian cash (`Cash-NRE`, `Cash-NRO`) | **F**: the balance the app shows on Accounts (the last balance carried forward at the account's rate) |
-| Singapore cash (`Cash SG`) | **F**: the rupee value; **N**: the S$ amount and the exchange rate inside the note, in the note's own text (`Base: $1= Rs 74.26` / `Bal : $100.00`), other words in the note stay |
-| Fixed deposit | **C** rate, **D** start date, **E** maturity date, **F** principal, **G** the bank's maturity value (or the app's computed maturity amount, as Accounts shows), **N** the deposit number as `FD Number : …` (deposit numbers are shown in full in the app; other words in the note stay) |
-| Fund | **F** value (units × live price as the app shows), **H** invested, **D** start date; `(STOPPED) ` is added to **B** when the app says the SIP is stopped (never removed). Goal (**E**) and SIP note (**N**) stay as the sheet has them |
+| Singapore cash (`Cash SG`) | **F**: the rupee value; **Notes**: the S$ amount and the exchange rate inside the note, in the note's own text (`Base: $1= Rs 74.26` / `Bal : $100.00`), other words in the note stay |
+| Fixed deposit | **C** rate, **D** start date, **E** maturity date, **F** principal, **G** the bank's maturity value (or the app's computed maturity amount, as Accounts shows), **Notes** the deposit number as `FD Number : …` (deposit numbers are shown in full in the app; other words in the note stay) |
+| Fund | **F** value (units × live price as the app shows), **H** invested, **D** start date; `(STOPPED) ` is added to **B** when the app says the SIP is stopped (never removed). Goal (**E**) and SIP note (**Notes**) stay as the sheet has them |
 | ULIP | **F** value only |
 | Money lent | **F** what is still owed |
 | Held by someone else | **F** the value |
+
+**Notes** is the column headed `Notes` above the register: N in the usual layout, M in this household's sheet (a column was taken out between the figures and the notes). Before 4 Dec 2026 the sync always used N, so on a sheet like this one it wrote its notes one column too far right; a note in N in exactly the sync's own wording (`FD Number : …`, `Base: $1= Rs …`, `Bal : $…`) is now cleared when the notes are headed elsewhere, and nothing else in N is touched.
 
 Dates are written as real dates (serial numbers) into cells that keep their own date format; where a target cell had no date format it gets the format the column already uses. Numbers are numbers.
 
