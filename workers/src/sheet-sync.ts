@@ -5,19 +5,22 @@
  * (apps/web/lib/sheet-sync-build.ts), the same rules (runSheetSync in @fwos/ingest), the same safety copy of the month's tab, and
  * the result is remembered on the same Settings card.
  *
- * SHEET_APPLY=1 writes; otherwise it is a preview and changes nothing in the spreadsheet. The log carries counts, the month's tab
- * name and the sync's own messages only: never an account, a name or an amount.
+ * SHEET_APPLY=1 writes; otherwise it is a preview and changes nothing in the spreadsheet. SHEET_FIND (a preview only) also says where
+ * the holdings whose name contains those words are (holding-lookup.ts). The log carries counts, the month's tab name and the sync's
+ * own messages only: never an account, a name or an amount.
  */
-import { householdClient, loadPortfolioData } from '@fwos/data';
+import { householdClient, loadPortfolioData, type LoadedPortfolio } from '@fwos/data';
 import {
   GoogleSheetsClient,
   parseServiceAccountKey,
   runSheetSync,
   SheetSyncError,
+  type SyncApp,
   type SyncResult,
   type SyncView,
 } from '@fwos/ingest';
 import { buildSyncApp } from '../../apps/web/lib/sheet-sync-build';
+import { findHolding, lookupTerm } from './holding-lookup';
 import { connectDb, householdId } from './shared';
 
 /** Every call to Google gets its own time limit, as on the site. */
@@ -84,9 +87,11 @@ async function main(): Promise<number> {
   }
 
   let result: SyncResult;
+  let found: { loaded: LoadedPortfolio; app: SyncApp } | null = null;
   try {
     const loaded = await loadPortfolioData(db, { householdId: hh });
     const { app, config } = await buildSyncApp(householdClient(db, hh), loaded);
+    found = { loaded, app };
     result = await runSheetSync({
       api,
       spreadsheetId: set.gsheet_id,
@@ -131,6 +136,17 @@ async function main(): Promise<number> {
   console.log(
     `Google Sheet ${apply ? 'sync done' : 'preview (nothing written)'} for ${result.view.today}:\n${describe(result.view, apply)}`,
   );
+  const term = apply ? null : lookupTerm(process.env.SHEET_FIND);
+  if (term && found)
+    for (const line of await findHolding({
+      db,
+      householdId: hh,
+      term,
+      loaded: found.loaded,
+      app: found.app,
+      view: result.view,
+    }))
+      console.log(line);
   return 0;
 }
 

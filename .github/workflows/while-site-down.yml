@@ -30,6 +30,10 @@ on:
           - 'Google Sheet: preview this month (writes nothing)'
           - 'Google Sheet: write this month'
         default: bank e-mails and fund statements
+      find:
+        description: 'Google Sheet preview only: also say where a holding is (a few words of its name, e.g. motilal)'
+        type: string
+        default: ''
 permissions:
   contents: read
 env:
@@ -145,6 +149,7 @@ jobs:
       cancel-in-progress: false
     env:
       SHEET_APPLY: "${{ inputs.job == 'Google Sheet: write this month' && '1' || '0' }}"
+      SHEET_FIND: ${{ inputs.find }}
     steps:
       - name: Check the secret
         run: |
