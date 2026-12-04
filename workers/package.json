@@ -12,6 +12,7 @@
     "selftest": "tsx src/selftest.ts",
     "rates": "tsx src/rates.ts",
     "statements": "tsx src/statements.ts",
+    "sheet-sync": "tsx src/sheet-sync.ts",
     "numbers-check": "tsx src/numbers-check.ts",
     "trail-gaps": "tsx src/trail-gaps.ts",
     "diary": "tsx src/diary.ts",
