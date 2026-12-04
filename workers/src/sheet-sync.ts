@@ -39,9 +39,21 @@ function describe(v: SyncView, applied: boolean): string {
   const where = v.target.existed
     ? `tab "${v.target.title}" (its data ${applied ? 'was' : 'would be'} replaced; safety copy "${v.backup?.title ?? '-'}")`
     : `new tab "${v.target.title}" (${applied ? 'copied' : 'to be copied'} from "${v.target.copiedFrom ?? '-'}")`;
+  // which columns the cells are in (letters and counts only)
+  const byCol = new Map<string, number>();
+  for (const r of v.rows)
+    for (const ch of r.changes) {
+      const col = ch.cell.replace(/\d+/g, '');
+      byCol.set(col, (byCol.get(col) ?? 0) + 1);
+    }
+  const cols = [...byCol]
+    .sort(([a], [b]) => a.length - b.length || a.localeCompare(b))
+    .map(([col, n]) => `${col} ${n}`)
+    .join(', ');
   return [
     where,
     v.summary,
+    `cells by column: ${cols || 'none'}`,
     `counts: ${c.updated} to change, ${c.unchanged} already right, ${c.added} new, ${c.removed} removed, ${c.cleared} cleared, ${c.closed} closed, ${c.unmatched} not matched, ${v.placeByHand.length} to place by hand, ${c.cells} cells, ${c.formulasKept} formulas kept`,
   ].join('\n');
 }
