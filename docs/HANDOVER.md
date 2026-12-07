@@ -130,6 +130,13 @@ from any session on this repository.
    now finds the column headed *Notes*, and clears notes it had written in N in its own wording (`61edfab`; the log counts cells
    by column, `62569ac`). The Dec 2026 tab was corrected: 2 notes updated in M, 22 stray notes cleared in N.
 
+5. **A deposit's number** (7 Dec): at the user's request, the deposit linked to the joint account …5714 (booked 8 Sep 2026,
+   maturing 11 Sep 2028) now has its number on record, ending …1765. Two deposits share those exact terms; the sheet had shown the
+   other one's number on both lines. Done with the one-off `workers/src/set-fd-number.ts` (the deposit is found by the account's
+   digits, its dates and principal; the number is typed when it is run); its temporary workflow was removed afterwards. To do the
+   same again while the site is down, restore that workflow from the git history (`5454321`), run it, and remove it again; with
+   the site up, use Accounts → Edit in the app.
+
 ## 6. Rules the user has set (with `CLAUDE.md`)
 
 - Answers formal and structured; practical; complete working code; tests and validation with every change.
