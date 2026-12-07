@@ -1,4 +1,5 @@
 { "archives": [
+    {"file": "archive/-202/61/fwos-backup-20261207T003106Z.tar.gz.age", "bytes": 5955753, "sha256": "2914a81080a9e8cc910a2bc125436dba6acc8bf3fe63e187eb553ba6a6556412"},
     {"file": "archive/-202/61/fwos-backup-20261206T002616Z.tar.gz.age", "bytes": 5863020, "sha256": "2392a7ac6e8cbef85a7c27cc7df701dfdc7f6a852fa566df579912d6d5a26df6"},
     {"file": "archive/-202/61/fwos-backup-20261205T011247Z.tar.gz.age", "bytes": 5808150, "sha256": "775d5dedcf7020af50d9a011d95877546584882d252ea98f7f40f9f043e88f3f"},
     {"file": "archive/-202/61/fwos-backup-20261203T195014Z.tar.gz.age", "bytes": 5713467, "sha256": "3b737efc6c8d6d2560469989c2e8caedf9c7b7ca5384afce269eb0d433733209"},
