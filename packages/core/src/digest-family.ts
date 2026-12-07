@@ -128,7 +128,9 @@ export function withHome(i: DigestInput, h: HomeFigures | null | undefined): Dig
     .map((a) => ({ text: a.text, href: a.href, tone: a.tone }));
   const others = (i.needsYou ?? []).filter((n) => !n.href.startsWith('/goals#goal-'));
   // after what needs the person on the money itself and before the tax, rate and SIP-raise ideas, as assembleDigest orders them
-  const later = others.findIndex((n) => ['/tax', '/rates', '/goals'].includes(n.href));
+  const later = others.findIndex(
+    (n) => n.href.startsWith('/tax') || ['/rates', '/goals'].includes(n.href),
+  );
   const at = later < 0 ? others.length : later;
   const needsYou = [...others.slice(0, at), ...goalNeeds, ...others.slice(at)];
   return {

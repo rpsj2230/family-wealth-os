@@ -281,7 +281,7 @@ export function InvestShell({
             </Link>
             <AddFundButton />
             <AddTxnButton />
-            <Link className="btn" href={demo ? '/demo/tax-harvest' : '/tax'}>
+            <Link className="btn" href={demo ? '/demo/tax-harvest' : '/tax?tab=harvest'}>
               Tax harvest
             </Link>
           </>
@@ -343,7 +343,7 @@ export function InvestShell({
               performance: tabHref('performance'),
               transactions: tabHref('transactions'),
               breakdown: tabHref('breakdown'),
-              tax: demo ? '/demo/tax-harvest' : '/tax',
+              tax: demo ? '/demo/tax-harvest' : '/tax?tab=harvest',
             }}
           />
           <OverviewBody

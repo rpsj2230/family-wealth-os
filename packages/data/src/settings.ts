@@ -1,6 +1,7 @@
 import {
   configFromJson,
   mergeRules,
+  withIncomeYears,
   type AppConfig,
   type TaxRuleRow,
   type TaxRuleSet,
@@ -21,8 +22,13 @@ export async function loadSettings(
     scoped('tax_rules', '*'),
   ]);
   const raw = (cfg.data as unknown as { config: unknown } | null)?.config;
+  const config = configFromJson(raw);
   return {
-    config: configFromJson(raw),
-    rules: mergeRules(((rules.data ?? []) as unknown as TaxRuleRow[]) ?? []),
+    config,
+    // the year's slabs typed in Settings go over the built-in ones
+    rules: withIncomeYears(
+      mergeRules(((rules.data ?? []) as unknown as TaxRuleRow[]) ?? []),
+      config.incomeTax.years,
+    ),
   };
 }

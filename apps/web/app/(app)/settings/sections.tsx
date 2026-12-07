@@ -31,7 +31,16 @@ import {
   type FlowRow,
   type PersonRow,
 } from './PeopleForms';
-import { LiquidityForm, RuleGroupForm, TaxRuleForm, type TaxValues } from './RuleForms';
+import {
+  IncomeYearForm,
+  LiquidityForm,
+  RuleGroupForm,
+  TaxRuleForm,
+  TdsForm,
+  type IncomeYearValues,
+  type TaxValues,
+  type TdsValues,
+} from './RuleForms';
 import { TelegramForm } from './TelegramForm';
 import { DOC_KIND_LABEL, DOC_KINDS, type DocKind } from '@fwos/core';
 import { deleteRateSource, updateRateSourceKind } from './actions';
@@ -247,9 +256,20 @@ export interface TaxYear {
   builtin: boolean;
   current: boolean;
   sources: { title: string; url: string }[];
+  /** the year's income-tax slabs, and whether they were typed here */
+  income: IncomeYearValues | null;
+  incomeCustom: boolean;
 }
 
-export function TaxSection({ years, currentFy }: { years: TaxYear[]; currentFy: string }) {
+export function TaxSection({
+  years,
+  currentFy,
+  tds,
+}: {
+  years: TaxYear[];
+  currentFy: string;
+  tds: TdsValues;
+}) {
   const now = years.find((y) => y.v.fy === currentFy);
   const others = years.filter((y) => y.v.fy !== currentFy);
   return (
@@ -261,7 +281,10 @@ export function TaxSection({ years, currentFy }: { years: TaxYear[]; currentFy: 
       </SectionIntro>
       <div id="tax">
         {now ? (
-          <TaxRuleForm {...now} />
+          <>
+            <TaxRuleForm {...now} />
+            {now.income && <IncomeYearForm v={now.income} custom={now.incomeCustom} />}
+          </>
         ) : (
           <p className="notice warn">
             Nothing is entered for FY {currentFy}: the latest earlier year is assumed. Add the year
@@ -273,7 +296,10 @@ export function TaxSection({ years, currentFy }: { years: TaxYear[]; currentFy: 
         <details className="disclose">
           <summary>Other years ({others.length})</summary>
           {others.map((y) => (
-            <TaxRuleForm key={y.v.fy} {...y} />
+            <div key={y.v.fy}>
+              <TaxRuleForm {...y} />
+              {y.income && <IncomeYearForm v={y.income} custom={y.incomeCustom} />}
+            </div>
           ))}
         </details>
       )}
@@ -295,6 +321,7 @@ export function TaxSection({ years, currentFy }: { years: TaxYear[]; currentFy: 
           }}
         />
       </details>
+      <TdsForm v={tds} ratesHref={tabHref('rules', 'rate-rules')} />
       <p className="muted small">
         Harvest limits and the refund inputs for NRO interest are in{' '}
         <Link href={tabHref('rules', 'harvest-rules')}>Money rules</Link>.
@@ -483,6 +510,7 @@ export function ConnectionsSection({
   gmail,
   mailJob,
   siteAddress,
+  serverTime,
   demoTest,
   demo = false,
 }: {
@@ -490,6 +518,8 @@ export function ConnectionsSection({
   siteAddress?: ReactNode;
   /** the card that starts the bank-mail job on time (left out in the demo) */
   mailJob?: ReactNode;
+  /** the server-time guard: the month's total, its level and its numbers */
+  serverTime?: ReactNode;
   /** the Gmail fund-statements scan: its state in one line */
   gmail?: GmailModel | null;
   ai: {
@@ -536,6 +566,7 @@ export function ConnectionsSection({
 
       {siteAddress}
       {mailJob}
+      {serverTime}
 
       {gmail && <GmailConnection model={gmail} base={demo ? '/demo/import' : '/import'} />}
 

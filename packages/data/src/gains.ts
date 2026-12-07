@@ -37,7 +37,7 @@ export async function loadRealisedGains(
         .order('id')
         .range(from, to),
     ),
-    sel('mf_positions', 'asset_id, fund_name, invested, isin'),
+    sel('mf_positions', 'asset_id, fund_name, invested, isin, amfi_code'),
     sel('assets', 'id, owner_id').eq('type', 'mutual_fund'),
     sel('owners', 'id, display_name'),
   ]);
@@ -48,9 +48,31 @@ export async function loadRealisedGains(
         fund_name: string;
         invested: number | null;
         isin: string | null;
+        amfi_code: string | null;
       }[]
     ).map((p) => [p.asset_id, p]),
   );
+  // the AMFI category of each fund: it decides how a sale is taxed (equity, debt, gold or international)
+  const codes = [...new Set([...posOf.values()].map((p) => p.amfi_code).filter((c) => !!c))];
+  const categoryOf = new Map<string, string | null>();
+  if (codes.length > 0) {
+    const cats = await db.from('amfi_schemes').select('code, category').in('code', codes);
+    for (const c of (cats.data ?? []) as unknown as { code: string; category: string | null }[])
+      categoryOf.set(c.code, c.category);
+  }
+  // the price on 31 January 2018 (the last one on or before it), for units bought before 1 February 2018
+  const fmv2018 = new Map<string, number>();
+  if (codes.length > 0 && tx.some((t) => t.txn_on < '2018-02-01')) {
+    const navs = await db
+      .from('mf_navs')
+      .select('amfi_code, nav_date, nav')
+      .in('amfi_code', codes)
+      .gte('nav_date', '2018-01-20')
+      .lte('nav_date', '2018-01-31')
+      .order('nav_date');
+    for (const n of (navs.data ?? []) as unknown as { amfi_code: string; nav: number }[])
+      fmv2018.set(n.amfi_code, Number(n.nav));
+  }
   const ownerOf = new Map(
     ((assets.data ?? []) as unknown as { id: string; owner_id: string }[]).map((a) => [
       a.id,
@@ -97,6 +119,8 @@ export async function loadRealisedGains(
           units: x.units,
           proceeds: x.proceeds,
           cost: x.cost,
+          category: categoryOf.get(p.amfi_code ?? '') ?? null,
+          fmv2018: fmv2018.get(p.amfi_code ?? '') ?? null,
         });
   }
   return {

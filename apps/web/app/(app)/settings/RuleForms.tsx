@@ -2,7 +2,15 @@
 
 import { KIND_LABEL, LIQUIDITY_KINDS, type AppConfig } from '@fwos/core';
 import type { GroupSpec } from '@/lib/settings-fields';
-import { resetTaxRule, saveConfigGroup, saveLiquidity, saveTaxRule } from './actions';
+import {
+  resetIncomeYear,
+  resetTaxRule,
+  saveConfigGroup,
+  saveIncomeTds,
+  saveIncomeYear,
+  saveLiquidity,
+  saveTaxRule,
+} from './actions';
 import { Field, SaveRow, StatePill, Tick, useForm } from './fields';
 
 /** One card of Money rules: its own numbers, its own Save and its own saved message. */
@@ -370,5 +378,174 @@ export function TaxRuleForm({
         />
       </form>
     </>
+  );
+}
+
+export interface IncomeYearValues {
+  fy: string;
+  /** one slab per line: the limit in rupees and the rate in per cent; the last line starts with "above" */
+  newSlabs: string;
+  oldSlabs: string;
+  newSurcharge: string;
+  oldSurcharge: string;
+  newRebateLimit: number;
+  newRebateMax: number;
+  oldRebateLimit: number;
+  oldRebateMax: number;
+  gainsSurchargeCap: number;
+  otherLongMonths: number;
+  otherLongRate: number;
+}
+
+/** The slabs, rebate and surcharge the "Tax so far" figures use for one financial year. */
+export function IncomeYearForm({ v, custom }: { v: IncomeYearValues; custom: boolean }) {
+  const { res, act, pending } = useForm(saveIncomeYear);
+  const lines = (name: string, value: string, rows: number) => (
+    <textarea name={name} rows={rows} spellCheck={false} className="mono" defaultValue={value} />
+  );
+  return (
+    <form action={act} className="card form taxform" aria-busy={pending} id={`income-${v.fy}`}>
+      <input type="hidden" name="fy" value={v.fy} />
+      <header className="rulehead">
+        <h3>Income-tax slabs, {v.fy}</h3>
+        <span className={`pill ${custom ? 'ok' : 'warn'}`}>
+          {custom ? 'Slabs entered by you' : 'Built-in slabs'}
+        </span>
+      </header>
+      <p className="muted small">
+        Used for the tax on interest, on debt-fund gains and on other income. One slab per line: the
+        top of the slab in rupees, then the rate in per cent. The last line starts with “above”.
+      </p>
+      <div className="formgrid">
+        <Field label="New regime: slabs" hint="For example “400000 0”, then “above 30”.">
+          {lines('newSlabs', v.newSlabs, 7)}
+        </Field>
+        <Field label="Old regime: slabs" hint="The regime with deductions.">
+          {lines('oldSlabs', v.oldSlabs, 7)}
+        </Field>
+        <Field
+          label="New regime: surcharge"
+          hint="Income above this, then the surcharge in per cent. Empty for none."
+        >
+          {lines('newSurcharge', v.newSurcharge, 4)}
+        </Field>
+        <Field label="Old regime: surcharge" hint="The same, for the old regime.">
+          {lines('oldSurcharge', v.oldSurcharge, 4)}
+        </Field>
+      </div>
+      <div className="formgrid g3">
+        <Field
+          label="New regime: rebate up to income of"
+          unit="₹"
+          hint="A resident with total income up to this pays no tax at slab rates."
+        >
+          <input name="newRebateLimit" inputMode="numeric" defaultValue={v.newRebateLimit} />
+        </Field>
+        <Field label="New regime: largest rebate" unit="₹">
+          <input name="newRebateMax" inputMode="numeric" defaultValue={v.newRebateMax} />
+        </Field>
+        <Field label="Old regime: rebate up to income of" unit="₹">
+          <input name="oldRebateLimit" inputMode="numeric" defaultValue={v.oldRebateLimit} />
+        </Field>
+        <Field label="Old regime: largest rebate" unit="₹">
+          <input name="oldRebateMax" inputMode="numeric" defaultValue={v.oldRebateMax} />
+        </Field>
+        <Field
+          label="Most surcharge on fund gains"
+          unit="%"
+          hint="Gains taxed at a flat rate never carry more surcharge than this."
+        >
+          <input name="gainsSurchargeCap" inputMode="decimal" defaultValue={v.gainsSurchargeCap} />
+        </Field>
+        <Field
+          label="Other funds: months held to count as long-term"
+          unit="months"
+          hint="Gold, international and fund-of-funds units."
+        >
+          <input name="otherLongMonths" inputMode="numeric" defaultValue={v.otherLongMonths} />
+        </Field>
+        <Field label="Other funds: long-term rate" unit="%" hint="A flat rate with no allowance.">
+          <input name="otherLongRate" inputMode="decimal" defaultValue={v.otherLongRate} />
+        </Field>
+      </div>
+      <SaveRow
+        label={`Save slabs for ${v.fy}`}
+        pending={pending}
+        res={res}
+        extra={
+          custom ? (
+            <button
+              className="btn ghost"
+              type="submit"
+              formAction={resetIncomeYear}
+              title="Remove your numbers and use the built-in ones again"
+            >
+              Use the built-in numbers again
+            </button>
+          ) : null
+        }
+      />
+    </form>
+  );
+}
+
+export interface TdsValues {
+  nriInterest: number;
+  nriStcgTds: number;
+  nriLtcgTds: number;
+  nriOtherGainsTds: number;
+  residentInterestTds: number;
+  residentInterestTdsFloor: number;
+  advanceTaxFloor: number;
+}
+
+/** The usual rates of tax deducted at source: used to estimate what has already been paid until Form 26AS says so. */
+export function TdsForm({ v, ratesHref }: { v: TdsValues; ratesHref: string }) {
+  const { res, act, pending } = useForm(saveIncomeTds);
+  return (
+    <form action={act} className="card form taxform" aria-busy={pending} id="tax-at-source">
+      <header className="rulehead">
+        <h3>Tax deducted at source, and advance tax</h3>
+      </header>
+      <p className="muted small">
+        The Tax page estimates what banks and fund houses have already deducted from these rates,
+        until you type the Form 26AS figure there. For a non-resident each rate has the cess added.
+        The rate on NRO interest ({v.nriInterest}%) is with the interest-rate rules in{' '}
+        <a href={ratesHref}>Money rules</a>.
+      </p>
+      <div className="formgrid g3">
+        <Field label="Non-resident: equity funds sold within a year" unit="%">
+          <input name="nriStcgTds" inputMode="decimal" defaultValue={v.nriStcgTds} />
+        </Field>
+        <Field label="Non-resident: funds held long" unit="%">
+          <input name="nriLtcgTds" inputMode="decimal" defaultValue={v.nriLtcgTds} />
+        </Field>
+        <Field label="Non-resident: debt and other short-term fund gains" unit="%">
+          <input name="nriOtherGainsTds" inputMode="decimal" defaultValue={v.nriOtherGainsTds} />
+        </Field>
+        <Field label="Resident: deposit interest" unit="%">
+          <input
+            name="residentInterestTds"
+            inputMode="decimal"
+            defaultValue={v.residentInterestTds}
+          />
+        </Field>
+        <Field label="Resident: one bank’s interest above which it deducts" unit="₹ a year">
+          <input
+            name="residentInterestTdsFloor"
+            inputMode="numeric"
+            defaultValue={v.residentInterestTdsFloor}
+          />
+        </Field>
+        <Field
+          label="Advance tax is due from"
+          unit="₹ a year"
+          hint="The year’s tax after tax at source."
+        >
+          <input name="advanceTaxFloor" inputMode="numeric" defaultValue={v.advanceTaxFloor} />
+        </Field>
+      </div>
+      <SaveRow label="Save" pending={pending} res={res} />
+    </form>
   );
 }

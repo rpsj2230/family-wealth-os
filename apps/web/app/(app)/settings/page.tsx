@@ -24,6 +24,7 @@ import {
   countFamilyLogins,
   inactivityReady,
   loadAlertLog,
+  loadCpuGuard,
   loadInactivityRow,
   loadSettings,
 } from '@fwos/data';
@@ -34,11 +35,13 @@ import { loadContext } from '@/lib/data';
 import { loadGmailModel } from '@/lib/gmail-statements-data';
 import { toMailJobStatus } from '@/lib/mail-job';
 import { MailJobCard } from './MailJobCard';
+import { ServerTimeCard } from './ServerTimeCard';
 import { SiteAddressCard } from './SiteAddressCard';
 import { confirmedGroups } from '@/lib/settings-fields';
 import { setSetupItemOff } from './actions';
 import { SETTINGS_TABS, settingsTabOf, todoByTab } from '@/lib/settings-tabs';
 import { loadSheetSyncInfo } from '@/lib/sheet-sync-data';
+import { incomeYearValues, tdsValues } from '@/lib/income-settings';
 import { loadSetupStatus, setupProgress, sgToday } from '@/lib/setup-status';
 import './settings.css';
 import type { FlowRow, PersonRow } from './PeopleForms';
@@ -174,6 +177,8 @@ async function TaxTab({ db }: { db: SupabaseClient }) {
     builtin: RULES.some((b) => b.fy === r.fy),
     current: r.fy === currentFy,
     sources: customFy.has(r.fy) ? [] : r.sources,
+    incomeCustom: !!settings.config.incomeTax.years[r.fy],
+    income: incomeYearValues(r),
     v: {
       fy: r.fy,
       months: r.equity.holdingMonthsLong,
@@ -185,7 +190,7 @@ async function TaxTab({ db }: { db: SupabaseClient }) {
       note: r.notes[0] ?? '',
     },
   }));
-  return <TaxSection years={years} currentFy={currentFy} />;
+  return <TaxSection years={years} currentFy={currentFy} tds={tdsValues(settings.config)} />;
 }
 
 async function NotificationsTab({ db, householdId }: { db: SupabaseClient; householdId: string }) {
@@ -252,7 +257,7 @@ async function ConnectionsTab({
   householdId: string;
   canEdit: boolean;
 }) {
-  const [integ, aiKeys, sources, gsheet, mailJob, siteUrl] = await Promise.all([
+  const [integ, aiKeys, sources, gsheet, mailJob, siteUrl, guard] = await Promise.all([
     db.from('integration_settings').select('inbox_label').maybeSingle(),
     db
       .from('ai_keys')
@@ -265,6 +270,8 @@ async function ConnectionsTab({
     db.rpc('mail_job_status', { p_household: householdId }),
     // the site's own address, in one place (migration 20261122000100); null before it is applied
     db.rpc('site_url_of', { p_household: householdId }),
+    // the server-time guard (migration 20261207000200); null before it is applied
+    loadCpuGuard(db),
   ]);
   const gmail = await loadGmailModel(
     db as unknown as Parameters<typeof loadGmailModel>[0],
@@ -348,6 +355,7 @@ async function ConnectionsTab({
             }
           />
         }
+        serverTime={<ServerTimeCard state={guard} canEdit={canEdit} />}
       />
     </>
   );

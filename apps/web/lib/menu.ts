@@ -98,7 +98,7 @@ export const MENU: MenuGroup[] = [
       {
         href: '/tax',
         label: 'Tax',
-        hint: 'Tax-free gain still to book, losses to harvest, refunds to claim.',
+        hint: 'Each person’s tax so far this year, how to pay less, and refunds to claim.',
         icon: Receipt,
       },
       {

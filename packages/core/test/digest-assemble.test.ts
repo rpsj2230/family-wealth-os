@@ -231,7 +231,9 @@ describe('assembleDigest: what needs you, what changed, late inputs', () => {
     expect(t[stale]).toBe(
       `Rates for 2 banks are older than ${DEFAULT_CONFIG.rates.staleDays} days: refresh them in Rates.`,
     );
-    expect(i.needsYou!.find((n) => n.text.startsWith('Tax harvest'))!.href).toBe('/tax');
+    expect(i.needsYou!.find((n) => n.text.startsWith('Tax harvest'))!.href).toBe(
+      '/tax?tab=harvest',
+    );
   });
 
   it('the e-mail’s needs-you list carries the funds with no price source, as Home does', () => {

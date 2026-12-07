@@ -6,6 +6,7 @@
  */
 import type { OverviewPart } from './bank-overview';
 import type { ClassYearly } from './class-yearly';
+import { guardWords, type CpuGuardState } from './cpu-guard';
 import { interestOfStored } from './deposit-contract';
 import { addDays as addIsoDays, type RaiseSource } from './liquidity';
 import { type Compounding } from './fd';
@@ -667,6 +668,8 @@ export interface AttentionInput {
   taskDays: number;
   policies: { insurer: string; kind: 'renewal' | 'ends'; on: string }[];
   policyDays: number;
+  /** the server-time guard's state: a line from its alert level up (absent or null: none) */
+  serverTime?: CpuGuardState | null;
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -677,6 +680,16 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  */
 export function attentionItems(i: AttentionInput): AttentionItem[] {
   const out: AttentionItem[] = [];
+  // the server-time guard first: at its stop level the site's own jobs do not run, which explains what else looks late
+  const guard = i.serverTime ? guardWords(i.serverTime) : null;
+  if (i.serverTime && guard?.attention)
+    out.push({
+      key: 'server-time',
+      tone: i.serverTime.stage === 3 ? 'bad' : 'warn',
+      count: 1,
+      text: guard.attention,
+      href: '/settings?tab=connections#server-time',
+    });
   if (i.toConfirm.count > 0)
     out.push({
       key: 'confirm',

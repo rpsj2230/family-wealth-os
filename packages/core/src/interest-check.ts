@@ -130,3 +130,27 @@ export function interestCheck(args: {
   }
   return rows.sort((a, b) => b.fy.localeCompare(a.fy) || a.ownerId.localeCompare(b.ownerId));
 }
+
+/**
+ * Interest each INR savings account earned between two days (the second not counted), before tax at source, by account. A day
+ * after today projects the latest balance forward at the account's rate.
+ */
+export function savingsInterestByAccount(
+  position: PositionInput,
+  from: string,
+  to: string,
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (to <= from) return out;
+  const w = spanBetween(from, to);
+  for (const a of position.assets) {
+    if (a.type !== 'bank_account' || a.currency !== 'INR' || a.status === 'gifted') continue;
+    const one: PositionInput = {
+      ...position,
+      config: { ...position.config, tdsRate: 0 },
+      assets: [{ ...a, rate: { ...a.rate, tds: null } }],
+    };
+    out[a.assetId] = savingsPeriod(accountsOf(one), w).profit;
+  }
+  return out;
+}

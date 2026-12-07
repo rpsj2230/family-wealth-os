@@ -688,7 +688,7 @@ export async function runInbox(
           await log({
             outcome: res.outcome === 'imported' ? 'applied' : 'needs_review',
             reason:
-              `${statementReason(res)}${layoutUnknown && !chain ? ' (no AI key is on to read its balance)' : ''}`.slice(
+              `${statementReason(res)}${layoutUnknown && !chain ? (cfg.ai?.paused ? ' (AI reading is paused to save server time, so its balance was not read)' : ' (no AI key is on to read its balance)') : ''}`.slice(
                 0,
                 300,
               ),
@@ -716,9 +716,11 @@ export async function runInbox(
         // every email under the label is shown, never dropped: with no AI to read an unknown format, it waits for you to type the number
         await log({
           outcome: 'needs_review',
-          reason: m.reread
-            ? 'add an AI key (or switch one on) in Settings to read this email'
-            : 'no rule knows this format; type the balance in, or add an AI key (or switch one on) to read it',
+          reason: cfg.ai?.paused
+            ? 'no rule knows this format, and AI reading is paused to save server time; type the balance in, or press Read again once it is back'
+            : m.reread
+              ? 'add an AI key (or switch one on) in Settings to read this email'
+              : 'no rule knows this format; type the balance in, or add an AI key (or switch one on) to read it',
           reading: null,
           assetId: null,
         });

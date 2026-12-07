@@ -33,6 +33,7 @@ import { goalSpareOf } from './goal-history';
 import { loadRatesContext } from './rates';
 import { loadHarvestPositions } from './harvest';
 import { unpricedFunds } from './price-source';
+import { loadCpuGuard } from './cpu-guard';
 
 /**
  * Everything the daily summary needs for one household, from whichever Supabase client is supplied: the rows are read here and put
@@ -436,6 +437,7 @@ export async function buildDigestInput(
       policies,
       inboxReview: inbox.count ?? 0,
       fundsNoPrice: (await unpricedFunds(db, assetRows, opts.householdId)).waiting.length,
+      serverTime: await loadCpuGuard(db),
     },
     taxIdeas,
     rateIdeas,

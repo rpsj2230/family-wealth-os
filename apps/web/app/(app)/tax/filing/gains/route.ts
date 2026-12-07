@@ -5,7 +5,10 @@ import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
-/** Schedule 112A rows for one person and financial year: ?fy=2025-26&owner=<id> */
+/**
+ * Long-term equity fund sales of one person and financial year, in the income-tax utility's CSV template for Schedule 112A
+ * (a resident) and Schedule 115AD(1)(b)(iii) (a non-resident): ?fy=2025-26&owner=<id>
+ */
 export async function GET(req: Request) {
   const supabase = await createClient();
   const {
@@ -26,10 +29,10 @@ export async function GET(req: Request) {
   const months =
     effectiveRules(fyBounds(fy).end, settings.rules)?.rules.equity.holdingMonthsLong ?? 12;
   const lines = classifyGains(rows, months).filter((l) => !owner || l.ownerId === owner);
-  return new Response(schedule112aCsv(lines), {
+  return new Response(schedule112aCsv(lines, fy).csv, {
     headers: {
       'content-type': 'text/csv; charset=utf-8',
-      'content-disposition': `attachment; filename="schedule-112a-${fy}.csv"`,
+      'content-disposition': `attachment; filename="schedule-112a-115ad-${fy}.csv"`,
       'cache-control': 'no-store',
     },
   });

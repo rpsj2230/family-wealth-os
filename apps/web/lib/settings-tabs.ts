@@ -33,7 +33,7 @@ export const SETTINGS_TABS = [
     key: 'connections',
     label: 'Connections',
     purpose:
-      'The AI keys and their order, the Gmail label for forwarded bank e-mails, the bank rate pages and the Google Sheet.',
+      'The AI keys and their order, the Gmail label for forwarded bank e-mails, the bank rate pages, the Google Sheet and the server time the site uses.',
   },
   {
     key: 'access',
@@ -82,6 +82,7 @@ export const ANCHOR_TAB: Record<string, SettingsTab> = {
   ai: 'connections',
   rates: 'connections',
   'google-sheet': 'connections',
+  'server-time': 'connections',
   emergency: 'access',
   handbook: 'access',
   setup: 'setup',

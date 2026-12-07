@@ -1,6 +1,7 @@
 /* eslint-disable no-console */
 import { after } from 'next/server';
-import { refreshBankFundSales, repairFunds } from '@fwos/data';
+import { loadCpuGuard, refreshBankFundSales, repairFunds } from '@fwos/data';
+import { flushCpu } from '@/lib/cpu-meter';
 import { RUN_HOURS_UTC } from '@/lib/gmail-statements';
 import { runInboxJob } from '@/lib/jobs/inbox';
 import { retryStatementsNow } from '@/lib/jobs/inbox-seen';
@@ -38,6 +39,22 @@ export async function GET(request: Request) {
     console.error('bank mail: the site is missing its Gmail settings');
     return Response.json({ ok: false, error: 'missing settings' }, { status: 500 });
   }
+  // The server-time guard. At its stop level there is no background work on the site until the month's total starts again: the
+  // database's timer no longer calls (only "Check bank mail now" does, a person's own press), and the host's own scheduler is
+  // refused here. At its slow level the mail is read at most once in the gap set in Settings (the database's timer already waits
+  // that long; this holds the host's own scheduler to it too). A guard that cannot be read holds nothing back.
+  const guard = await loadCpuGuard(db);
+  if (guard?.stage === 3 && caller === 'vercel')
+    return Response.json(
+      { ok: true, started: false, reason: 'server-time guard' },
+      { status: 202 },
+    );
+  if (
+    guard?.stage === 2 &&
+    caller === 'vercel' &&
+    (await ranWithin(db, 'inbox', guard.slowGapHours * 60 - 30))
+  )
+    return Response.json({ ok: true, started: false, reason: 'slow mode' }, { status: 202 });
   // Vercel's scheduler is the fallback: the database's scheduler starts this every 4 hours
   if (caller === 'vercel' && (await ranWithin(db, 'inbox', 3 * 60)))
     return Response.json({ ok: true, started: false, reason: 'ran recently' }, { status: 202 });
@@ -118,6 +135,8 @@ export async function GET(request: Request) {
       }
     } finally {
       await releaseJob(db, 'inbox');
+      // the processor time this run used goes onto the month's total at once (the host may retire this process next)
+      await flushCpu(db, { force: true });
     }
   });
   return Response.json({ ok: true, started: true }, { status: 202 });

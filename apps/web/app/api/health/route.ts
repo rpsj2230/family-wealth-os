@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { backgroundOf, toCpuGuardState, type GuardBackground } from '@fwos/core';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,9 +51,33 @@ export async function GET() {
       }
   }
 
+  // Whether the site still does its background work, by the server-time guard: 'paused' at its stop level, so a fallback outside
+  // the site (the "while the site is down" job on GitHub) can take the work over; 'on' when the guard cannot be read.
+  let background: GuardBackground = 'on';
+  if (url && service && serviceKey === 'works')
+    try {
+      const res = await fetch(`${url.replace(/\/$/, '')}/rest/v1/rpc/cpu_guard_state`, {
+        method: 'POST',
+        headers: {
+          apikey: service,
+          Authorization: `Bearer ${service}`,
+          'content-type': 'application/json',
+        },
+        body: '{}',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(5000),
+      });
+      if (res.ok) background = backgroundOf(toCpuGuardState(await res.json())?.stage);
+    } catch {
+      background = 'on';
+    }
+
   const ok =
     Object.values(env).every(Boolean) && supabase === 'reachable' && serviceKey === 'works';
-  return NextResponse.json({ ok, env, supabase, serviceKey }, { status: ok ? 200 : 503 });
+  return NextResponse.json(
+    { ok, env, supabase, serviceKey, background },
+    { status: ok ? 200 : 503 },
+  );
 }
 
 /** The project reference in https://<ref>.supabase.co. */

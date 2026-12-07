@@ -18,11 +18,13 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadPortfolioData } from './index';
 import { pageAll } from './paging';
 import { loadSettings } from './settings';
+import type { LoadedPortfolio } from './index';
 
 /** Fund positions with today's value, for the harvest planner. Works with the user's client (RLS) or the service role. */
 export async function loadHarvestPositions(
   db: SupabaseClient,
-  opts: { householdId?: string; today?: Date } = {},
+  /** `loaded`: the portfolio when the caller has it already, so it is not read a second time */
+  opts: { householdId?: string; today?: Date; loaded?: LoadedPortfolio } = {},
 ): Promise<{
   positions: HarvestPosition[];
   ownerName: Map<string, string>;
@@ -59,10 +61,11 @@ export async function loadHarvestPositions(
     return (opts.householdId ? tq.eq('household_id', opts.householdId) : tq).range(from, to);
   });
   const [l, settings, posRead] = await Promise.all([
-    loadPortfolioData(db, {
-      ...(opts.householdId ? { householdId: opts.householdId } : {}),
-      ...(opts.today ? { today: opts.today } : {}),
-    }),
+    opts.loaded ??
+      loadPortfolioData(db, {
+        ...(opts.householdId ? { householdId: opts.householdId } : {}),
+        ...(opts.today ? { today: opts.today } : {}),
+      }),
     loadSettings(db, opts.householdId),
     opts.householdId ? q.eq('household_id', opts.householdId) : q,
   ]);

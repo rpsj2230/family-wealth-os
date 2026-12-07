@@ -26,7 +26,12 @@ const EXTRA: Hit[] = [
   { label: 'Edit many accounts at once', hint: 'Accounts', href: '/accounts/edit' },
   { label: 'Change the order of banks', hint: 'Accounts', href: '/accounts/reorder' },
   { label: 'Move bank-level notes up to the bank', hint: 'Accounts', href: '/accounts/tidy-notes' },
-  { label: 'Tax harvest: gains, losses and refunds', hint: 'Tax', href: '/tax' },
+  {
+    label: 'Tax so far: each person’s tax this year and how to pay less',
+    hint: 'Tax',
+    href: '/tax',
+  },
+  { label: 'Tax harvest: what to sell, losses and refunds', hint: 'Tax', href: '/tax?tab=harvest' },
   { label: 'AI keys, Gmail label, bank rate pages', hint: 'Settings', href: '/settings#email' },
   { label: 'Telegram daily summary', hint: 'Settings', href: '/settings#telegram' },
   { label: 'Tax rules per year', hint: 'Settings', href: '/settings#tax' },

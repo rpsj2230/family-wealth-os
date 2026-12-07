@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { parseHomeRange, parseMovementKey } from '@fwos/core';
+import { guardWords, parseHomeRange, parseMovementKey, sampleGuardState } from '@fwos/core';
+import { GuardBanner } from '@/components/GuardBanner';
 import { HomeView } from '@/app/(app)/dashboard/HomeView';
 import { DemoShell } from '@/components/DemoShell';
 import { PageHead } from '@/components/PageHead';
@@ -16,11 +17,24 @@ export const metadata: Metadata = {
 export default async function DemoDashboard({
   searchParams,
 }: {
-  searchParams: Promise<{ range?: string; period?: string; from?: string; to?: string }>;
+  searchParams: Promise<{
+    range?: string;
+    period?: string;
+    from?: string;
+    to?: string;
+    guard?: string;
+  }>;
 }) {
-  const { range, period, from, to } = await searchParams;
+  const { range, period, from, to, guard } = await searchParams;
+  // the server-time guard at one of its levels: ?guard=alert, slow or stop (left out otherwise)
+  const serverTime =
+    guard === 'stop' || guard === 'slow' || guard === 'alert'
+      ? sampleGuardState(guard === 'stop' ? 84 : guard === 'slow' ? 72 : 63)
+      : null;
+  const guardBanner = serverTime ? guardWords(serverTime).banner : null;
   const home = buildHome({
     ...demoHomeInput(parseHomeRange(range)),
+    serverTime,
     movement: {
       key: parseMovementKey(period),
       custom: { ...(from ? { from } : {}), ...(to ? { to } : {}) },
@@ -29,6 +43,12 @@ export default async function DemoDashboard({
   const late = home.attention.filter((a) => a.tone === 'bad').length;
   return (
     <DemoShell>
+      {guardBanner && (
+        <GuardBanner
+          text={guardBanner}
+          href={`/demo/settings?tab=connections&guard=${guard === 'stop' ? 'stop' : 'slow'}#server-time`}
+        />
+      )}
       <PageHead
         title="Family wealth"
         subtitle="Net worth, how the money is growing, and what needs you."

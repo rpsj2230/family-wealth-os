@@ -3,7 +3,7 @@
  * should repeat these numbers: it reads them from the configuration it is given. Values from Settings are checked and clamped,
  * so a typo can never produce a nonsense limit.
  */
-import { RULES, fyBoundsOf, type TaxRuleSet } from './tax';
+import { RULES, fyBoundsOf, type Slab, type SurchargeStep, type TaxRuleSet } from './tax';
 import { parsePriceLine } from './ai-cost';
 import { parsePlatformRule } from './fund-platform';
 import { parseBenchmarkRule } from './fund-benchmark';
@@ -295,6 +295,21 @@ export interface AppConfig {
     incomeLimit: number;
     /** other taxable Indian income expected per person per year besides NRO deposit interest (rent, dividends, ...) */
     otherIncome: number;
+  };
+  incomeTax: {
+    /** tax a fund house deducts when a non-resident sells: equity funds held short, funds held long, and gains taxed at slab (each before cess) */
+    nriStcgTds: number;
+    nriLtcgTds: number;
+    nriOtherGainsTds: number;
+    /** tax a bank deducts from a resident's deposit interest, once that bank's interest for the year passes the floor */
+    residentInterestTds: number;
+    residentInterestTdsFloor: number;
+    /** advance tax is due once the year's tax, after tax at source, reaches this */
+    advanceTaxFloor: number;
+    /** slabs and limits typed in Settings for a financial year ("2026-27"); a year left out uses the built-in rule */
+    years: Record<string, IncomeYearOverride>;
+    /** each person's own details for a year, keyed "<financial year>:<person id>" */
+    people: Record<string, PersonTaxSettings>;
   };
   liquidity: {
     /** kinds of money the "I need money" planner may use, in your order of preference (a kind left out is never used) */
@@ -645,6 +660,16 @@ export const DEFAULT_CONFIG: AppConfig = {
     maxAmount: 10_000_000,
   },
   refunds: { incomeLimit: 400_000, otherIncome: 0 },
+  incomeTax: {
+    nriStcgTds: 0.2,
+    nriLtcgTds: 0.125,
+    nriOtherGainsTds: 0.3,
+    residentInterestTds: 0.1,
+    residentInterestTdsFloor: 50_000,
+    advanceTaxFloor: 10_000,
+    years: {},
+    people: {},
+  },
   liquidity: {
     order: [
       'cash',
@@ -984,6 +1009,7 @@ export function configFromJson(raw: unknown): AppConfig {
   const rat = obj(r.rates);
   const liq = obj(r.liquidity);
   const ref = obj(r.refunds);
+  const itx = obj(r.incomeTax);
   const fun = obj(r.funds);
   const hom = obj(r.home);
   const dig = obj(r.digest);
@@ -1225,6 +1251,21 @@ export function configFromJson(raw: unknown): AppConfig {
       incomeLimit: num(ref.incomeLimit, d.refunds.incomeLimit, 0, 1e9),
       otherIncome: num(ref.otherIncome, d.refunds.otherIncome, 0, 1e9),
     },
+    incomeTax: {
+      nriStcgTds: num(itx.nriStcgTds, d.incomeTax.nriStcgTds, 0, 0.6),
+      nriLtcgTds: num(itx.nriLtcgTds, d.incomeTax.nriLtcgTds, 0, 0.6),
+      nriOtherGainsTds: num(itx.nriOtherGainsTds, d.incomeTax.nriOtherGainsTds, 0, 0.6),
+      residentInterestTds: num(itx.residentInterestTds, d.incomeTax.residentInterestTds, 0, 0.6),
+      residentInterestTdsFloor: num(
+        itx.residentInterestTdsFloor,
+        d.incomeTax.residentInterestTdsFloor,
+        0,
+        1e9,
+      ),
+      advanceTaxFloor: num(itx.advanceTaxFloor, d.incomeTax.advanceTaxFloor, 0, 1e9),
+      years: incomeYearsFrom(itx.years),
+      people: peopleTaxFrom(itx.people),
+    },
     liquidity: {
       order: Array.isArray(liq.order)
         ? withRecentDeposits([
@@ -1437,9 +1478,16 @@ export interface TaxRuleRow {
 /** Rules from Settings replace the built-in rule for the same year; years only in Settings are added. */
 export function mergeRules(rows: TaxRuleRow[], base: TaxRuleSet[] = RULES): TaxRuleSet[] {
   const byFy = new Map(base.map((r) => [r.fy, r]));
+  // the slabs and limits are not in the table: a year typed in Settings keeps those of the same built-in year, or the latest before it
+  const incomeFor = (fy: string) =>
+    base.find((r) => r.fy === fy)?.income ??
+    [...base].filter((r) => r.fy < fy && r.income).sort((a, b2) => b2.fy.localeCompare(a.fy))[0]
+      ?.income ??
+    base.find((r) => r.income)?.income;
   for (const row of rows) {
     const b = fyBoundsOf(row.fy);
     if (!b) continue;
+    const income = incomeFor(row.fy);
     byFy.set(row.fy, {
       fy: row.fy,
       from: b.from,
@@ -1451,6 +1499,7 @@ export function mergeRules(rows: TaxRuleRow[], base: TaxRuleSet[] = RULES): TaxR
         ltcgExemption: Number(row.ltcg_exemption),
       },
       cess: Number(row.cess),
+      ...(income ? { income } : {}),
       verification: row.verified ? 'primary' : 'unverified',
       sources: [],
       notes: row.source_note ? [row.source_note] : ['Entered in Settings.'],
@@ -1458,3 +1507,220 @@ export function mergeRules(rows: TaxRuleRow[], base: TaxRuleSet[] = RULES): TaxR
   }
   return [...byFy.values()].sort((a, b) => a.fy.localeCompare(b.fy));
 }
+
+// ------------------------------------------------------------------------------------------------
+// Income tax: the year's slabs typed in Settings, and each person's own details
+// ------------------------------------------------------------------------------------------------
+/** The slabs and limits of one financial year as typed in Settings. They replace the built-in ones for that year. */
+export interface IncomeYearOverride {
+  newSlabs: Slab[];
+  oldSlabs: Slab[];
+  newRebateLimit: number;
+  newRebateMax: number;
+  oldRebateLimit: number;
+  oldRebateMax: number;
+  newSurcharge: SurchargeStep[];
+  oldSurcharge: SurchargeStep[];
+  gainsSurchargeCap: number;
+  otherLongMonths: number;
+  otherLongRate: number;
+}
+
+/** One person's details for one financial year. */
+export interface PersonTaxSettings {
+  regime: 'new' | 'old';
+  /** other taxable income in India in the year (rent, salary, dividends) */
+  otherIncome: number;
+  /** deductions claimed under the old regime */
+  deductions: number;
+  /** advance tax already paid for the year */
+  advancePaid: number;
+  /** tax deducted at source as Form 26AS shows it; null = estimate it from the usual rates */
+  tdsActual: number | null;
+  /** losses brought forward from earlier years */
+  carryStcl: number;
+  carryLtcl: number;
+}
+
+const slabsFrom = (raw: unknown): Slab[] | null => {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 12) return null;
+  const out: Slab[] = [];
+  for (const x of raw) {
+    const o = obj(x);
+    const rate = o.rate;
+    const upTo = o.upTo;
+    if (typeof rate !== 'number' || !(rate >= 0 && rate < 1)) return null;
+    if (upTo !== null && !(typeof upTo === 'number' && upTo > 0 && upTo <= 1e12)) return null;
+    out.push({ upTo: upTo as number | null, rate });
+  }
+  // rising limits, and only the last slab is open-ended
+  for (let k = 0; k < out.length; k += 1) {
+    const last = k === out.length - 1;
+    if ((out[k]!.upTo === null) !== last) return null;
+    if (k > 0 && !last && out[k]!.upTo! <= out[k - 1]!.upTo!) return null;
+  }
+  return out;
+};
+
+const stepsFrom = (raw: unknown): SurchargeStep[] | null => {
+  if (!Array.isArray(raw) || raw.length > 12) return null;
+  const out: SurchargeStep[] = [];
+  for (const x of raw) {
+    const o = obj(x);
+    if (typeof o.above !== 'number' || !(o.above >= 0 && o.above <= 1e12)) return null;
+    if (typeof o.rate !== 'number' || !(o.rate >= 0 && o.rate < 1)) return null;
+    out.push({ above: o.above, rate: o.rate });
+  }
+  return out.sort((a, b) => a.above - b.above);
+};
+
+/** Saved yearly slabs, checked: a year whose slabs do not read is left out, so the built-in rule applies. */
+export function incomeYearsFrom(raw: unknown): Record<string, IncomeYearOverride> {
+  const out: Record<string, IncomeYearOverride> = {};
+  for (const [fy, v] of Object.entries(obj(raw))) {
+    if (!fyBoundsOf(fy)) continue;
+    const o = obj(v);
+    const newSlabs = slabsFrom(o.newSlabs);
+    const oldSlabs = slabsFrom(o.oldSlabs);
+    const newSurcharge = stepsFrom(o.newSurcharge);
+    const oldSurcharge = stepsFrom(o.oldSurcharge);
+    if (!newSlabs || !oldSlabs || !newSurcharge || !oldSurcharge) continue;
+    out[fy] = {
+      newSlabs,
+      oldSlabs,
+      newSurcharge,
+      oldSurcharge,
+      newRebateLimit: num(o.newRebateLimit, 0, 0, 1e12),
+      newRebateMax: num(o.newRebateMax, 0, 0, 1e12),
+      oldRebateLimit: num(o.oldRebateLimit, 0, 0, 1e12),
+      oldRebateMax: num(o.oldRebateMax, 0, 0, 1e12),
+      gainsSurchargeCap: num(o.gainsSurchargeCap, 0.15, 0, 1),
+      otherLongMonths: Math.round(num(o.otherLongMonths, 24, 1, 120)),
+      otherLongRate: num(o.otherLongRate, 0.125, 0, 1),
+    };
+  }
+  return out;
+}
+
+/** Saved personal tax details, checked. */
+export function peopleTaxFrom(raw: unknown): Record<string, PersonTaxSettings> {
+  const out: Record<string, PersonTaxSettings> = {};
+  for (const [key, v] of Object.entries(obj(raw))) {
+    if (!/^\d{4}-\d{2}:[0-9a-zA-Z-]{1,64}$/.test(key)) continue;
+    const o = obj(v);
+    out[key] = {
+      regime: o.regime === 'old' ? 'old' : 'new',
+      otherIncome: num(o.otherIncome, 0, 0, 1e12),
+      deductions: num(o.deductions, 0, 0, 1e12),
+      advancePaid: num(o.advancePaid, 0, 0, 1e12),
+      tdsActual:
+        typeof o.tdsActual === 'number' && o.tdsActual >= 0 && o.tdsActual <= 1e12
+          ? o.tdsActual
+          : null,
+      carryStcl: num(o.carryStcl, 0, 0, 1e12),
+      carryLtcl: num(o.carryLtcl, 0, 0, 1e12),
+    };
+  }
+  return out;
+}
+
+/**
+ * A person's details for a year. Without an entry for that year, the regime, other income and deductions of the latest earlier
+ * year are kept (they rarely change), while what was paid and the losses brought forward start at nothing.
+ */
+export function personTaxFor(
+  people: Record<string, PersonTaxSettings>,
+  fy: string,
+  ownerId: string,
+  defaultOtherIncome = 0,
+): PersonTaxSettings & { entered: boolean } {
+  const exact = people[`${fy}:${ownerId}`];
+  if (exact) return { ...exact, entered: true };
+  const earlier = Object.keys(people)
+    .filter((k) => k.endsWith(`:${ownerId}`) && k.slice(0, 7) < fy)
+    .sort()
+    .pop();
+  const base = earlier ? people[earlier]! : null;
+  return {
+    regime: base?.regime ?? 'new',
+    otherIncome: base?.otherIncome ?? defaultOtherIncome,
+    deductions: base?.deductions ?? 0,
+    advancePaid: 0,
+    tdsActual: null,
+    carryStcl: 0,
+    carryLtcl: 0,
+    entered: false,
+  };
+}
+
+/** The tax rules with the slabs typed in Settings put over the built-in ones, year by year. */
+export function withIncomeYears(
+  rules: TaxRuleSet[],
+  years: Record<string, IncomeYearOverride>,
+): TaxRuleSet[] {
+  return rules.map((r) => {
+    const o = years[r.fy];
+    if (!o || !r.income) return r;
+    return {
+      ...r,
+      income: {
+        ...r.income,
+        new: {
+          ...r.income.new,
+          slabs: o.newSlabs,
+          rebateLimit: o.newRebateLimit,
+          rebateMax: o.newRebateMax,
+          surcharge: o.newSurcharge,
+        },
+        old: {
+          ...r.income.old,
+          slabs: o.oldSlabs,
+          rebateLimit: o.oldRebateLimit,
+          rebateMax: o.oldRebateMax,
+          surcharge: o.oldSurcharge,
+        },
+        gainsSurchargeCap: o.gainsSurchargeCap,
+        otherLong: { months: o.otherLongMonths, rate: o.otherLongRate },
+      },
+    };
+  });
+}
+
+/** "4,00,000 0" or "above 30": one slab per line, the limit in rupees and the rate in per cent. */
+export function parseSlabLines(text: string): Slab[] | { error: string } {
+  const rows = text
+    .split(/\r?\n/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const out: Slab[] = [];
+  for (const row of rows) {
+    const m = /^(above|[\d,]+)\s*[:\s]\s*(\d+(?:\.\d+)?)\s*%?$/i.exec(row);
+    if (!m) return { error: `"${row}" should read like "400000 5" or "above 30"` };
+    out.push({
+      upTo: /above/i.test(m[1]!) ? null : Number(m[1]!.replace(/,/g, '')),
+      rate: Number(m[2]) / 100,
+    });
+  }
+  return slabsFrom(out) ?? { error: 'limits must rise, and the last line starts with "above"' };
+}
+
+/** "5000000 10": above this income, this surcharge in per cent. An empty box means no surcharge. */
+export function parseSurchargeLines(text: string): SurchargeStep[] | { error: string } {
+  const rows = text
+    .split(/\r?\n/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const out: SurchargeStep[] = [];
+  for (const row of rows) {
+    const m = /^([\d,]+)\s*[:\s]\s*(\d+(?:\.\d+)?)\s*%?$/.exec(row);
+    if (!m) return { error: `"${row}" should read like "5000000 10"` };
+    out.push({ above: Number(m[1]!.replace(/,/g, '')), rate: Number(m[2]) / 100 });
+  }
+  return stepsFrom(out) ?? { error: 'check the surcharge lines' };
+}
+
+const pct = (r: number) => String(Math.round(r * 10000) / 100);
+export const slabLines = (slabs: Slab[]) =>
+  slabs.map((s) => `${s.upTo === null ? 'above' : s.upTo} ${pct(s.rate)}`).join('\n');
+export const surchargeLines = (steps: SurchargeStep[]) =>
+  steps.map((s) => `${s.above} ${pct(s.rate)}`).join('\n');

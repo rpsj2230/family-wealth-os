@@ -1,9 +1,11 @@
 import Link from '@/components/Link';
 import { after } from 'next/server';
 import { signOut } from '../login/actions';
-import { loadAccess } from '@/lib/data';
+import { guardWords } from '@fwos/core';
+import { loadAccess, loadGuard } from '@/lib/data';
 import { BottomNav, SectionStrip, Sidebar, type NavCounts } from '@/components/AppNav';
 import { CommandPalette } from '@/components/CommandPalette';
+import { GuardBanner } from '@/components/GuardBanner';
 import { NavProgress } from '@/components/NavProgress';
 
 export const dynamic = 'force-dynamic';
@@ -47,7 +49,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <main className="content">{children}</main>
       </div>
     );
-  const counts = await navCounts(ctx);
+  // the menu's counts and the server-time guard's state together; the guard's banner shows at its slow and stop levels only
+  const [counts, guard] = await Promise.all([navCounts(ctx), loadGuard().catch(() => null)]);
+  const guardBanner = guard ? guardWords(guard).banner : null;
   return (
     <div className="shell">
       <NavProgress />
@@ -61,7 +65,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <CommandPalette />
         </header>
         <SectionStrip counts={counts} />
-        <main className="content">{children}</main>
+        <main className="content">
+          {guardBanner && <GuardBanner text={guardBanner} />}
+          {children}
+        </main>
       </div>
       <BottomNav counts={counts} />
     </div>

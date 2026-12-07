@@ -1,4 +1,4 @@
-import { pushTo } from '@fwos/core';
+import { pushTo, type CpuGuardState } from '@fwos/core';
 import {
   cashYearly,
   coverCounts,
@@ -153,6 +153,8 @@ export interface HomeInput {
   toExplain?: { balances: number; unexplained: number; funding: number };
   /** held funds with no price source, not marked "not a listed fund" */
   fundsNoPrice: number;
+  /** the server-time guard's state; a line in "Needs you" from its alert level up (absent or null: none) */
+  serverTime?: CpuGuardState | null;
   /** everything the position engine reads: every record, deposit, fund ledger and price. The period figures, the net worth on a past day and the coverage all come from it */
   position: PositionInput;
   /** monthly household spending from the retirement plan; 0 until entered */
@@ -630,6 +632,7 @@ export function buildHome(i: HomeInput): HomeModel {
       ...dated(p.expiresOn, 'ends', p.insurer),
     ]),
     policyDays: cfg.reminders.policyDays,
+    serverTime: i.serverTime ?? null,
   });
   // the goals' own alerts (a low chance, money to move into safer funds, holdings that do not suit) and the yearly SIP raise,
   // the same lines the daily e-mail lists
@@ -718,7 +721,7 @@ export function buildHome(i: HomeInput): HomeModel {
         date: interest.fyEnd,
         kind: 'tax',
         title: 'Financial year ends: use the tax-free gain on funds',
-        href: '/tax',
+        href: '/tax?tab=harvest',
       },
     ],
     today,

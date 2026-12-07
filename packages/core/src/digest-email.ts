@@ -162,7 +162,8 @@ function legacyNeeds(i: DigestInput): NeedsItem[] {
     });
   for (const idea of (i.rateIdeas ?? []).slice(0, 2))
     out.push({ text: `Better rate: ${idea}`, href: '/rates', tone: 'info' });
-  for (const t of (i.taxIdeas ?? []).slice(0, 3)) out.push({ text: t, href: '/tax', tone: 'warn' });
+  for (const t of (i.taxIdeas ?? []).slice(0, 3))
+    out.push({ text: t, href: '/tax?tab=harvest', tone: 'warn' });
   const policyDays = i.reminders?.policyDays ?? DEFAULT_CONFIG.reminders.policyDays;
   const pol = (a.policyDates ?? [])
     .map((p) => ({ ...p, daysLeft: dayGap(i.date, p.on) }))

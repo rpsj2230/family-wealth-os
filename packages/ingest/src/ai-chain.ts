@@ -45,6 +45,11 @@ export interface AiChainDeps {
   onFailure?: (attempt: AiAttempt) => void;
   /** busy or slow answers in a row after which a service is left out for the rest of the run */
   strikes?: number;
+  /**
+   * AI reading is paused (the server-time guard, at its slow and stop levels): no key is asked, and this sentence says why and
+   * until when. The chain then counts as empty, so every caller leaves the AI out as it does without a key.
+   */
+  paused?: string;
 }
 
 export const DEFAULT_STRIKES = 3;
@@ -123,8 +128,13 @@ export class AiChain {
   private readonly strikeCount = new Map<AiProvider, number>();
 
   constructor(keys: readonly AiKeyEntry[], deps: AiChainDeps = {}) {
-    this.keys = keys;
+    this.keys = deps.paused ? [] : keys;
     this.deps = deps;
+  }
+
+  /** Why no key is asked for now (the server-time guard), or null when the AI is not paused. */
+  get paused(): string | null {
+    return this.deps.paused ?? null;
   }
 
   /** Whether any key can be asked. */
@@ -393,8 +403,10 @@ export function answeredBy(r: Extract<AiCallResult<unknown>, { ok: true }>): str
  */
 export async function callAi<T>(chain: AiChain, spec: AiCallSpec<T>): Promise<AiCallResult<T>> {
   const attempts: AiAttempt[] = [];
-  if (chain.empty)
-    return { ok: false, noKeys: true, attempts, reason: NO_KEYS_REASON, brief: NO_KEYS_REASON };
+  if (chain.empty) {
+    const why = chain.paused ?? NO_KEYS_REASON;
+    return { ok: false, noKeys: true, attempts, reason: why, brief: why };
+  }
   for (const entry of chain.keys) {
     const why = chain.benchedBecause(entry.provider);
     if (why !== null) {
