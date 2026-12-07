@@ -424,7 +424,8 @@ export async function readPastedRatePage(
   }
   if (ai.empty)
     return fail(
-      'No AI key is switched on. Add one, or switch one on, under Bank emails and AI first.',
+      ai.paused ??
+        'No AI key is switched on. Add one, or switch one on, under Bank emails and AI first.',
     );
   const today = new Date().toISOString().slice(0, 10);
   const note = async (result: string, ok: boolean) => {

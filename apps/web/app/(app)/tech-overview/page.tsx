@@ -44,6 +44,9 @@ export default async function TechOverview() {
             <a href="#schedules">What runs when</a>
           </li>
           <li>
+            <a href="#guard">The server-time guard</a>
+          </li>
+          <li>
             <a href="#tech">Technology</a>
           </li>
           <li>
@@ -190,10 +193,10 @@ export default async function TechOverview() {
               'Vercel Cron, when CRON_SECRET is set; otherwise refused at once',
             ],
             [
-              'Fallback: the same jobs while the site does not answer',
+              'Fallback: the same jobs while the site does not answer, or while its server-time guard has paused its background work',
               'Every 4 hours (:23) and 19:53',
               'The same',
-              'GitHub Actions (Jobs while the site is down); nothing while the site is up',
+              'GitHub Actions (Jobs while the site is down); nothing while the site is up and working',
             ],
             ['Nightly backup', '18:30', '02:30', 'GitHub Actions'],
             ['Restore drill', '03:00 on the 5th', '11:00 on the 5th', 'GitHub Actions'],
@@ -205,6 +208,61 @@ export default async function TechOverview() {
         <p className="small muted">
           GitHub Actions jobs run only while GitHub billing is in order (or the repository is
           public). Everything that runs on the site does not depend on GitHub.
+        </p>
+      </section>
+
+      <section className="card" id="guard" aria-labelledby="guard-h">
+        <h2 id="guard-h">The server-time guard</h2>
+        <p>
+          Vercel’s free plan gives the account 4 hours of processor time a month and pauses every
+          site on it when they are used up. The site therefore counts the processor time it really
+          uses and holds its own background work back before that can happen. The numbers are in
+          Settings → Connections → Server time; none is in the code.
+        </p>
+        <Table
+          head={['Part', 'Where', 'What it does']}
+          rows={[
+            [
+              'The count',
+              'apps/web/lib/cpu-meter.ts',
+              'Reads the process’s own processor time (process.cpuUsage) and adds what is new to the month’s total with one small database call: after a page or an action once enough has gathered, and at the end of each background job. Only on Vercel. A failed call keeps the time for later and never stops a page.',
+            ],
+            [
+              'The total and the levels',
+              'supabase/migrations/20261207000200_server_time_guard.sql (cpu_guard_usage, cpu_guard_settings, cpu_guard_state)',
+              'One row per month of the host (it starts on the 31st at 07:30 UTC unless changed). The level is the higher of two readings: this site’s time against its part of the allowance, and the figure entered from the host’s usage page plus this site’s time since.',
+            ],
+            [
+              'Alert (60%)',
+              'packages/core/src/cpu-guard.ts, home.ts',
+              'A line in Needs you on Home and in the summary e-mail, and one Telegram message sent by the database itself (pg_net), once per level per month.',
+            ],
+            [
+              'Slow mode (70%)',
+              'start_mail_job_for, /api/cron/inbox, packages/data/src/ai-keys.ts',
+              'The database starts the bank e-mail job at most every 12 hours instead of every 4, and AI reading is paused on the site (what needs it waits as “needs review”; statements are tried again daily). The app has no pages that refresh by themselves, so nothing else is slowed.',
+            ],
+            [
+              'Stop (80%)',
+              'start_mail_job_for, start_daily_job, /api/cron/*',
+              'The database no longer wakes the site: the check runs inside Postgres and costs no Vercel time. The health check answers "background":"paused", and the GitHub fallback then runs the jobs. Pages, sign-in and buttons keep working, with a line above every page that says why.',
+            ],
+            [
+              'The new month',
+              'cpu_guard_cycle',
+              'The total belongs to its month, so at the host’s reset the level is normal again and everything resumes by itself.',
+            ],
+            [
+              'When the guard fails',
+              'cpu_guard_stage, loadCpuGuard',
+              'A guard that cannot be read counts as normal: nothing is held back.',
+            ],
+          ]}
+        />
+        <p className="small muted">
+          Limits: the site’s own measure is close to, not the same as, the host’s figure, and a site
+          sees only its own use on an account shared by several sites (give each a part of the
+          allowance). The guard makes a pause by the host unlikely, not impossible.
         </p>
       </section>
 

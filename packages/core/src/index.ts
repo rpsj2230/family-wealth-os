@@ -152,3 +152,4 @@ export * from './collections';
 export * from './sale-money';
 export * from './folio-holdings';
 export * from './fund-purchase';
+export * from './cpu-guard';

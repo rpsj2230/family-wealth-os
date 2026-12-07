@@ -510,6 +510,7 @@ export function ConnectionsSection({
   gmail,
   mailJob,
   siteAddress,
+  serverTime,
   demoTest,
   demo = false,
 }: {
@@ -517,6 +518,8 @@ export function ConnectionsSection({
   siteAddress?: ReactNode;
   /** the card that starts the bank-mail job on time (left out in the demo) */
   mailJob?: ReactNode;
+  /** the server-time guard: the month's total, its level and its numbers */
+  serverTime?: ReactNode;
   /** the Gmail fund-statements scan: its state in one line */
   gmail?: GmailModel | null;
   ai: {
@@ -563,6 +566,7 @@ export function ConnectionsSection({
 
       {siteAddress}
       {mailJob}
+      {serverTime}
 
       {gmail && <GmailConnection model={gmail} base={demo ? '/demo/import' : '/import'} />}
 

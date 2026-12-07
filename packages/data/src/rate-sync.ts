@@ -366,7 +366,8 @@ export async function syncBankRates(args: {
   };
 
   try {
-    if (!ai || ai.empty) return await finish('no_key', NO_KEY_REASON, null);
+    if (!ai || ai.empty)
+      return await finish('no_key', ai?.paused ? `Not read: ${ai.paused}` : NO_KEY_REASON, null);
 
     const g = await gatherRateDocs({
       bank,

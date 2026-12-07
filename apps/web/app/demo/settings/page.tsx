@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import { SiteAddressCard } from '@/app/(app)/settings/SiteAddressCard';
+import { ServerTimeCard } from '@/app/(app)/settings/ServerTimeCard';
 import { Suspense } from 'react';
-import { DEFAULT_CONFIG, EMPTY_PROFILE, RULES } from '@fwos/core';
+import { DEFAULT_CONFIG, EMPTY_PROFILE, guardWords, RULES, sampleGuardState } from '@fwos/core';
+import { GuardBanner } from '@/components/GuardBanner';
 import { PageHead } from '@/components/PageHead';
 import { incomeYearValues, tdsValues } from '@/lib/income-settings';
 import { confirmedGroups } from '@/lib/settings-fields';
@@ -148,15 +150,27 @@ const years: TaxYear[] = RULES.map((r) => ({
 export default async function DemoSettings({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; guard?: string }>;
 }) {
-  const tab = settingsTabOf((await searchParams).tab);
+  const sp = await searchParams;
+  const tab = settingsTabOf(sp.tab);
+  // the server-time guard at each of its levels: ?guard=alert, slow or stop (invented numbers, like everything here)
+  const guard = sampleGuardState(
+    sp.guard === 'stop' ? 84 : sp.guard === 'slow' ? 72 : sp.guard === 'alert' ? 63 : 41,
+  );
+  const guardBanner = guardWords(guard).banner;
   const items = computeSetupStatus(facts);
   const { done, total } = setupProgress(items);
   const meta = SETTINGS_TABS.find((t) => t.key === tab)!;
   const raw = { confirmed: ['harvest'] };
   return (
     <SafetyDemoShell>
+      {guardBanner && (
+        <GuardBanner
+          text={guardBanner}
+          href={`/demo/settings?tab=connections&guard=${sp.guard === 'stop' ? 'stop' : 'slow'}#server-time`}
+        />
+      )}
       <PageHead
         title="Settings"
         subtitle="Everything you can change, one section at a time. Numbers that rules or laws can change live here, never in the code."
@@ -225,6 +239,7 @@ export default async function DemoSettings({
           {tab === 'connections' && (
             <ConnectionsSection
               siteAddress={<SiteAddressCard current="https://wealth.example.com" canEdit={false} />}
+              serverTime={<ServerTimeCard state={guard} canEdit={false} />}
               ai={{ keys: DEMO_AI_KEYS, label: 'FWOS/Inbox' }}
               demo
               gsheet={DEMO_SYNC_INFO}

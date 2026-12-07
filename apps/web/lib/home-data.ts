@@ -16,6 +16,7 @@ import {
   ledgerMovesFor,
   ledgerPositionFor,
   linesSince,
+  loadCpuGuard,
   loadLineAmounts,
   loadStatementEnds,
   loadPositionInput,
@@ -84,41 +85,56 @@ export async function readHome(
   const todayIso = today.toISOString().slice(0, 10);
   // the goals read each fund's own return off the Investments view
   const invLoad = loadInvestmentView(supabase, loaded);
-  const [settings, inv, goals, snaps, insts, pols, tasks, recv, pays, assetsFull, plan, inbox] =
-    await Promise.all([
-      loadSettings(supabase as unknown as SupabaseClient),
-      invLoad,
-      invLoad.then((v) => loadGoalSummaries(supabase, loaded, fundReturnsOf(v))),
-      pageAll<{
-        taken_on: string;
-        total: number;
-        by_type: Record<string, number> | null;
-        by_owner: Record<string, number> | null;
-        source: string;
-      }>((from, to) =>
-        supabase
-          .from('snapshots')
-          .select('taken_on, total, by_type, by_owner, source')
-          .order('taken_on', { ascending: true })
-          .range(from, to),
+  const [
+    settings,
+    inv,
+    goals,
+    snaps,
+    insts,
+    pols,
+    tasks,
+    recv,
+    pays,
+    assetsFull,
+    plan,
+    inbox,
+    serverTime,
+  ] = await Promise.all([
+    loadSettings(supabase as unknown as SupabaseClient),
+    invLoad,
+    invLoad.then((v) => loadGoalSummaries(supabase, loaded, fundReturnsOf(v))),
+    pageAll<{
+      taken_on: string;
+      total: number;
+      by_type: Record<string, number> | null;
+      by_owner: Record<string, number> | null;
+      source: string;
+    }>((from, to) =>
+      supabase
+        .from('snapshots')
+        .select('taken_on, total, by_type, by_owner, source')
+        .order('taken_on', { ascending: true })
+        .range(from, to),
+    ),
+    supabase.from('institutions').select('id, name, deposit_insured'),
+    supabase.from('policies').select('id, insurer, renewal_on, expires_on'),
+    supabase.from('tasks').select('id, title, due_on').eq('status', 'open'),
+    supabase.from('receivables').select('asset_id, counterparty, lent, expected_on'),
+    supabase.from('receivable_payments').select('asset_id, amount'),
+    supabase
+      .from('assets')
+      .select(
+        'id, owner_id, institution_id, type, status, nickname, account_kind, is_joint, joint_holder_id',
       ),
-      supabase.from('institutions').select('id, name, deposit_insured'),
-      supabase.from('policies').select('id, insurer, renewal_on, expires_on'),
-      supabase.from('tasks').select('id, title, due_on').eq('status', 'open'),
-      supabase.from('receivables').select('asset_id, counterparty, lent, expected_on'),
-      supabase.from('receivable_payments').select('asset_id, amount'),
-      supabase
-        .from('assets')
-        .select(
-          'id, owner_id, institution_id, type, status, nickname, account_kind, is_joint, joint_holder_id',
-        ),
-      supabase.from('plan_settings').select('settings').maybeSingle(),
-      supabase
-        .from('inbox_messages')
-        .select('id', { count: 'exact', head: true })
-        .eq('outcome', 'needs_review')
-        .is('resolved_at', null),
-    ]);
+    supabase.from('plan_settings').select('settings').maybeSingle(),
+    supabase
+      .from('inbox_messages')
+      .select('id', { count: 'exact', head: true })
+      .eq('outcome', 'needs_review')
+      .is('resolved_at', null),
+    // the server-time guard (null when it cannot be read: then Home says nothing about it)
+    loadCpuGuard(supabase as unknown as SupabaseClient),
+  ]);
 
   const styles = personStyles([...ownerName.entries()].map(([id, name]) => ({ id, name })));
   const bankNames = Object.fromEntries(
@@ -292,6 +308,7 @@ export async function readHome(
       .map((t) => ({ id: t.id as string, title: t.title as string, dueOn: t.due_on as string })),
     openTasks: (tasks.data ?? []).length,
     inboxReview: inbox.count ?? 0,
+    serverTime,
     toExplain: await (async () => {
       // the same queue as the Explain movements page, with the bank's own lines
       const sinceDays = Math.max(settings.config.deposits.hideMaturedAfterDays, 120);

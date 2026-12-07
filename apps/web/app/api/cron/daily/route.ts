@@ -3,6 +3,8 @@ import { after } from 'next/server';
 import { liveAppUrl } from '@fwos/core';
 import { runDailyJob } from '@/lib/jobs/daily';
 import { runMarketJob } from '@/lib/jobs/market';
+import { loadCpuGuard } from '@fwos/data';
+import { flushCpu } from '@/lib/cpu-meter';
 import { claimJob, jobCaller, jobDb, ranWithin, releaseJob } from '@/lib/jobs/caller';
 
 /**
@@ -31,6 +33,14 @@ export async function GET(request: Request) {
     console.error('daily job: the site is missing its Gmail settings');
     return Response.json({ ok: false, error: 'missing settings' }, { status: 500 });
   }
+  // the server-time guard at its stop level: no background work on the site until the month's total starts again. The database
+  // no longer calls then; this answers the host's own scheduler (and anything else) without doing the work. A guard that cannot
+  // be read holds nothing back.
+  if ((await loadCpuGuard(db))?.stage === 3)
+    return Response.json(
+      { ok: true, started: false, reason: 'server-time guard' },
+      { status: 202 },
+    );
   // Vercel's scheduler is the fallback: when the database's morning run has happened, its call does nothing (the prices would be
   // fetched and the day's values worked out again for nothing)
   if (caller === 'vercel' && (await ranWithin(db, 'daily', 12 * 60)))
@@ -69,6 +79,8 @@ export async function GET(request: Request) {
       console.error(`daily job failed: ${(e as Error).message}`);
     } finally {
       await releaseJob(db, 'daily');
+      // the processor time this run used goes onto the month's total at once (the host may retire this process next)
+      await flushCpu(db, { force: true });
     }
   });
   return Response.json({ ok: true, started: true }, { status: 202 });

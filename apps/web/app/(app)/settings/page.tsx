@@ -24,6 +24,7 @@ import {
   countFamilyLogins,
   inactivityReady,
   loadAlertLog,
+  loadCpuGuard,
   loadInactivityRow,
   loadSettings,
 } from '@fwos/data';
@@ -34,6 +35,7 @@ import { loadContext } from '@/lib/data';
 import { loadGmailModel } from '@/lib/gmail-statements-data';
 import { toMailJobStatus } from '@/lib/mail-job';
 import { MailJobCard } from './MailJobCard';
+import { ServerTimeCard } from './ServerTimeCard';
 import { SiteAddressCard } from './SiteAddressCard';
 import { confirmedGroups } from '@/lib/settings-fields';
 import { setSetupItemOff } from './actions';
@@ -255,7 +257,7 @@ async function ConnectionsTab({
   householdId: string;
   canEdit: boolean;
 }) {
-  const [integ, aiKeys, sources, gsheet, mailJob, siteUrl] = await Promise.all([
+  const [integ, aiKeys, sources, gsheet, mailJob, siteUrl, guard] = await Promise.all([
     db.from('integration_settings').select('inbox_label').maybeSingle(),
     db
       .from('ai_keys')
@@ -268,6 +270,8 @@ async function ConnectionsTab({
     db.rpc('mail_job_status', { p_household: householdId }),
     // the site's own address, in one place (migration 20261122000100); null before it is applied
     db.rpc('site_url_of', { p_household: householdId }),
+    // the server-time guard (migration 20261207000200); null before it is applied
+    loadCpuGuard(db),
   ]);
   const gmail = await loadGmailModel(
     db as unknown as Parameters<typeof loadGmailModel>[0],
@@ -351,6 +355,7 @@ async function ConnectionsTab({
             }
           />
         }
+        serverTime={<ServerTimeCard state={guard} canEdit={canEdit} />}
       />
     </>
   );

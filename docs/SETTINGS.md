@@ -3,7 +3,7 @@
 Settings is split into sections, each with its own address: `/settings?tab=` `setup` (checklist of what is configured), `people`
 (people, income and spending), `rules` (Money rules: deposits, reminders, estimates, rate suggestions, NRO refunds, harvesting,
 fund history check, "When I need money"), `tax` (rules per financial year), `notifications` (e-mail, Telegram, WhatsApp, deliveries), `connections`
-(AI keys with their order and on/off switch, Gmail label, bank rate pages) and `access` (emergency access and handbook content). Old links such as `/settings#tax`
+(AI keys with their order and on/off switch, Gmail label, bank rate pages, server time guard) and `access` (emergency access and handbook content). Old links such as `/settings#tax`
 or `#email` are moved to the right section by a small script. Each Money rules card saves alone and is marked "Confirmed by you"
 once saved; until then it runs on the built-in numbers. The names below (for example "Limits and reminders") are the old section
 names; they now live under Money rules.
@@ -26,6 +26,7 @@ Nothing personal and no tunable number is written into the code. Everything belo
 | Months before international, gold and fund-of-funds units are long-term (default 24) | Money rules → Tax-gain harvesting | The short-term / long-term split in the Exit load and tax panel of those funds (equity funds use the holding period in Tax rules) |
 | Tax rules per financial year: months to long-term, short and long-term rates, tax-free allowance, cess, verified flag, source note | Tax rules | Tax page, simulator, filing papers |
 | Digest recipients; bank-email label; AI provider and key (write-only) | Daily summary, Bank emails and AI | Email jobs |
+| Server time guard: the host's monthly allowance of processor time (240 minutes), this site's part of it (100%), the levels for the alert (60%), slow mode (70%) and no background work (80%), hours between bank-mail reads in slow mode (12), the day and time the host's month starts (31, 07:30 UTC), the figure from the host's usage page (optional), how often the site reports its time (500 ms gathered, or 30 seconds). One set for the whole app, changed by any member | Connections → Server time | The count of processor time, the Needs you line and the Telegram message, the line above every page, the database's scheduler (which stops waking the site), AI reading on the site |
 | Dated tasks (plans, deadlines) | Tasks > Add many tasks at once | Daily summary reminders |
 | AI prices: rupees per US dollar, and one price line per model (input / output / cache read / cache write, dollars per million tokens) | Money rules → AI prices | AI cost page |
 

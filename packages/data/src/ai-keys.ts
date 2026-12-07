@@ -9,7 +9,9 @@ import {
   type AiUse,
   type StoredAiKey,
 } from '@fwos/ingest';
+import { aiPausedReason } from '@fwos/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { loadCpuGuard, onMeteredHost } from './cpu-guard';
 
 /**
  * The household's AI keys for server code. The keys are write-only for the app's users, so there are two ways in:
@@ -156,14 +158,18 @@ export async function recordAiUsage(
 
 /**
  * The chain of keys switched on, first choice first, wired to remember every real use on its key. Empty when no key is switched on
- * (the callers then say so in their own words).
+ * (the callers then say so in their own words). On the site, the server-time guard pauses AI reading at its slow and stop levels:
+ * the chain is then empty too and carries the reason (`paused`). Elsewhere (the jobs on GitHub, a Codespace) it is never paused.
  */
 export async function aiChainFor(
   db: SupabaseClient,
   household: string,
   access: AiKeyAccess,
-  deps: Omit<AiChainDeps, 'record' | 'usage'> = {},
+  deps: Omit<AiChainDeps, 'record' | 'usage' | 'paused'> = {},
 ): Promise<AiChain> {
+  const guard = onMeteredHost() ? await loadCpuGuard(db) : null;
+  if (guard && guard.stage >= 2)
+    return createAiChain([], { ...deps, paused: aiPausedReason(guard) });
   const rows = await loadStoredAiKeys(db, household, access);
   return createAiChain(orderedEnabled(rows), {
     ...deps,

@@ -7,6 +7,7 @@
 import type { BankBlock } from './accounts-view';
 import type { BankOverview } from './bank-overview';
 import type { AppConfig } from './config';
+import type { CpuGuardState } from './cpu-guard';
 import { goalCard, retirementCard } from './digest-goals';
 import { stepUpAlert } from './goal-guide';
 import type { DigestInput } from './digest';
@@ -73,6 +74,8 @@ export interface DigestSources {
     inboxReview: number;
     /** held funds with no price source, not marked "not a listed fund" */
     fundsNoPrice?: number;
+    /** the server-time guard's state (a line from its alert level up) */
+    serverTime?: CpuGuardState | null;
   };
   taxIdeas: string[];
   rateIdeas: string[];
@@ -157,6 +160,7 @@ export function assembleDigest(s: DigestSources): DigestInput {
     taskDays: cfg.reminders.taskDays,
     policies: s.attention.policies,
     policyDays: cfg.reminders.policyDays,
+    serverTime: s.attention.serverTime ?? null,
   });
   // the goals' own alerts (a low chance, money to move into safer funds, holdings that do not suit) and the yearly SIP raise
   const raise = stepUpAlert(cfg.goals, s.date, s.sipMonthly ?? 0);

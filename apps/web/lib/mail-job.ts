@@ -3,6 +3,8 @@
  * hours. Since 20261110000100 it asks the site itself, with a key the database made (nothing to set up); a household without one
  * asks GitHub with a token saved in Settings. What the app may know about it, and the words that say so. Never a token or a key.
  */
+import { resetText } from '@fwos/core';
+
 export interface MailJobStatus {
   tokenSaved: boolean;
   tokenSetAt: string | null;
@@ -17,6 +19,9 @@ export interface MailJobStatus {
   answerPending: boolean;
   /** the site reads the mail itself (no GitHub, no token needed) */
   viaSite: boolean;
+  /** the server-time guard's level (0 normal, 1 alert, 2 slow, 3 stop) and the moment its total starts again; 0 and null when unknown */
+  guardStage: number;
+  guardUntil: string | null;
 }
 
 export const NO_MAIL_JOB: MailJobStatus = {
@@ -29,6 +34,8 @@ export const NO_MAIL_JOB: MailJobStatus = {
   answerMessage: null,
   answerPending: false,
   viaSite: false,
+  guardStage: 0,
+  guardUntil: null,
 };
 
 export function toMailJobStatus(row: Record<string, unknown> | null | undefined): MailJobStatus {
@@ -47,6 +54,8 @@ export function toMailJobStatus(row: Record<string, unknown> | null | undefined)
     answerMessage: (row.answer_message as string | null) ?? null,
     answerPending: row.answer_pending === true,
     viaSite: row.via_site === true,
+    guardStage: Number.isFinite(Number(row.guard_stage)) ? Number(row.guard_stage) : 0,
+    guardUntil: (row.guard_until as string | null) ?? null,
   };
 }
 
@@ -115,6 +124,20 @@ function siteWords(s: MailJobStatus, now: Date): MailJobWords {
       pill: 'Scheduler missing',
       line: 'The database’s scheduler is not running, so the mail is read only when you press Check bank mail now.',
     };
+  // the server-time guard holds the site's own jobs back: say so before anything else
+  const until = s.guardUntil ? resetText(s.guardUntil) : 'the month’s server time starts again';
+  if (s.guardStage >= 3)
+    return {
+      tone: 'warn',
+      pill: 'Paused',
+      line: `Paused by the server-time guard until ${until}: the site reads no bank e-mails for now${when ? ` (last read ${when})` : ''}. See Server time below.`,
+    };
+  if (s.guardStage === 2)
+    return {
+      tone: 'warn',
+      pill: 'Slow mode',
+      line: `Slowed by the server-time guard until ${until}: the site reads your bank e-mails less often${when ? ` (last read ${when})` : ''}. Check bank mail now still reads them at once.`,
+    };
   if (!s.lastStartedAt)
     return {
       tone: 'ok',
@@ -167,6 +190,12 @@ export function startWords(result: string): { ok: boolean; message: string } {
       };
     case 'no_scheduler':
       return { ok: false, message: 'The database cannot call GitHub here (no scheduler).' };
+    case 'paused':
+      return {
+        ok: false,
+        message:
+          'Not started: the site’s background work is paused until the month’s server time starts again (Settings → Connections → Server time).',
+      };
     default:
       return { ok: false, message: 'That did not work. Try again.' };
   }

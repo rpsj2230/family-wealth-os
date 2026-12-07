@@ -736,6 +736,27 @@ Add **OpenRouter** under **AI keys** and paste a free key from openrouter.ai/key
 **Testing the AI connection.** Each key in Settings > Connections shows when it was last tested and how it went. **Test this key** asks that service to read a made-up bank alert and says what worked or what to fix (for example a key with no free access). The key is used once on the server for the test and is never shown. The same check runs in GitHub > Actions > *Check email and AI reading*, which tests every key that is switched on (each on its own, so a broken fallback shows too) and also checks the Gmail label.
 
 
+## Server time guard
+
+The host of the site (Vercel's free plan) gives the account a monthly allowance of processor time, 4 hours, and pauses every site on the account when it is used up. To keep that from happening, the site counts the processor time it really uses and holds its own background work back in three steps. **Settings → Connections → Server time** shows the month's total, the level and when the month starts again.
+
+| Level (built-in number) | What you see | What changes |
+|---|---|---|
+| **Alert** (60%) | A line in **Needs you** on Home and in the summary e-mail, and one message on Telegram (when Telegram is set up) | Nothing else |
+| **Slow mode** (70%) | The same, a line above every page, "Slow mode" on the card | Bank e-mails are read at most once every 12 hours instead of every 4, and AI reading is paused: an e-mail or statement that needs it waits as "needs review" (statements are tried again each day; other e-mails with **Read again**). **Check bank mail now** still reads at once |
+| **Stop** (80%) | A line above every page that says background work is paused and until when | The database stops waking the site: no bank e-mails, fund statements, morning prices or summary e-mail from the site. Pages, sign-in and every button keep working. On this app, the **Jobs while the site is down** job on GitHub sees the pause and does this work instead |
+| **The new month** | The card is back to "Normal" | The total starts again at the host's reset (the 31st at 13:00 India time, 07:30 UTC, unless you change it) and everything resumes by itself. Nothing to press |
+
+**The numbers are yours to change** under **Change the numbers** on the card: the allowance, this site's part of it, the three levels, how often mail is read in slow mode, and the day and time the host's month starts. Any member of the household can change them.
+
+**Limits, said plainly.**
+
+- The app has no pages that refresh by themselves, so slow mode has nothing to slow on the pages: it slows the background jobs and pauses AI reading.
+- The site measures its own processor time. The host's own figure is the truth and can be a little higher. When you look at the host's usage page, type the figure it shows into **Used so far, as the host's usage page shows it now**; the guard then counts from that figure plus this site's use since, when that is higher than its own count.
+- On an account with several sites, each site sees only its own use. Give each site a part of the allowance (**This site's part of it**); the parts should add up to 100% or less.
+- Opening pages and pressing buttons is never blocked, so heavy use of the pages alone can still use up the allowance. The guard makes a pause by the host unlikely, not impossible.
+- If the guard itself cannot be read, nothing is held back.
+
 ## Reports
 
 **Reports** (What we hold) shows summaries laid out like a sheet, each with a grand total, a group-by switch and a **Download CSV** button. *Deposits*: the maturity summary (what matures when, by date, month, quarter, financial year or year), the start summary (what was booked when), deposits by bank, person, NRE/NRO, rate or term, and interest by financial year per person. *Mutual funds*: funds by fund, person, kind, fund house, goal (a total per goal, funds split between goals together, and "No goal" last) or start date, the SIP summary, money in and out by month or year, and how long the units have been held. The person chips narrow every report to one person. Cash held by another person appears under **Other holdings** on the Accounts page, after the banks.

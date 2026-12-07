@@ -440,3 +440,22 @@ describe('scrubKey', () => {
     expect(scrubKey('abc', 'abc')).toBe('abc');
   });
 });
+
+describe('a paused chain (the server-time guard)', () => {
+  it('asks no key and gives the reason, like a chain with no key', async () => {
+    const fake = fakeAiFetch((c) => answer(c, { groq: good(5) }));
+    const why = 'AI reading is paused to save server time until 31 Dec 2026, 07:30 UTC.';
+    const chain = createAiChain([GRQ], { fetch: fake.fetch, paused: why });
+    expect(chain.empty).toBe(true);
+    expect(chain.paused).toBe(why);
+    const r = await callAi(chain, spec);
+    expect(r).toMatchObject({ ok: false, noKeys: true, reason: why, brief: why });
+    expect(fake.chatCalls()).toHaveLength(0);
+  });
+
+  it('is not paused, and says the usual thing, without the reason', async () => {
+    const chain = createAiChain([], {});
+    expect(chain.paused).toBeNull();
+    expect(await callAi(chain, spec)).toMatchObject({ ok: false, reason: NO_KEYS_REASON });
+  });
+});

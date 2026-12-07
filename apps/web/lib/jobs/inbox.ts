@@ -125,9 +125,11 @@ export async function runInboxJob(o: InboxJobOptions): Promise<{
   // asked again in this run. Each key's model is checked when it is first needed (providers retire models without notice).
   const ai = await aiChainFor(db, hh, 'service', { onFailure: logAiFailure });
   log(
-    ai.empty
-      ? 'AI: no key is switched on (statements and unfamiliar e-mails are not read).'
-      : `AI keys, in order: ${ai.keys.map((k) => PROVIDER_SHORT[k.provider]).join(', ')}.`,
+    ai.paused
+      ? 'AI: paused by the server-time guard (statements and unfamiliar e-mails are not read until the month starts again).'
+      : ai.empty
+        ? 'AI: no key is switched on (statements and unfamiliar e-mails are not read).'
+        : `AI keys, in order: ${ai.keys.map((k) => PROVIDER_SHORT[k.provider]).join(', ')}.`,
   );
 
   let alertLines = 0;

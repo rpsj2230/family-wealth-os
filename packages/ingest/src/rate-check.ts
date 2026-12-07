@@ -368,7 +368,9 @@ export async function checkRateSource(args: {
   if (!ai || ai.empty)
     return done(
       false,
-      'Cannot sync yet: the page can be read, but no AI key is switched on to read the rates from it.',
+      ai?.paused
+        ? `Cannot sync for now: the page can be read, but ${ai.paused.charAt(0).toLowerCase()}${ai.paused.slice(1)}`
+        : 'Cannot sync yet: the page can be read, but no AI key is switched on to read the rates from it.',
     );
 
   const text = g.parts.join('\n\n');

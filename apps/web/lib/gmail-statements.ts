@@ -202,11 +202,13 @@ export const runTimesText = (): string =>
 
 /**
  * The sentence shown after pressing Scan now, by what the database answered when asked to start the mail job at once
- * (start_mail_job_now: started, too_soon, no_token, no_scheduler; null when it could not be asked).
+ * (start_mail_job_now: started, too_soon, no_token, no_scheduler, paused; null when it could not be asked).
  */
 export const scanRequestedText = (start: string | null): string =>
   start === 'started'
     ? 'Scan started. The site is reading your Gmail now; it takes a minute or two. Reload this page to see what it found.'
-    : start === 'too_soon'
-      ? `Scan requested. The mail job started less than two minutes ago and picks the request up if it has not reached the statements yet; otherwise its next start does (every 4 hours, ${runTimesText()}).`
-      : `Scan requested. The mail job picks it up at its next start (every 4 hours, ${runTimesText()}).`;
+    : start === 'paused'
+      ? 'Scan requested. The site’s background work is paused until the month’s server time starts again (Settings → Connections → Server time); the scan runs at the first start after that.'
+      : start === 'too_soon'
+        ? `Scan requested. The mail job started less than two minutes ago and picks the request up if it has not reached the statements yet; otherwise its next start does (every 4 hours, ${runTimesText()}).`
+        : `Scan requested. The mail job picks it up at its next start (every 4 hours, ${runTimesText()}).`;
