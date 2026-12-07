@@ -718,7 +718,7 @@ export function buildHome(i: HomeInput): HomeModel {
         date: interest.fyEnd,
         kind: 'tax',
         title: 'Financial year ends: use the tax-free gain on funds',
-        href: '/tax',
+        href: '/tax?tab=harvest',
       },
     ],
     today,

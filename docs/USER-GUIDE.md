@@ -316,6 +316,7 @@ It never says "safe". A range of outcomes (market ups and downs) is shown next t
 
 ## Tax
 
+- **Tax so far** (the page's first tab): each person's tax this year, source by source, with what to do about it and the papers for the return. See *Tax so far this year* below.
 - **Tax** (redemption simulator, under *How it works*): enter the lots of a fund and the amount to redeem. It shows first-in-first-out lots, short or long term, exit load, the allowance used, tax at source for non-residents and the refund expected on filing. The harvest suggestion never trades for you.
 - **Tax filing papers** (`/tax/filing`): fixed-deposit interest per person and financial year (taxable for NRO, exempt for NRE, joint accounts flagged), an optional tax-at-source estimate at a rate you type, a CSV download and a checklist of documents. Capital-gains schedules _(waiting for the consolidated statements)_.
 - Check every figure against your bank certificates, Form 26AS and the Annual Information Statement before filing. Tax rules are marked unverified until checked against the official source.
@@ -411,6 +412,28 @@ money lent out, and property as a last resort. **Advanced: choose where to look*
 
 Limits: costs are estimates from what is recorded; where a fund's cost is not recorded the gain is assumed (Settings) and the plan says so.
 Nothing is moved for you.
+
+## Tax so far this year
+
+**Tax** opens on **Tax so far**: what each person owes on this year's income up to today, where it comes from, and what would lower it. Pick a person at the top, or **Everyone** for the household table first (tax so far, tax already deducted or paid, what is still to pay or the refund due, and the tax for the whole year if nothing else is sold). **This year / Last year** switches the financial year.
+
+Each person's card has, in order:
+
+1. **Four figures**: tax so far this year, what has already been deducted or paid, what is still to pay (or the refund due), and the whole-year figure.
+2. **Where the tax comes from**, one row per source with the amount earned, the part that is taxed, how it is taxed, the tax so far, the tax deducted at source and the tax for the whole year:
+   - Mutual funds: equity funds sold within a year (short-term), equity funds held over a year (long-term, above the yearly allowance), other funds held long enough, and debt funds and other short-term gains (taxed with your income);
+   - Deposits: interest on fixed deposits;
+   - Accounts: interest on savings accounts;
+   - Other income you typed in, and the NRE and FCNR interest that is not taxed in India (shown so nothing looks missing).
+   **How the total is reached** shows the steps (slab tax, rebate, surcharge, cess); **Every sale and account behind these figures** lists each sale and each deposit or account.
+3. **What you can do to pay less**, the largest saving first: the tax-free allowance on fund gains still unused, losses that can be set against gains, a refund that needs a return, interest that could sit in a tax-free account or with the person who has room at no tax, the cheaper tax regime, the next advance-tax date, short-term units that turn long-term soon, and the day a child becomes a taxpayer alone. Each line says roughly what it is worth and links to the place to act.
+4. **Advance tax**: what should have been paid by each of the four dates and what is still to pay, when the year's tax after tax at source is above the limit in Settings.
+5. **For the tax return**: **Download Excel** gives a working paper with the computation and each schedule's figures to copy into the return (capital gains with the five date windows, interest, income at special rates, tax deducted). **Long-term gains file for the income-tax website (CSV)** is in the income-tax utility's own template: upload it in Schedule 112A (a resident) or Schedule 115AD(1)(b)(iii) (a non-resident) instead of typing every sale. The income-tax website cannot take in a part-filled return file from another program, so the rest is copied from the working paper; check everything against Form 26AS and the Annual Information Statement.
+6. **Your details for the year**: the tax regime (new or old), other income, deductions (old regime), advance tax already paid, the tax at source from Form 26AS once known (it then replaces the estimate), and losses brought forward. Details carry over to the next year until you change them.
+
+A child's income is taxed with a parent until the 18th birthday; the household table says until when, and from that day the child gets a card of their own with a tax-free band and allowance of their own.
+
+The slabs, rebate, surcharge, advance-tax dates and the rates of tax deducted at source are numbers in **Settings → Tax rules** (built in for 2025-26 and 2026-27; change them there when a Budget changes them). These are estimates for planning: salary or business income is counted only if typed in as other income, and tax-treaty rates are not applied.
 
 ## Tax harvesting and refunds
 

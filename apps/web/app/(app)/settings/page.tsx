@@ -39,6 +39,7 @@ import { confirmedGroups } from '@/lib/settings-fields';
 import { setSetupItemOff } from './actions';
 import { SETTINGS_TABS, settingsTabOf, todoByTab } from '@/lib/settings-tabs';
 import { loadSheetSyncInfo } from '@/lib/sheet-sync-data';
+import { incomeYearValues, tdsValues } from '@/lib/income-settings';
 import { loadSetupStatus, setupProgress, sgToday } from '@/lib/setup-status';
 import './settings.css';
 import type { FlowRow, PersonRow } from './PeopleForms';
@@ -174,6 +175,8 @@ async function TaxTab({ db }: { db: SupabaseClient }) {
     builtin: RULES.some((b) => b.fy === r.fy),
     current: r.fy === currentFy,
     sources: customFy.has(r.fy) ? [] : r.sources,
+    incomeCustom: !!settings.config.incomeTax.years[r.fy],
+    income: incomeYearValues(r),
     v: {
       fy: r.fy,
       months: r.equity.holdingMonthsLong,
@@ -185,7 +188,7 @@ async function TaxTab({ db }: { db: SupabaseClient }) {
       note: r.notes[0] ?? '',
     },
   }));
-  return <TaxSection years={years} currentFy={currentFy} />;
+  return <TaxSection years={years} currentFy={currentFy} tds={tdsValues(settings.config)} />;
 }
 
 async function NotificationsTab({ db, householdId }: { db: SupabaseClient; householdId: string }) {

@@ -250,6 +250,9 @@ test.describe('Settings (public sample)', () => {
     await page.goto('/demo/settings?tab=tax');
     await expect(page.getByText('This year')).toBeVisible();
     await expect(page.getByText('Built-in numbers, not confirmed by you')).toBeVisible();
+    // the income-tax slabs of the year sit under its fund rules, with what is deducted at source
+    await expect(page.getByRole('heading', { name: 'Income-tax slabs, 2026-27' })).toBeVisible();
+    await expect(page.getByText('Built-in slabs').first()).toBeVisible();
     await page.getByText('Other years (1)').click();
     await expect(page.getByRole('heading', { name: 'Financial year 2025-26' })).toBeVisible();
     await expect(page.getByText('Entered by you and checked')).toBeVisible();

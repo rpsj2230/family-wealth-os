@@ -137,7 +137,7 @@ export default async function AssetPage({
           config={v.config}
           colour={d.person?.colour ?? 'var(--viz-1)'}
           tax={fundView.tax}
-          taxHref="/tax"
+          taxHref="/tax?tab=harvest"
           replaced={fundView.replaced}
           sipNow={sipView ? { now: sipView.now, next: sipView.next } : null}
           overview={(ex) => (

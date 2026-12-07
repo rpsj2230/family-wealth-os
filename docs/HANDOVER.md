@@ -204,6 +204,34 @@ from any session on this repository.
    - *The SQL tests now fail the build when one fails.* `supabase/tests/run.sh` reported success unless the last test file
      failed; it now runs every file and fails if any does.
 
+10. **Tax so far, per person** (7 Dec, at the user's request; no database change):
+   - *What the user sees.* **Tax** opens on a new first tab, **Tax so far**: a household table, then a card per adult with the
+     tax so far this year, the tax already deducted or paid, what is still to pay or the refund due, and the whole-year figure;
+     a row per source (equity funds short-term and long-term, other funds, debt funds, deposit interest, savings interest,
+     other income, exempt NRE/FCNR interest) with the tax of each; advice on paying less, the largest saving first; the
+     advance-tax dates; and the papers for the return. A child's income is taxed with a parent until the 18th birthday, then
+     the child gets a card. The earlier tabs moved one place: *What to sell* is `/tax?tab=harvest` (links from the summary
+     e-mail, Home, a fund's page and tasks point there).
+   - *The code.* The engine is `packages/core/src/income-tax.ts` (slabs, rebate, surcharge, cess, tax at source, advance tax,
+     advice) and `packages/core/src/tax-estimate.ts` (the household: people, minors, sales, interest); the loader is
+     `packages/data/src/tax-estimate.ts`; the page parts are `apps/web/app/(app)/tax/TaxNow.tsx` and `apps/web/lib/tax-now.ts`.
+     The public sample is `/demo/tax-now`.
+   - *No hard-coded numbers.* Slabs, rebate, surcharge and advance-tax dates are rule data per financial year
+     (`INCOME_FROM_2025` in `packages/core/src/tax.ts`, built in for 2025-26 and 2026-27), changed per year in **Settings → Tax
+     rules** (stored in `household_config.config.incomeTax.years`); the tax-at-source rates and the advance-tax limit are there
+     too. A person's details for a year (regime, other income, deductions, advance tax paid, Form 26AS tax at source, losses
+     brought forward) are stored in `config.incomeTax.people["<fy>:<owner id>"]` and carry over to later years.
+   - *For the income-tax website.* **Download Excel** is a working paper laid out by schedule (computation, capital gains with
+     the five date windows, special-rate income, interest, tax deducted, every sale). The **CSV** (`/tax/now/csv`, and the
+     existing `/tax/filing/gains`) is the utility's template shared by Schedule 112A (resident) and Schedule 115AD(1)(b)(iii)
+     (non-resident): units bought before 1 Feb 2018 are itemised with the 31 Jan 2018 price, later units are one consolidated
+     row from 2025-26 (`schedule112aCsv` in `packages/core/src/capital-gains.ts`). The website cannot merge a part-filled
+     return file, so there is no full-return export.
+   - *Not verified, tell the user if asked.* The return forms and the utility for tax year 2026-27 are not published yet (the
+     template may change; the column list is the 2025-26 one, checked against an open-source reader of the same template, not
+     against the live site, which this environment could not open). Budget 2026 left the rates unchanged as far as could be
+     researched; the user should confirm the slabs in Settings once the year's forms are out. Treaty rates are not applied.
+
 ## 6. Rules the user has set (with `CLAUDE.md`)
 
 - Answers formal and structured; practical; complete working code; tests and validation with every change.

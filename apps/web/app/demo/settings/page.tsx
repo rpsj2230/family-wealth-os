@@ -3,6 +3,7 @@ import { SiteAddressCard } from '@/app/(app)/settings/SiteAddressCard';
 import { Suspense } from 'react';
 import { DEFAULT_CONFIG, EMPTY_PROFILE, RULES } from '@fwos/core';
 import { PageHead } from '@/components/PageHead';
+import { incomeYearValues, tdsValues } from '@/lib/income-settings';
 import { confirmedGroups } from '@/lib/settings-fields';
 import { SETTINGS_TABS, settingsTabOf, todoByTab } from '@/lib/settings-tabs';
 import { DEMO_AI_KEYS } from '@/lib/demo-ai-keys';
@@ -125,6 +126,8 @@ const facts: SetupFacts = {
 };
 
 const years: TaxYear[] = RULES.map((r) => ({
+  income: incomeYearValues(r),
+  incomeCustom: false,
   custom: r.fy === '2025-26',
   builtin: true,
   current: r.fy === '2026-27',
@@ -176,7 +179,9 @@ export default async function DemoSettings({
               confirmed={confirmedGroups(raw, DEFAULT_CONFIG)}
             />
           )}
-          {tab === 'tax' && <TaxSection years={years} currentFy="2026-27" />}
+          {tab === 'tax' && (
+            <TaxSection years={years} currentFy="2026-27" tds={tdsValues(DEFAULT_CONFIG)} />
+          )}
           {tab === 'notifications' && (
             <NotificationsSection
               digest={{

@@ -698,6 +698,7 @@ export * from './liquidity';
 export * from './filing';
 export * from './cas';
 export * from './gains';
+export * from './tax-estimate';
 export * from './taxfiles';
 export * from './fund-snapshots';
 export * from './paging';

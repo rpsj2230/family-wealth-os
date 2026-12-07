@@ -84,6 +84,6 @@ export function taskConcern(
       href: `/bank/${t.institutionId}`,
     };
   if (/^\[Raise\b/i.test(t.title)) return { label: 'I need money', href: '/raise' };
-  if (/^\[Harvest\b/i.test(t.title)) return { label: 'Tax harvest', href: '/tax' };
+  if (/^\[Harvest\b/i.test(t.title)) return { label: 'Tax harvest', href: '/tax?tab=harvest' };
   return null;
 }

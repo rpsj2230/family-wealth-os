@@ -21,6 +21,8 @@ export interface FdForFiling {
   bank: string;
   nickname: string;
   kind: 'NRE' | 'NRO' | 'joint' | 'unknown';
+  /** the account type as recorded (NRE, NRO, FCNR, SB, resident, joint, other), when it is */
+  accountKind?: string | null;
   principal: number;
   rate: number;
   bookedOn: string;

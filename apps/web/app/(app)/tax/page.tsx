@@ -1,6 +1,9 @@
 import Link from '@/components/Link';
 import {
+  effectiveRules,
   formatInr,
+  fyBounds,
+  fyOf,
   harvestDueOn,
   harvestTable,
   harvestView,
@@ -12,39 +15,48 @@ import {
   ensureRefundRecords,
   loadHarvestPositions,
   loadSettings,
+  loadTaxEstimate,
   planHarvest,
   planInterestRefunds,
 } from '@fwos/data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { PageHead } from '@/components/PageHead';
-import { PersonBadge } from '@/components/Person';
+import { PersonBadge, PersonFilter } from '@/components/Person';
 import { Tabs } from '@/components/Tabs';
 import { TaxSimulator } from '@/components/TaxSimulator';
 import { WhyHead } from '@/components/Why';
 import { loadContext } from '@/lib/data';
 import { taxExplain } from '@/lib/explain-tax';
-import { updateRefund } from './actions';
+import { loadPortfolio } from '@/lib/portfolio-data';
+import { savePersonTax, updateRefund } from './actions';
 import { HarvestPlanTable } from './HarvestPlanTable';
 import { Checklist, CostsNote, niceDate, PersonHarvest } from './Parts';
+import { HouseholdTax, PersonTaxCard } from './TaxNow';
 
 export const dynamic = 'force-dynamic';
 
-const TABS = ['harvest', 'refunds', 'more'] as const;
+const TABS = ['now', 'harvest', 'refunds', 'more'] as const;
 
 export default async function TaxPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; p?: string; fy?: string }>;
 }) {
   const sp = await searchParams;
-  // the loss section now sits on the harvest tab; old links to ?tab=losses land there
+  // the loss section sits on the harvest tab; old links to ?tab=losses land there
   const tab = (TABS as readonly string[]).includes(sp.tab ?? '')
     ? (sp.tab as (typeof TABS)[number])
-    : 'harvest';
+    : sp.tab === 'losses'
+      ? 'harvest'
+      : 'now';
   const { supabase, householdId } = await loadContext();
   if (!householdId) return <p>Create your household on the dashboard first.</p>;
   const db = supabase as unknown as SupabaseClient;
-  const { positions, ownerName, today, ytdRealised, ytd } = await loadHarvestPositions(db);
+  // one read of the portfolio serves the harvest planner and the tax figures
+  const loaded = await loadPortfolio(supabase);
+  const { positions, ownerName, today, ytdRealised, ytd } = await loadHarvestPositions(db, {
+    loaded,
+  });
   const iso = today.toISOString().slice(0, 10);
   const settings = await loadSettings(db);
   const plan = planHarvest(positions, iso, {
@@ -92,6 +104,37 @@ export default async function TaxPage({
       }[]
     | null;
   const styles = personStyles([...ownerName.entries()].map(([id, name]) => ({ id, name })));
+  // tax so far: this year, or the one before it while its return is still to be filed
+  const thisFy = fyOf(iso);
+  const lastFy = fyOf(`${Number(thisFy.slice(0, 4)) - 1}-12-31`);
+  const fy = sp.fy === lastFy ? lastFy : thisFy;
+  const taxNow =
+    tab === 'now'
+      ? await loadTaxEstimate(db, {
+          loaded,
+          config: settings.config,
+          rules: settings.rules,
+          fy,
+          // what could still be booked or set off only matters for the year that is running
+          harvest:
+            fy === thisFy
+              ? Object.fromEntries(
+                  [...ownerName.keys()].map((id) => {
+                    const l = losses.plans.find((x) => x.ownerId === id);
+                    return [
+                      id,
+                      {
+                        unbookedLongGain: plan.plans.find((x) => x.ownerId === id)?.totalGain ?? 0,
+                        standingLoss: (l?.totalShortLoss ?? 0) + (l?.totalLongLoss ?? 0),
+                      },
+                    ];
+                  }),
+                )
+              : {},
+        })
+      : null;
+  const taxRule = effectiveRules(iso < fyBounds(fy).end ? iso : fyBounds(fy).end, settings.rules);
+  const person = taxNow?.estimate.people.some((p) => p.ownerId === sp.p) ? sp.p! : null;
   const view = harvestView({
     plan,
     losses,
@@ -119,7 +162,7 @@ export default async function TaxPage({
     <>
       <PageHead
         title="Tax"
-        subtitle="Which funds to sell this year to use each person’s free tax allowance. Worked out from your funds and your old purchases; nothing to type."
+        subtitle="The tax each person owes so far this year and where it comes from, and which funds to sell to use each person’s free allowance. Worked out from your funds, deposits and accounts."
         pills={[
           { label: `FY ${plan.fy}`, tone: 'info' },
           {
@@ -149,6 +192,7 @@ export default async function TaxPage({
         base="/tax"
         current={tab}
         tabs={[
+          { key: 'now', label: 'Tax so far' },
           {
             key: 'harvest',
             label: 'What to sell',
@@ -158,6 +202,69 @@ export default async function TaxPage({
           { key: 'more', label: 'How it works' },
         ]}
       />
+
+      {tab === 'now' && taxNow && (
+        <>
+          <div className="tn-bar">
+            <div className="row" role="group" aria-label="Financial year">
+              {[thisFy, lastFy].map((y) => (
+                <Link
+                  key={y}
+                  className={`btn compact ${y === fy ? 'primary' : ''}`}
+                  href={y === thisFy ? '/tax' : `/tax?fy=${y}`}
+                >
+                  FY {y}
+                </Link>
+              ))}
+            </div>
+            <PersonFilter
+              people={taxNow.estimate.people.map((p) => styles[p.ownerId]!).filter(Boolean)}
+              basePath="/tax"
+              current={person}
+              keep={fy === thisFy ? {} : { fy }}
+            />
+          </div>
+          {taxNow.estimate.rulesMissing || !taxRule ? (
+            <p className="notice warn">
+              The income-tax slabs for FY {fy} are not entered yet. Add them in{' '}
+              <Link href="/settings#tax">Settings</Link>.
+            </p>
+          ) : (
+            <>
+              {taxRule.carriedForward && (
+                <p className="notice warn">
+                  No rules are entered for FY {fy}: last year’s rates and slabs are assumed. Check
+                  them in <Link href="/settings#tax">Settings</Link>.
+                </p>
+              )}
+              {!person && taxNow.estimate.people.length > 1 && (
+                <HouseholdTax
+                  e={taxNow.estimate}
+                  styles={styles}
+                  href={(id) => `/tax?${fy === thisFy ? '' : `fy=${fy}&`}p=${id}`}
+                />
+              )}
+              {taxNow.estimate.people
+                .filter((p) => !person || p.ownerId === person)
+                .map((p) => (
+                  <PersonTaxCard
+                    key={p.ownerId}
+                    p={p}
+                    e={taxNow.estimate}
+                    rule={taxRule.rules}
+                    style={styles[p.ownerId]}
+                    names={Object.fromEntries(ownerName)}
+                    save={savePersonTax}
+                    csvHref={`/tax/now/csv?fy=${fy}&owner=${p.ownerId}`}
+                  />
+                ))}
+              {taxNow.estimate.people.length === 0 && (
+                <p className="empty">Add the people of the household in Settings first.</p>
+              )}
+            </>
+          )}
+        </>
+      )}
 
       {tab === 'harvest' && (
         <>
@@ -286,6 +393,49 @@ export default async function TaxPage({
 
       {tab === 'more' && (
         <>
+          <section className="card">
+            <h2>How “Tax so far” is worked out</h2>
+            <ul className="list small">
+              <li>
+                Each person is one taxpayer. A child’s income is added to a parent’s until the 18th
+                birthday (the parent named as guardian, otherwise the first adult); from that day
+                the child has a card and allowances of their own.
+              </li>
+              <li>
+                “So far” counts every fund sale of the year and the interest earned up to today.
+                “Whole year” keeps the same sales and runs the interest on to 31 March; nothing is
+                assumed about sales you have not made.
+              </li>
+              <li>
+                Fund gains go into four groups: equity funds held up to the long-term period (a flat
+                rate), equity funds held longer (a flat rate above the yearly allowance), other
+                funds held long enough (a flat rate, no allowance), and debt funds and other
+                short-term gains (taxed with your income at slab rates). A loss is set against the
+                gains taxed highest first.
+              </li>
+              <li>
+                Interest on deposits and savings accounts is taxed at slab rates, together with the
+                other income you type into a person’s details. Interest on NRE and FCNR accounts is
+                not taxed for a non-resident. A joint account’s interest is shared equally between
+                its holders.
+              </li>
+              <li>
+                Slab tax is shared between its sources in proportion, so each line shows its own
+                part. A resident’s unused tax-free band is set against fund gains, and the rebate
+                applies to residents only; a non-resident gets neither.
+              </li>
+              <li>
+                Tax deducted at source is estimated from the rates in Settings → Tax rules, until
+                you type the Form 26AS figure into the person’s details. Slabs, the rebate,
+                surcharge and advance-tax dates of each year are in Settings → Tax rules too.
+              </li>
+              <li>
+                Not counted: salary and business income unless typed in as other income, the
+                interest deductions for residents (80TTA and 80TTB) unless typed in as deductions,
+                and tax-treaty rates. These are estimates for planning, not a tax return.
+              </li>
+            </ul>
+          </section>
           <section className="card">
             <h2>How this is worked out, and its limits</h2>
             <ul className="list small">

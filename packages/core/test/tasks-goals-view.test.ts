@@ -83,7 +83,7 @@ describe('taskConcern', () => {
     expect(
       taskConcern({ title: '[Harvest 2026-27 Anil] Redeem', assetId: null, institutionId: null })!
         .href,
-    ).toBe('/tax');
+    ).toBe('/tax?tab=harvest');
     expect(taskConcern({ title: 'Update address', assetId: null, institutionId: null })).toBeNull();
   });
 });

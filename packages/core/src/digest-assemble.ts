@@ -167,7 +167,7 @@ export function assembleDigest(s: DigestSources): DigestInput {
   const needsYou: NonNullable<DigestInput['needsYou']> = [
     ...items.map((x) => ({ text: x.text, href: x.href, tone: x.tone })),
     ...goalNeeds,
-    ...s.taxIdeas.map((text) => ({ text, href: '/tax', tone: 'warn' as const })),
+    ...s.taxIdeas.map((text) => ({ text, href: '/tax?tab=harvest', tone: 'warn' as const })),
     ...s.rateIdeas.map((text) => ({
       text: `Better rate: ${text}`,
       href: '/rates',

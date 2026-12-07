@@ -28,10 +28,104 @@ export interface TaxRuleSet {
   equity: EquityRule;
   /** health and education cess on tax */
   cess: number;
+  /** slabs, rebate, surcharge and the rules for income other than equity-fund gains (income-tax.ts); absent only in old fixtures */
+  income?: IncomeRule;
   verification: 'primary' | 'secondary_sources' | 'unverified';
   sources: { title: string; url: string }[];
   notes: string[];
 }
+
+/** Income up to `upTo` (null = everything above the last limit) is taxed at `rate`. */
+export interface Slab {
+  upTo: number | null;
+  rate: number;
+}
+
+/** A surcharge on tax when total income is above `above`. */
+export interface SurchargeStep {
+  above: number;
+  rate: number;
+}
+
+export interface RegimeRule {
+  slabs: Slab[];
+  /** residents only: with total income up to this limit, tax up to `rebateMax` is given back */
+  rebateLimit: number;
+  rebateMax: number;
+  /** just above the limit, tax on income at slab rates is never more than the income above the limit */
+  rebateMarginalRelief: boolean;
+  /** the rebate also covers tax on gains at special rates (never the long-term gains on equity funds) */
+  rebateOnSpecialRates: boolean;
+  surcharge: SurchargeStep[];
+  /** of a minor's income added to the parent's, this much per child is left out */
+  minorExemption: number;
+}
+
+/** Everything the yearly income-tax estimate needs besides the equity-fund rule. All of it can be replaced in Settings. */
+export interface IncomeRule {
+  new: RegimeRule;
+  old: RegimeRule;
+  /** the surcharge on gains taxed at special rates never goes above this */
+  gainsSurchargeCap: number;
+  /** funds without the equity treatment (international, gold, fund of funds): long-term after `months`, taxed at `rate`, no allowance */
+  otherLong: { months: number; rate: number };
+  /** debt-fund units bought from this day on are always taxed at slab, however long they are held */
+  debtAtSlabFrom: string;
+  /** advance tax: the share of the year's tax to have paid by each date ("MM-DD"), in the order of the financial year */
+  advance: { due: string; share: number }[];
+}
+
+const INCOME_FROM_2025: IncomeRule = {
+  new: {
+    slabs: [
+      { upTo: 400_000, rate: 0 },
+      { upTo: 800_000, rate: 0.05 },
+      { upTo: 1_200_000, rate: 0.1 },
+      { upTo: 1_600_000, rate: 0.15 },
+      { upTo: 2_000_000, rate: 0.2 },
+      { upTo: 2_400_000, rate: 0.25 },
+      { upTo: null, rate: 0.3 },
+    ],
+    rebateLimit: 1_200_000,
+    rebateMax: 60_000,
+    rebateMarginalRelief: true,
+    rebateOnSpecialRates: false,
+    surcharge: [
+      { above: 5_000_000, rate: 0.1 },
+      { above: 10_000_000, rate: 0.15 },
+      { above: 20_000_000, rate: 0.25 },
+    ],
+    minorExemption: 0,
+  },
+  old: {
+    slabs: [
+      { upTo: 250_000, rate: 0 },
+      { upTo: 500_000, rate: 0.05 },
+      { upTo: 1_000_000, rate: 0.2 },
+      { upTo: null, rate: 0.3 },
+    ],
+    rebateLimit: 500_000,
+    rebateMax: 12_500,
+    rebateMarginalRelief: false,
+    rebateOnSpecialRates: true,
+    surcharge: [
+      { above: 5_000_000, rate: 0.1 },
+      { above: 10_000_000, rate: 0.15 },
+      { above: 20_000_000, rate: 0.25 },
+      { above: 50_000_000, rate: 0.37 },
+    ],
+    minorExemption: 1_500,
+  },
+  gainsSurchargeCap: 0.15,
+  otherLong: { months: 24, rate: 0.125 },
+  debtAtSlabFrom: '2023-04-01',
+  advance: [
+    { due: '06-15', share: 0.15 },
+    { due: '09-15', share: 0.45 },
+    { due: '12-15', share: 0.75 },
+    { due: '03-15', share: 1 },
+  ],
+};
 
 export const RULES: TaxRuleSet[] = [
   {
@@ -40,6 +134,7 @@ export const RULES: TaxRuleSet[] = [
     to: '2026-03-31',
     equity: { holdingMonthsLong: 12, stcgRate: 0.2, ltcgRate: 0.125, ltcgExemption: 125_000 },
     cess: 0.04,
+    income: INCOME_FROM_2025,
     verification: 'secondary_sources',
     sources: [
       {
@@ -57,6 +152,7 @@ export const RULES: TaxRuleSet[] = [
     to: '2027-03-31',
     equity: { holdingMonthsLong: 12, stcgRate: 0.2, ltcgRate: 0.125, ltcgExemption: 125_000 },
     cess: 0.04,
+    income: INCOME_FROM_2025,
     verification: 'secondary_sources',
     sources: [
       {

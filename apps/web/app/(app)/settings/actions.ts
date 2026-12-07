@@ -22,6 +22,8 @@ import {
   isWhatsAppKey,
   MAX_ALERT_CONTACTS,
   normalisePhone,
+  parseSlabLines,
+  parseSurchargeLines,
   type StoredAlertContact,
 } from '@fwos/core';
 import {
@@ -693,6 +695,109 @@ export async function saveTaxRule(_p: FormResult | null, f: FormData): Promise<F
   if (error) return { ok: false, message: 'That could not be saved.' };
   revalidatePath('/', 'layout');
   return { ok: true, message: `Tax rules for ${fy} saved.` };
+}
+
+/** The stored settings with one part of the income-tax section replaced; every other number is kept as it is. */
+async function patchIncomeTax(
+  supabase: Awaited<ReturnType<typeof loadContext>>['supabase'],
+  householdId: string,
+  change: (itx: Record<string, unknown>) => Record<string, unknown>,
+): Promise<boolean> {
+  const prior = await readConfig(supabase);
+  const base =
+    prior && typeof prior === 'object' && !Array.isArray(prior)
+      ? { ...(prior as Record<string, unknown>) }
+      : {};
+  const old = base.incomeTax;
+  base.incomeTax = change(
+    old && typeof old === 'object' && !Array.isArray(old)
+      ? { ...(old as Record<string, unknown>) }
+      : {},
+  );
+  const { error } = await supabase
+    .from('household_config')
+    .upsert({ household_id: householdId, config: base, updated_at: new Date().toISOString() });
+  return !error;
+}
+
+/** The slabs, rebate and surcharge of one financial year; they replace the built-in ones for that year. */
+export async function saveIncomeYear(_p: FormResult | null, f: FormData): Promise<FormResult> {
+  const { supabase, householdId } = await loadContext();
+  if (!householdId) return { ok: false, message: 'Create your household first.' };
+  const fy = field(f, 'fy');
+  if (!fyBoundsOf(fy)) return { ok: false, message: 'Financial year looks like 2027-28.' };
+  const text = (k: string) => String(f.get(k) ?? '');
+  const newSlabs = parseSlabLines(text('newSlabs'));
+  if ('error' in newSlabs) return { ok: false, message: `New regime slabs: ${newSlabs.error}.` };
+  const oldSlabs = parseSlabLines(text('oldSlabs'));
+  if ('error' in oldSlabs) return { ok: false, message: `Old regime slabs: ${oldSlabs.error}.` };
+  const newSurcharge = parseSurchargeLines(text('newSurcharge'));
+  if ('error' in newSurcharge)
+    return { ok: false, message: `New regime surcharge: ${newSurcharge.error}.` };
+  const oldSurcharge = parseSurchargeLines(text('oldSurcharge'));
+  if ('error' in oldSurcharge)
+    return { ok: false, message: `Old regime surcharge: ${oldSurcharge.error}.` };
+  const nums = {
+    newRebateLimit: numeric(f, 'newRebateLimit'),
+    newRebateMax: numeric(f, 'newRebateMax'),
+    oldRebateLimit: numeric(f, 'oldRebateLimit'),
+    oldRebateMax: numeric(f, 'oldRebateMax'),
+    gainsSurchargeCap: pct(f, 'gainsSurchargeCap'),
+    otherLongMonths: numeric(f, 'otherLongMonths'),
+    otherLongRate: pct(f, 'otherLongRate'),
+  };
+  if (Object.values(nums).some((v) => v === null || v < 0))
+    return { ok: false, message: 'Check the numbers: every box needs a number of zero or more.' };
+  if (nums.otherLongMonths! < 1 || nums.otherLongMonths! > 120)
+    return { ok: false, message: 'Months held for other funds: between 1 and 120.' };
+  const ok = await patchIncomeTax(supabase, householdId, (itx) => ({
+    ...itx,
+    years: {
+      ...(itx.years && typeof itx.years === 'object' ? (itx.years as object) : {}),
+      [fy]: { newSlabs, oldSlabs, newSurcharge, oldSurcharge, ...nums },
+    },
+  }));
+  if (!ok) return { ok: false, message: 'That could not be saved.' };
+  revalidatePath('/', 'layout');
+  return { ok: true, message: `Income-tax slabs for ${fy} saved. The Tax page uses them now.` };
+}
+
+/** Back to the built-in slabs for a year. */
+export async function resetIncomeYear(f: FormData): Promise<void> {
+  const fy = field(f, 'fy');
+  if (!fyBoundsOf(fy)) return;
+  const { supabase, householdId } = await loadContext();
+  if (!householdId) return;
+  await patchIncomeTax(supabase, householdId, (itx) => {
+    const years = {
+      ...(itx.years && typeof itx.years === 'object' ? (itx.years as Record<string, unknown>) : {}),
+    };
+    delete years[fy];
+    return { ...itx, years };
+  });
+  revalidatePath('/', 'layout');
+}
+
+/** The usual rates of tax deducted at source, and the floor for advance tax. */
+export async function saveIncomeTds(_p: FormResult | null, f: FormData): Promise<FormResult> {
+  const { supabase, householdId } = await loadContext();
+  if (!householdId) return { ok: false, message: 'Create your household first.' };
+  const v = {
+    nriStcgTds: pct(f, 'nriStcgTds'),
+    nriLtcgTds: pct(f, 'nriLtcgTds'),
+    nriOtherGainsTds: pct(f, 'nriOtherGainsTds'),
+    residentInterestTds: pct(f, 'residentInterestTds'),
+    residentInterestTdsFloor: numeric(f, 'residentInterestTdsFloor'),
+    advanceTaxFloor: numeric(f, 'advanceTaxFloor'),
+  };
+  if (Object.values(v).some((x) => x === null || x < 0))
+    return { ok: false, message: 'Check the numbers: every box needs a number of zero or more.' };
+  if ([v.nriStcgTds, v.nriLtcgTds, v.nriOtherGainsTds, v.residentInterestTds].some((x) => x! > 0.6))
+    return { ok: false, message: 'A rate of tax at source is at most 60%.' };
+  const ok = await patchIncomeTax(supabase, householdId, (itx) => ({ ...itx, ...v }));
+  if (!ok) return { ok: false, message: 'That could not be saved.' };
+  revalidatePath('/', 'layout');
+  return { ok: true, message: 'Saved. The Tax page uses these rates now.' };
 }
 
 export async function resetTaxRule(f: FormData): Promise<void> {

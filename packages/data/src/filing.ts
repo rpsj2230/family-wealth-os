@@ -57,6 +57,7 @@ export async function loadFdsForFiling(
           : 'Unknown bank',
         nickname: a.nickname as string,
         kind: k === 'NRE' || k === 'NRO' ? k : k === 'joint' ? 'joint' : 'unknown',
+        accountKind: k,
         principal: Number(f.principal) / share,
         rate: Number(f.rate),
         bookedOn: f.booked_on as string,
