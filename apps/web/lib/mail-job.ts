@@ -130,7 +130,7 @@ function siteWords(s: MailJobStatus, now: Date): MailJobWords {
     return {
       tone: 'warn',
       pill: 'Paused',
-      line: `Paused by the server-time guard until ${until}: the site reads no bank e-mails for now${when ? ` (last read ${when})` : ''}. See Server time below.`,
+      line: `Paused by the server-time guard until ${until}: the site reads no bank e-mails by itself for now${when ? ` (last read ${when})` : ''}. Check bank mail now still reads them at once. See Server time below.`,
     };
   if (s.guardStage === 2)
     return {
@@ -190,12 +190,6 @@ export function startWords(result: string): { ok: boolean; message: string } {
       };
     case 'no_scheduler':
       return { ok: false, message: 'The database cannot call GitHub here (no scheduler).' };
-    case 'paused':
-      return {
-        ok: false,
-        message:
-          'Not started: the site’s background work is paused until the month’s server time starts again (Settings → Connections → Server time).',
-      };
     default:
       return { ok: false, message: 'That did not work. Try again.' };
   }

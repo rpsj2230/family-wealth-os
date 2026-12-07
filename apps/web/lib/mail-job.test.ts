@@ -106,8 +106,4 @@ describe('the bank-mail job and the server-time guard', () => {
     });
     expect(toMailJobStatus({ via_site: true })).toMatchObject({ guardStage: 0, guardUntil: null });
   });
-  it('says why the button did not start the job', () => {
-    expect(startWords('paused')).toMatchObject({ ok: false });
-    expect(startWords('paused').message).toContain('Server time');
-  });
 });

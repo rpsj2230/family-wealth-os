@@ -3,7 +3,8 @@
 -- still does on its own:
 --   alert level (60%)  a line in "Needs you" and one phone message
 --   slow level  (70%)  the bank e-mails are read less often (the database starts the job only every N hours) and AI reading pauses
---   stop level  (80%)  the database stops waking the site at all; pages, sign-in and buttons keep working
+--   stop level  (80%)  the database stops waking the site by itself; pages, sign-in and buttons keep working ("Check bank
+--                      mail now" still starts one reading: a press is the person's own choice)
 -- A new month of the host's billing cycle starts a new total, so everything resumes by itself. The check that decides whether to
 -- wake the site runs here, in the database, and costs the site nothing.
 --
@@ -310,8 +311,8 @@ begin
   if to_regnamespace('net') is null then return null; end if;
   if r.site_token is not null and r.site_url is not null then
     v_stage := public.cpu_guard_stage();
-    -- stop level: the site is not woken at all until the month's total starts again
-    if v_stage >= 3 then return null; end if;
+    -- stop level: the timer does not wake the site until the month's total starts again; the button still does
+    if v_stage >= 3 and p_how is distinct from 'button' then return null; end if;
     -- slow level: the timer starts the job only when the last start is older than the gap (half an hour of slack, so a start a few
     -- seconds late on the clock still counts); the button always works
     if v_stage = 2 and p_how = 'timer' and r.last_started_at is not null then
@@ -348,7 +349,7 @@ begin
 end $$;
 revoke all on function public.start_mail_job_for(uuid, text) from public, anon, authenticated;
 
--- "Check bank mail now": at the stop level it says so ('paused') instead of starting.
+-- "Check bank mail now": works at every level of the guard (buttons always keep working).
 create or replace function public.start_mail_job_now(p_household uuid)
 returns text language plpgsql security definer set search_path = public as $$
 declare r public.mail_job_timer;
@@ -357,7 +358,6 @@ begin
   select * into r from public.mail_job_timer where household_id = p_household;
   if r.token is null and r.site_token is null then return 'no_token'; end if;
   if to_regnamespace('net') is null then return 'no_scheduler'; end if;
-  if r.site_token is not null and r.site_url is not null and public.cpu_guard_stage() >= 3 then return 'paused'; end if;
   if r.last_started_at is not null and r.last_started_at > now() - interval '2 minutes' then return 'too_soon'; end if;
   perform public.start_mail_job_for(p_household, 'button');
   return 'started';

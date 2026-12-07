@@ -18,7 +18,7 @@ This file is for this app only: it is not in the template's `INCLUDE`, so no hou
 | **The app for the user** | The **Codespaces viewer** (`.devcontainer`, `.devcontainer/README.md`): the user opens the app in their own GitHub Codespace while the site is down. |
 | **Google Sheet** | The tab **Dec 2026** was created and filled on 4 Dec from GitHub, and its notes corrected (see 5.4). A preview afterwards showed all 91 rows matching the app. |
 | **GitHub Actions** | Working (the repository is private and billing is in order). CI, Template sync and the nightly backup pass. |
-| **Database** | Supabase (free plan), up to date with every migration on `main` (78, newest `20261207000100_fund_entry_keeps_estimates`, applied on 7 Dec from GitHub; see 5.9); no migration is waiting. |
+| **Database** | Supabase (free plan), up to date with every migration on `main` (78, newest `20261207000100_fund_entry_keeps_estimates`, applied on 7 Dec from GitHub; see 5.9). **One migration is waiting:** `20261207000200_server_time_guard` (the 79th, see 5.11) reaches the database with the first deploy after Vercel is back (2.1). |
 
 ## 2. To do
 
@@ -54,10 +54,14 @@ from any session on this repository.
 2. **Deploy `main`:** push a commit to `main` (for example removing the "Pending since 2 Dec 2026" paragraph from `CLAUDE.md` and
    updating this file). That push deploys everything since `833686c`.
 3. **Check:** the Vercel deployment of that commit is READY; its build log's `Database update:` line says the database is up to
-   date (no new migrations are expected; if it says `Database update: off`, see `CLAUDE.md`); the health check answers `200`; CI and Template sync pass (`CLAUDE.md`: run
+   date after applying **one** change, `20261207000200_server_time_guard` (79 in all; if it says `Database update: off`, see `CLAUDE.md`); the health check answers `200`; CI and Template sync pass (`CLAUDE.md`: run
    `scripts/template/sync.sh` by hand if Template sync did not run). The fallback's next run should log that the site is up and
    do nothing.
-4. **Tell the user:** the site is back with the 2 Dec changes; **sign in once on the real site**, so the inactivity alert's 30-day
+4. **The server-time guard** (5.11) starts counting with this deploy. Ask the user to open **Settings → Connections → Server
+   time** once and set **This site's part of it** (the account's 4 hours a month are shared by three projects, so 100% is too
+   much; 50% is a sensible start), and to type in the figure from Vercel's Usage page when they look at it. Check that the
+   health check now answers `"background":"on"`.
+5. **Tell the user:** the site is back with the 2 Dec changes; **sign in once on the real site**, so the inactivity alert's 30-day
    clock restarts (nobody could sign in while it was paused); the GitHub fallback and the Codespaces viewer stay as backups; the
    codespace itself can be deleted at github.com/codespaces.
 
@@ -112,7 +116,7 @@ from any session on this repository.
   |---|---|---|
   | Bank e-mails, then fund statements | 00:20, then every 4 hours | the database (pg_cron `fwos-mail-job`) calling the site |
   | Prices, values, then the summary e-mail | 19:53 (03:53 Singapore) | the database (`fwos-daily-job`) calling the site |
-  | The same, while the site does not answer | every 4 hours at :23, and 19:53 | GitHub (*Jobs while the site is down*) |
+  | The same, while the site does not answer or says its background work is paused (server-time guard, 80%) | every 4 hours at :23, and 19:53 | GitHub (*Jobs while the site is down*) |
   | Nightly backup | 18:30 | GitHub (*Daily database backup*) |
   | Restore drill | 03:00 on the 5th | GitHub |
   | CI | every push; Sundays 21:23 | GitHub |
@@ -231,6 +235,31 @@ from any session on this repository.
      template may change; the column list is the 2025-26 one, checked against an open-source reader of the same template, not
      against the live site, which this environment could not open). Budget 2026 left the rates unchanged as far as could be
      researched; the user should confirm the slabs in Settings once the year's forms are out. Treaty rates are not applied.
+
+11. **The server-time guard** (7 Dec, the user's proposal; migration `20261207000200_server_time_guard`, **not applied yet**):
+   - *Why.* Vercel paused the site in December when the account's monthly processor time (4 hours on the free plan) ran out.
+     The site now counts the processor time it really uses and holds its own background work back before that happens.
+   - *How it counts.* On Vercel only, the site adds `process.cpuUsage()` since its last report to a monthly total in the
+     database (`apps/web/lib/cpu-meter.ts` → `cpu_guard_add`; after a page or button has answered, and at the end of each
+     scheduled run). The month is Vercel's billing cycle (default: from the 31st, 07:30 UTC = 13:00 IST; a setting).
+   - *The levels* (settings, default 60 / 70 / 80% of this site's part of the allowance): **alert** = a line in Needs you and
+     one Telegram message, sent by the database itself; **slow** = bank e-mails at most every 12 hours and AI reading paused
+     on the site; **stop** = the database no longer wakes the site (`start_mail_job_for`, `start_daily_job`), Vercel's own
+     cron is refused, and a line above every page says so. Pages, sign-in and buttons keep working at every level, **Check
+     bank mail now** included. A new cycle starts a new total, so everything resumes by itself. A guard that cannot be read
+     holds nothing back.
+   - *At the stop level the work moves to GitHub.* `/api/health` now also answers `background: on | slow | paused`, and *Jobs
+     while the site is down* runs the jobs when it reads `"background":"paused"` (the inactivity alert then runs for real,
+     because people can sign in). A household without that workflow simply has no mail reading until the reset.
+   - *Where the numbers are.* **Settings → Connections → Server time** (`ServerTimeCard.tsx`): the allowance, this site's part
+     of it, the three levels, the cycle's day and time, and the figure read on Vercel's Usage page (the level is the higher of
+     the site's own count against its part, and that figure plus the site's time since against the whole). The tables are
+     `cpu_guard_settings` and `cpu_guard_usage` (not household data: no data-version trigger, named in
+     `supabase/tests/99_data_version.test.sql`); `mail_job_status` gained `guard_stage` and `guard_until`.
+   - *Limits, as told to the user.* Vercel gives no usage figure through its API on the free plan, and the three projects of
+     the account share one allowance while each site can only count itself: the guard makes a pause unlikely, not impossible.
+     Page views and button presses are never blocked, and the site's own count can sit a little below Vercel's.
+   - *Until the migration is applied* the card says "Not counting yet" and nothing is held back.
 
 ## 6. Rules the user has set (with `CLAUDE.md`)
 

@@ -198,9 +198,10 @@ export function ServerTimeCard({
           </li>
           <li>
             <b>{pct(state.stopPct)}:</b> the database stops waking the site: no bank e-mails, fund
-            statements, morning prices or summary from the site. The check runs in the database, so
-            it uses no server time. Where the “jobs while the site is down” job on GitHub is set up,
-            it takes this work over.
+            statements, morning prices or summary from the site by itself (Check bank mail now still
+            reads once when you press it). The check runs in the database, so it uses no server
+            time. Where the “jobs while the site is down” job on GitHub is set up, it takes this
+            work over.
           </li>
           <li>
             The guard makes a pause by the host unlikely, not impossible. The site measures its own

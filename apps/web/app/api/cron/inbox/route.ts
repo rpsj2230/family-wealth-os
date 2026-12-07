@@ -39,11 +39,12 @@ export async function GET(request: Request) {
     console.error('bank mail: the site is missing its Gmail settings');
     return Response.json({ ok: false, error: 'missing settings' }, { status: 500 });
   }
-  // The server-time guard. At its stop level there is no background work on the site until the month's total starts again; at its
-  // slow level the mail is read at most once in the gap set in Settings (the database's timer already waits that long; this holds
-  // the host's own scheduler to it too). A guard that cannot be read holds nothing back.
+  // The server-time guard. At its stop level there is no background work on the site until the month's total starts again: the
+  // database's timer no longer calls (only "Check bank mail now" does, a person's own press), and the host's own scheduler is
+  // refused here. At its slow level the mail is read at most once in the gap set in Settings (the database's timer already waits
+  // that long; this holds the host's own scheduler to it too). A guard that cannot be read holds nothing back.
   const guard = await loadCpuGuard(db);
-  if (guard?.stage === 3)
+  if (guard?.stage === 3 && caller === 'vercel')
     return Response.json(
       { ok: true, started: false, reason: 'server-time guard' },
       { status: 202 },

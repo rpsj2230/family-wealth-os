@@ -99,11 +99,12 @@ select t.assert(public.start_mail_job_for((select h from gctx), 'timer') is null
 select t.assert(public.start_daily_job() is null, 'stop: nor the morning job');
 select t.assert(pg_temp.new_calls('%') = 0, 'stop: nothing was sent anywhere');
 select t.as_user('00000000-0000-0000-0000-0000000000a1');
-select t.assert(public.start_mail_job_now((select h from gctx)) = 'paused', 'stop: the button says the work is paused');
+select t.assert(public.start_mail_job_now((select h from gctx)) = 'started', 'stop: the button still starts one reading');
 select t.assert((select guard_stage = 3 and guard_until = (public.cpu_guard_state()->>'cycleEnd')::timestamptz
   from public.mail_job_status((select h from gctx))), 'and the status says until when');
 -- a household that asks GitHub (no site key) is not held back: that work does not run on the site
 select t.as_root();
+select t.assert(pg_temp.new_calls('%/api/cron/inbox') = 1, 'and that one call went to the site');
 update public.mail_job_timer set site_token = null, token = 'github_pat_' || repeat('A1b_', 20) where household_id = (select h from gctx);
 select t.assert(public.start_mail_job_for((select h from gctx), 'timer') is not null, 'stop: a start that goes to GitHub is not held back');
 update public.mail_job_timer set site_token = repeat('a', 64), token = null where household_id = (select h from gctx);
