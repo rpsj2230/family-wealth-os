@@ -4,7 +4,7 @@
  * (workers/src/market-data.ts), so both do exactly the same. It writes through a service-role client; the log carries counts only.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { runDailyValuation, syncSipEstimates } from '@fwos/data';
+import { pricePendingPurchases, runDailyValuation, syncSipEstimates } from '@fwos/data';
 import { benchmarkCodes, configFromJson, DEFAULT_CONFIG } from '@fwos/core';
 import { parseNavHint, refreshMarketData, type MarketIo, type MarketStore } from '@fwos/ingest';
 
@@ -163,6 +163,17 @@ export async function runMarketJob(
   log(`Fund prices: ${JSON.stringify({ ...report, warnings: report.warnings.length })}`);
   for (const w of report.warnings.slice(0, 10)) log(`  warning: ${w}`);
   if (report.warnings.length) log(`::warning::${report.warnings.length} warnings (see log)`);
+
+  // purchases entered before the price of their day was out: that price, now on file, sets their units (and the fund's count)
+  try {
+    const p = await pricePendingPurchases(db, { today });
+    if (p.waiting > 0)
+      log(`Purchases waiting for their day's price: ${p.priced} of ${p.waiting} priced now`);
+  } catch (e) {
+    log(
+      `::warning::purchases waiting for their day's price could not be priced: ${(e as Error).message}`,
+    );
+  }
 
   // a SIP's dated plan decides its amount: a pause that reaches its restart date (or a change planned for today) shows from today
   try {

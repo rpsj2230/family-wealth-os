@@ -1,10 +1,10 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { loadSettings } from '@fwos/data';
+import { BUY_KINDS, unitsBought } from '@fwos/core';
+import { loadSettings, publishedPrice } from '@fwos/data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadContext } from '@/lib/data';
-import { BUY_KINDS, publishedPrice, unitsBought } from '@/lib/fund-price';
 
 const uuid = /^[0-9a-f-]{36}$/;
 const num = (v: unknown): number | null => {

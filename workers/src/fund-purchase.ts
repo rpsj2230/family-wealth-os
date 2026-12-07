@@ -11,20 +11,29 @@
  * (the database removes the assumed ones up to a real line, and the plan gives way to real lines). Here the count becomes what is
  * held on the day plus the purchase, and the assumed instalments up to it are kept with it until the statement replaces them.
  *
- * The price must be the day's own: from the prices on file, else from the public history the market job reads (mfapi.in), which is
- * then kept on file as that job keeps it. After writing, the portfolio is valued again: each fund's value must have risen by the units
- * bought at its latest price (within 0.01%), else everything this run wrote is undone. BUY_APPLY=1 writes; without it the run only
- * says what it found and would do.
+ * The units are set by the price of the allotment day (BUY_PRICE_ON): from the prices on file, else from the public history the market
+ * job reads (mfapi.in), kept on file as that job keeps it. When that price is not out yet, the purchases are recorded all the same at
+ * the latest price on file, marked as waiting for the day's price (core: fund-purchase.ts); the morning price job sets their units
+ * once it is out (data: pricePendingPurchases), as it does for a purchase entered in the app. After writing, the portfolio is valued
+ * again: each fund's value must have risen by the units bought at its latest price (within 0.01%), else everything this run wrote is
+ * undone. BUY_APPLY=1 writes; without it the run only says what it found and would do.
  *
- * Inputs (the run's inputs, never stored in the repository): BUY_FUND, a few words of the fund's name; BUY_DATE, the day whose price
- * the purchases are allotted at; BUY_ORDERS, "name: amount + amount; name: amount" (a holder's name as in the app, then the amounts
- * paid for that holder's purchases). The log carries counts, dates, yes or no and percentages: no name, amount or units.
+ * Inputs (the run's inputs, never stored in the repository): BUY_FUND, a few words of the fund's name; BUY_DATE, the day the money
+ * was paid (today or earlier: the lines are dated on it); BUY_PRICE_ON, the day whose price allots the units (default: BUY_DATE);
+ * BUY_ORDERS, "name: amount + amount; name: amount" (a holder's name as in the app, then the amounts paid for that holder's
+ * purchases). The log carries counts, dates, yes or no and percentages: no name, amount or units.
  */
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { loadPortfolioData, loadSettings, type LoadedPortfolio } from '@fwos/data';
+import { MANUAL_TXN_NOTE, pendingPriceNote, unitsBought } from '@fwos/core';
+import {
+  latestPrice,
+  loadPortfolioData,
+  loadSettings,
+  publishedPrice,
+  type LoadedPortfolio,
+} from '@fwos/data';
 import { parseHistory } from '@fwos/ingest';
-import { publishedPrice, unitsBought } from '../../apps/web/lib/fund-price';
 import { connectDb, householdId } from './shared';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -56,6 +65,7 @@ function parseOrders(raw: string): Order[] {
 
 const fundWords = squash(process.env.BUY_FUND);
 const date = (process.env.BUY_DATE ?? '').trim();
+const priceOn = (process.env.BUY_PRICE_ON ?? '').trim() || date;
 const apply = process.env.BUY_APPLY === '1';
 
 interface Position {
@@ -89,39 +99,47 @@ interface Plan {
   /** the amounts still to record (those already on file on that day are left out) */
   toWrite: number[];
   /** the day's price, and where it came from; null when it is not published yet */
-  price: { nav: number; from: 'file' | 'history' } | null;
+  /** the price the units are worked out at: the allotment day's, or (not out yet) the latest on file, until the day's is */
+  price: { nav: number; from: 'file' | 'history' | 'latest'; on: string } | null;
 }
 
 const valueOf = (l: LoadedPortfolio, id: string) =>
   l.portfolio.valued.find((v) => v.assetId === id)?.estimate?.estimatedAmount ?? null;
 
-/** The day's own price: on file, else from the public history the market job reads (kept on file when writing). */
+/**
+ * The allotment day's own price: on file, else from the public history the market job reads (kept on file when writing). Not out
+ * yet: the latest price on file stands in, and the lines wait for the day's (the morning job sets their units).
+ */
 async function dayPrice(
   db: SupabaseClient,
   assetId: string,
   code: string,
   gapDays: number,
+  today: string,
 ): Promise<Plan['price']> {
-  const p = await publishedPrice(db, assetId, date, gapDays);
-  if (p && p.date === date) return { nav: p.nav, from: 'file' };
+  const p = await publishedPrice(db, assetId, priceOn, gapDays);
+  if (p && p.date === priceOn) return { nav: p.nav, from: 'file', on: priceOn };
   try {
     const res = await fetch(`https://api.mfapi.in/mf/${code}`, {
       signal: AbortSignal.timeout(30_000),
     });
-    if (!res.ok) return null;
-    const row = parseHistory(await res.json(), code, date).find((r) => r.nav_date === date);
-    if (!row) return null;
-    if (apply) {
-      const up = await db
-        .from('mf_navs')
-        .upsert([row], { onConflict: 'amfi_code,nav_date', ignoreDuplicates: true });
-      if (up.error) throw new Error(`keeping the price: ${up.error.message}`);
+    const row = res.ok
+      ? parseHistory(await res.json(), code, priceOn).find((r) => r.nav_date === priceOn)
+      : undefined;
+    if (row) {
+      if (apply) {
+        const up = await db
+          .from('mf_navs')
+          .upsert([row], { onConflict: 'amfi_code,nav_date', ignoreDuplicates: true });
+        if (up.error) throw new Error(`keeping the price: ${up.error.message}`);
+      }
+      return { nav: row.nav, from: 'history', on: priceOn };
     }
-    return { nav: row.nav, from: 'history' };
   } catch (e) {
     console.log(`  The public price history could not be read (${(e as Error).message}).`);
-    return null;
   }
+  const latest = await latestPrice(db, code, today);
+  return latest ? { nav: latest.nav, from: 'latest', on: latest.date } : null;
 }
 
 async function plan(
@@ -265,12 +283,12 @@ async function plan(
       heldUnits = info.units;
       countOn = today;
     }
-    const price = await dayPrice(db, a.id, pos.amfi_code, gapDays);
+    const price = await dayPrice(db, a.id, pos.amfi_code, gapDays, today);
     console.log(
       `  Lines since the count up to ${date}: ${since.length} (assumed SIP instalments: ${estimates.length}); ` +
         `purchases already on file that day: ${o.amounts.length - toWrite.length}; to record: ${toWrite.length}. ` +
         `Held before them: ${counted ? 'the count plus those lines' : "the plan's units today"}. ` +
-        `Price for ${date}: ${price ? (price.from === 'file' ? 'on file' : 'from the public history') : 'not published yet'}.`,
+        `Price of ${priceOn}: ${!price ? 'not out yet, and no price is on file to stand in' : price.from === 'file' ? 'on file' : price.from === 'history' ? 'from the public history' : `not out yet: the latest price (${price.on}) stands in, and the morning job sets the units once it is out`}.`,
     );
     out.push({
       order: o,
@@ -289,14 +307,16 @@ async function plan(
 async function main(): Promise<number> {
   if (fundWords.length < 3) throw new Error('BUY_FUND: give a few words of the fund name');
   if (!DATE.test(date)) throw new Error('BUY_DATE must be YYYY-MM-DD');
+  if (!DATE.test(priceOn) || priceOn < date)
+    throw new Error('BUY_PRICE_ON must be YYYY-MM-DD, on or after BUY_DATE');
   const orders = parseOrders(process.env.BUY_ORDERS ?? '');
   const today = new Date().toISOString().slice(0, 10);
   console.log(
-    `Purchases allotted at the price of ${date}; orders: ${orders.length}; ${apply ? 'writing' : 'preview only (writes nothing)'}.`,
+    `Purchases paid on ${date}, allotted at the price of ${priceOn}; orders: ${orders.length}; ${apply ? 'writing' : 'preview only (writes nothing)'}.`,
   );
   if (date > today) {
     console.log(
-      `${date} is still ahead (today is ${today} UTC): it can be written once that day's price is published.`,
+      `${date} is still ahead (today is ${today} UTC): a purchase is dated on the day it was paid, today or earlier.`,
     );
     if (apply) return 1;
   }
@@ -318,15 +338,15 @@ async function main(): Promise<number> {
   const count = plans.reduce((s, p) => s + p.toWrite.length, 0);
   const kept = plans.reduce((s, p) => s + p.keep.length, 0);
   if (!apply) {
-    const waiting = plans.filter((p) => !p.price).length;
+    const waiting = plans.filter((p) => p.price?.from === 'latest').length;
     console.log(
-      `Preview only: would record ${count} purchase(s) in ${plans.length} fund(s) at the price of ${date} (stamp duty ${stamp > 0 ? 'taken off first' : 'none'}) ` +
-        `and keep ${kept} assumed SIP instalment(s) counted.${waiting ? ` The price of ${date} is not published yet for ${waiting} of them: run again once it is.` : ''} Run with apply to write.`,
+      `Preview only: would record ${count} purchase(s) in ${plans.length} fund(s) (stamp duty ${stamp > 0 ? 'taken off first' : 'none'}) ` +
+        `and keep ${kept} assumed SIP instalment(s) counted.${waiting ? ` For ${waiting} of the funds the price of ${priceOn} is not out yet: their units are estimated until the morning job sets them.` : ''} Run with apply to write.`,
     );
     return 0;
   }
   if (plans.some((p) => !p.price)) {
-    console.error(`The price of ${date} is not published yet: nothing was changed.`);
+    console.error('A fund has no price on file at all: nothing was changed.');
     return 1;
   }
 
@@ -372,7 +392,7 @@ async function main(): Promise<number> {
         amount: round(amount, 2),
         units: unitsBought(amount, p.price!.nav, stamp),
         nav: p.price!.nav,
-        description: 'Entered by hand',
+        description: p.price!.from === 'latest' ? pendingPriceNote(priceOn) : MANUAL_TXN_NOTE,
         source: 'manual',
         source_ref: `manual:${randomUUID()}`,
       }));
@@ -392,7 +412,7 @@ async function main(): Promise<number> {
         throw new Error(`the fund's units: ${up.error?.message ?? 'not updated'}`);
       bought.set(p.assetId, { units, amount: paid });
       console.log(
-        `Order ${p.order.n}: ${rows.length} purchase line(s) written; ${u.kept.length} assumed instalment(s) kept; units counted on ${p.countOn}; amount invested ${invested === null ? 'left empty (none on record)' : 'raised'}.`,
+        `Order ${p.order.n}: ${rows.length} purchase line(s) written; ${u.kept.length} assumed instalment(s) kept; units counted on ${p.countOn}; amount invested ${invested === null ? 'left empty (none on record)' : 'raised'}; units ${p.price!.from === 'latest' ? `estimated at the price of ${p.price!.on} until the price of ${priceOn} is out` : 'final'}.`,
       );
     }
   } catch (e) {
