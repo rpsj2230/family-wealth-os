@@ -1,0 +1,47 @@
+name: One-off - lump-sum fund purchases
+# TEMPORARY (7 Dec 2026, while the site is down): records one-off purchases in a mutual fund as Investments → Update → Add a
+# transaction does, at the price of the day, keeping the SIP instalments already assumed (workers/src/fund-purchase.ts). The values are
+# typed when it is run, never stored in the repository. Remove this file once the job is done (CLAUDE.md: a workflow made for a one-off
+# job is removed again).
+on:
+  workflow_dispatch:
+    inputs:
+      fund:
+        description: "A few words of the fund's name (e.g. midcap 150)"
+        required: true
+        type: string
+      date:
+        description: 'The day whose price the purchases are allotted at (YYYY-MM-DD)'
+        required: true
+        type: string
+      orders:
+        description: 'Holder and amounts, e.g. "Name: 50000 + 50000; Other name: 25000"'
+        required: true
+        type: string
+      apply:
+        description: 'Write it (unticked: only say what it found and would do)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_URL: https://imrrsvpqdazjojeescwl.supabase.co
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      BUY_FUND: ${{ inputs.fund }}
+      BUY_DATE: ${{ inputs.date }}
+      BUY_ORDERS: ${{ inputs.orders }}
+      BUY_APPLY: ${{ inputs.apply && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Record the purchases
+        run: pnpm --filter @fwos/workers exec tsx src/fund-purchase.ts

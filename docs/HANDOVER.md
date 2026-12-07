@@ -22,6 +22,21 @@ This file is for this app only: it is not in the template's `INCLUDE`, so no hou
 
 ## 2. To do
 
+### 2.0 Due 9 Dec 2026: record the lump-sum fund purchases of 8 Dec
+
+On 7 Dec the user reported three one-off purchases in the *Motilal Oswal Nifty Midcap 150 Index Fund (Direct, Growth)*, allotted
+at the price of **8 Dec 2026**: two for one holder and one for another, each paid from that holder's IDFC account. The names and
+amounts are in that session's chat, not here; if that session is gone, ask the user. The bank debits come in with the bank e-mails.
+
+1. Run **One-off - lump-sum fund purchases** (`.github/workflows/fund-purchase.yml`, `workers/src/fund-purchase.ts`) with fund
+   `midcap 150`, date `2026-12-08`, orders `Name: amount + amount; Name: amount`, apply unticked. The preview must find exactly one
+   person and one held fund per order, and say the 8 Dec price is on file (the morning job loads it) or available from the public
+   history.
+2. Run it again with apply. It must end with *value check passed* for each order; otherwise it undoes what it wrote.
+3. Remove the workflow (a one-off; `CLAUDE.md`), note the result in section 5, and offer the user a Google Sheet sync.
+
+A scheduled reminder in the 7 Dec session fires on 9 Dec, 10:30 Singapore time.
+
 ### 2.1 When Vercel is back (expected 31 Dec 2026): deploy the waiting changes
 
 The user asked for this to happen as soon as the site is back. A reminder was scheduled for **31 Dec 2026, 10:00 Singapore time**
@@ -69,6 +84,12 @@ from any session on this repository.
 - **The daily summary's own check** logs `net worth agrees with the summary's own reading: NO`: the e-mail uses the Home page's
   figures, and an older calculation in the summary disagrees with them. Not caused by the December work; look into it only if
   asked.
+- **Add a transaction can drop assumed SIP instalments** (found 7 Dec; not fixed). The database function behind it
+  (`add_fund_transaction`, migration `20261029000300`) sets the fund's unit count to the old count plus the new line and moves the
+  count's date to that day. The SIP instalments the app assumed between the old count and that day are then lost: the real line
+  removes the assumed ones (trigger `drop_estimates_on_real`), and a fund with no count yet stops being rebuilt from its plan. The
+  estimated bank sale (`record_fund_bank_sale`, `20261103000500`) already does this properly, and `workers/src/fund-purchase.ts`
+  follows it. Fixing the form needs a migration in the same way, and the user's go-ahead.
 
 ## 3. How to check the state
 
@@ -144,8 +165,13 @@ from any session on this repository.
    temporary workflow was removed afterwards (restore it from `7720593`, which also takes several deposits by their terms and rate,
    or only marks them matured when where the money went is not given; with the site up, use Reconcile → where the proceeds went,
    or Confirm matured). The user had already taken the line out of the Dec 2026 tab. The same day the user asked to close the two
-   deposits of 16 Nov 2024 to 16 Nov 2026 (₹8,00,000 each): both were already matured in the app, so nothing changed; the user took
-   their lines out of the Dec 2026 tab.
+   deposits of 16 Nov 2024 to 16 Nov 2026 (the same principal each): both were already matured in the app, so nothing changed; the
+   user took their lines out of the Dec 2026 tab.
+
+7. **Add a transaction's price** (7 Dec): with only a date and an amount, the form always answered "No published price is on file":
+   it looked for the fund's AMFI code on the holding (`assets`), but the code is on its position (`mf_positions`). The lookup and
+   the units after stamp duty are now in `apps/web/lib/fund-price.ts` (tested), used by the form and by the one-off job in 2.0.
+   It works in a Codespaces viewer started from this commit, and on Vercel from the next deploy.
 
 ## 6. Rules the user has set (with `CLAUDE.md`)
 

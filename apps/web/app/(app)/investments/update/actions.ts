@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { loadSettings } from '@fwos/data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadContext } from '@/lib/data';
+import { BUY_KINDS, publishedPrice, unitsBought } from '@/lib/fund-price';
 
 const uuid = /^[0-9a-f-]{36}$/;
 const num = (v: unknown): number | null => {
@@ -82,12 +83,17 @@ export async function addFundTransaction(
     return { ok: false, message: 'Enter the amount.' };
   const all = String(f.get('all') ?? '') === '1' || f.get('all') === 'on';
   const date = String(f.get('date') ?? '');
+  const kind = String(f.get('kind') ?? '');
+  const db = supabase as unknown as SupabaseClient;
+  let config: Awaited<ReturnType<typeof loadSettings>>['config'] | null = null;
+  const settings = async () => (config ??= (await loadSettings(db)).config);
   let price = nav === null || Number.isNaN(nav) ? null : nav;
   let priced = false;
   if (!all && (units === null || Number.isNaN(units)) && price === null) {
     // neither the units nor the price typed: the fund's published price for the day (the next one out within the Settings gap, else
     // the last before it), so a date and an amount are enough; the fund statement brings the exact units later
-    price = await publishedPrice(supabase as unknown as SupabaseClient, asset, date);
+    price =
+      (await publishedPrice(db, asset, date, (await settings()).funds.navGapDays))?.nav ?? null;
     if (price === null)
       return {
         ok: false,
@@ -96,14 +102,13 @@ export async function addFundTransaction(
       };
     priced = true;
   }
-  const kind = String(f.get('kind') ?? '');
   // a purchase's units are bought with the amount less stamp duty (Settings > Tax harvesting): worked out here when only the price
   // is known, so the units are what the fund house allots, not the amount over the price
   let unitsToSave = all || units === null || Number.isNaN(units) ? null : units;
   let stamp = 0;
   if (unitsToSave === null && !all && price !== null && price > 0 && BUY_KINDS.has(kind)) {
-    stamp = (await loadSettings(supabase as unknown as SupabaseClient)).config.harvest.stampDutyPct;
-    unitsToSave = Math.round(((amount * (1 - stamp)) / price) * 1000) / 1000;
+    stamp = (await settings()).harvest.stampDutyPct;
+    unitsToSave = unitsBought(amount, price, stamp);
   }
   const res = await supabase.rpc('add_fund_transaction', {
     p_household: householdId,
@@ -131,46 +136,4 @@ export async function addFundTransaction(
           ? `Transaction added: ${unitsToSave} units, after stamp duty; units and amount invested updated.`
           : 'Transaction added; units and amount invested updated.',
   };
-}
-
-/** Kinds that buy units, on which stamp duty is taken from the amount before the units are allotted. */
-const BUY_KINDS = new Set(['purchase', 'sip', 'switch_in']);
-
-/** The fund's published price for a day: the first within the Settings gap from it, else the last before it within the gap. */
-async function publishedPrice(
-  db: SupabaseClient,
-  assetId: string,
-  date: string,
-): Promise<number | null> {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-  const [asset, settings] = await Promise.all([
-    db.from('assets').select('amfi_code').eq('id', assetId).maybeSingle(),
-    loadSettings(db),
-  ]);
-  const code = (asset.data as { amfi_code?: string | null } | null)?.amfi_code;
-  if (!code) return null;
-  const gap = settings.config.funds.navGapDays;
-  const shift = (n: number) =>
-    new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-  const [after, before] = await Promise.all([
-    db
-      .from('mf_navs')
-      .select('nav')
-      .eq('amfi_code', code)
-      .gte('nav_date', date)
-      .lte('nav_date', shift(gap))
-      .order('nav_date', { ascending: true })
-      .limit(1),
-    db
-      .from('mf_navs')
-      .select('nav')
-      .eq('amfi_code', code)
-      .lt('nav_date', date)
-      .gte('nav_date', shift(-gap))
-      .order('nav_date', { ascending: false })
-      .limit(1),
-  ]);
-  const row = (after.data?.[0] ?? before.data?.[0]) as { nav?: number | string } | undefined;
-  const n = row?.nav === undefined ? NaN : Number(row.nav);
-  return n > 0 ? n : null;
 }
