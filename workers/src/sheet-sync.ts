@@ -55,10 +55,16 @@ function describe(v: SyncView, applied: boolean): string {
         : `${col} ${rows.length}`,
     )
     .join(', ');
+  // the lines the sync leaves in the sheet although the app has closed them, with its own reason (it names no account or amount)
+  const kept = v.rows
+    .filter((r) => r.status === 'closed')
+    .slice(0, 10)
+    .map((r) => `row ${r.row}: ${r.note ?? 'left as it is'}`);
   return [
     where,
     v.summary,
     `cells by column: ${cols || 'none'}`,
+    ...kept.map((k) => `kept: ${k}`),
     `counts: ${c.updated} to change, ${c.unchanged} already right, ${c.added} new, ${c.removed} removed, ${c.cleared} cleared, ${c.closed} closed, ${c.unmatched} not matched, ${v.placeByHand.length} to place by hand, ${c.cells} cells, ${c.formulasKept} formulas kept`,
   ].join('\n');
 }
