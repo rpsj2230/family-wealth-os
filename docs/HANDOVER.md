@@ -1,0 +1,155 @@
+# Handover: Family Wealth OS
+
+**Last updated: 7 December 2026.** For any new Claude session on this repository: read this file first, then `CLAUDE.md` (the
+standing rules). Check the current state with the commands in section 3 before acting, do the pending work in section 2, and
+update this file (date, state, pending list) whenever something changes, so the next session can continue from here.
+
+This file is for this app only: it is not in the template's `INCLUDE`, so no household's copy gets it.
+
+---
+
+## 1. Where things stand (7 Dec 2026)
+
+| Area | State |
+|---|---|
+| **The site on Vercel** | **Paused by Vercel** since about 1 Dec 2026: the free Hobby plan's monthly allowance was used up (the account's three projects, `family-wealth-os`, `career-agent` and `creator-engine`, share it). The site's health check answers `402`. The user expects it back when the allowance resets, **31 Dec 2026**. |
+| **What Vercel runs** | The deploy of `6e1d746` (29 Nov). Everything pushed since (from `833686c`, 2 Dec) has **not** reached Vercel: pushes made while the site is paused never build. See 2.1. |
+| **Scheduled jobs** | Running on GitHub through the fallback **Jobs while the site is down** (`.github/workflows/while-site-down.yml`): bank e-mails and fund statements every 4 hours, fund prices and the daily summary e-mail each morning. Every run since 3 Dec succeeded; GitHub's own timer often starts them hours late (the morning summary arrived up to about 6 hours late). |
+| **The app for the user** | The **Codespaces viewer** (`.devcontainer`, `.devcontainer/README.md`): the user opens the app in their own GitHub Codespace while the site is down. |
+| **Google Sheet** | The tab **Dec 2026** was created and filled on 4 Dec from GitHub, and its notes corrected (see 5.4). A preview afterwards showed all 91 rows matching the app. |
+| **GitHub Actions** | Working (the repository is private and billing is in order). CI, Template sync and the nightly backup pass. |
+| **Database** | Supabase (free plan), up to date with every migration on `main` (77, newest `20261122000200`); no migration is waiting. |
+
+## 2. To do
+
+### 2.1 When Vercel is back (expected 31 Dec 2026): deploy the waiting changes
+
+The user asked for this to happen as soon as the site is back. A reminder was scheduled for **31 Dec 2026, 10:00 Singapore time**
+in the session where this was built (scheduled task `trig_018eDWeFw2FvDZMNST3A5aBA`); if that session no longer exists, do it
+from any session on this repository.
+
+1. **Is the site back?** Read the latest run of *Jobs while the site is down*
+   (`gh run list --repo rpsj2230/family-wealth-os --workflow while-site-down.yml`; its first step logs the health check's
+   answer: `200` = up, `402` = still paused), or the Vercel MCP `get_project` / `list_deployments` for the project below.
+   - Still paused although the allowance has reset: resume it with the Vercel MCP `unpause_project` (project
+     `prj_uAixHqUVvPSKmR45PNAbYL76lAuP`, team `team_iFcsqo1kw2Wgc7471vi3ZQHJ`, slug `rupash`); the user expects it back. If
+     Vercel refuses, tell the user (the choices are Vercel Pro, about US$20 a month, or waiting) and check again the next day.
+2. **Deploy `main`:** push a commit to `main` (for example removing the "Pending since 2 Dec 2026" paragraph from `CLAUDE.md` and
+   updating this file). That push deploys everything since `833686c`.
+3. **Check:** the Vercel deployment of that commit is READY; its build log's `Database update:` line says the database is up to
+   date (no new migrations are expected); the health check answers `200`; CI and Template sync pass (`CLAUDE.md`: run
+   `scripts/template/sync.sh` by hand if Template sync did not run). The fallback's next run should log that the site is up and
+   do nothing.
+4. **Tell the user:** the site is back with the 2 Dec changes; **sign in once on the real site**, so the inactivity alert's 30-day
+   clock restarts (nobody could sign in while it was paused); the GitHub fallback and the Codespaces viewer stay as backups; the
+   codespace itself can be deleted at github.com/codespaces.
+
+**Do not remove** `while-site-down.yml` or `.devcontainer`: the user wants both kept permanently as the fallback.
+
+### 2.2 Waiting for the user's decision (do not start without it)
+
+- **A punctual fallback.** GitHub's timer runs the fallback hours late. The fix: let the database's own scheduler (pg_cron, on
+  time) start the fallback through GitHub's "Run workflow" API, as it started the bank-mail job before November. It needs one
+  GitHub fine-grained token (this repository only, *Actions: Read and write*), saved by the user in the app: Settings →
+  Connections → **Bank e-mails on time** (in the Codespace while the site is down). Then: a migration that dispatches
+  `while-site-down.yml` (inputs `job`) right after the scheduler's own calls to the site (`start_mail_job_for`, `start_daily_job`,
+  migration `20261110000100`), applied without the user running SQL. The workflow already does nothing while the site answers.
+- **Older month tabs of the Google Sheet.** Tabs synced by the app before 4 Dec (Nov 2026 and earlier) may still have the sync's
+  notes written one column too far right (column N; see 5.4). The sync never changes another month's tab, so cleaning them needs a
+  one-off run that the user agrees to.
+- **The Vercel plan.** Hobby is for personal, non-commercial use and its allowance is shared by the account's three projects.
+  Pro is the robust choice, and needed for paid client work.
+
+### 2.3 Open items from earlier work
+
+- **#140, the rules editor** (not started): bank-line classification rules as a table, a classifier step that applies them, seeded
+  from the user's answers, and an editor in the app.
+- **#152, an investigation** (paused): a repayment from a family member in the 2025–26 year has not been found in the bank lines
+  yet. Ask the user for the details before resuming; never write names or amounts into the repository or a log.
+- **The daily summary's own check** logs `net worth agrees with the summary's own reading: NO`: the e-mail uses the Home page's
+  figures, and an older calculation in the summary disagrees with them. Not caused by the December work; look into it only if
+  asked.
+
+## 3. How to check the state
+
+- **Site and deploys:** the Vercel MCP (`get_project`, `list_deployments`, `get_deployment`, build events) with the IDs in 2.1.
+  On the Hobby plan the usage figures are not available through the API: the user sees them on Vercel's **Usage** page.
+  `vercel.com` itself is not reachable from a Claude cloud session; Vercel's documentation is reachable through the Vercel MCP.
+- **Jobs and their results:** `gh run list --repo rpsj2230/family-wealth-os` and `gh run view <id> --log`. The jobs log counts,
+  dates and row numbers only, never names or amounts.
+- **The template:** `git fetch origin template && git log -1 origin/template` (its message names the `main` commit it follows).
+- **The data:** a Claude session has no direct access to the database: the service-role key and the database password live only
+  in Vercel and in GitHub's secrets. To read or write data, run a GitHub workflow that has them: *Jobs while the site is down*
+  (the jobs; and, by hand, **Google Sheet: preview / write this month**, with **find** to locate a holding in the sheet), or
+  *Daily summary email* (a test e-mail). Supabase's own API host is reachable from the session, but nothing here holds a key
+  for it except the public one in `.devcontainer/devcontainer.json`.
+
+## 4. How the system runs
+
+- **The app:** Next.js 16 on Vercel (functions in `syd1`), Supabase Postgres 17 (Sydney) with row-level security; a pnpm monorepo
+  (`apps/web`, `packages/core`, `packages/data`, `packages/ingest`, `workers`, `supabase/migrations`). The in-app **Technical
+  overview** (More tools → This system) draws it; `docs/runbooks/` explain each part.
+- **Schedules (UTC):**
+
+  | What | When | Started by |
+  |---|---|---|
+  | Bank e-mails, then fund statements | 00:20, then every 4 hours | the database (pg_cron `fwos-mail-job`) calling the site |
+  | Prices, values, then the summary e-mail | 19:53 (03:53 Singapore) | the database (`fwos-daily-job`) calling the site |
+  | The same, while the site does not answer | every 4 hours at :23, and 19:53 | GitHub (*Jobs while the site is down*) |
+  | Nightly backup | 18:30 | GitHub (*Daily database backup*) |
+  | Restore drill | 03:00 on the 5th | GitHub |
+  | CI | every push; Sundays 21:23 | GitHub |
+  | Database update | every production deploy | the Vercel build (`apps/web/scripts/db-update.mjs`) |
+
+- **GitHub workflows (eight; `CLAUDE.md`):** `ci`, `backup`, `restore-drill`, `template-sync`, `update-household`, `digest`,
+  `rates`, `while-site-down`. Secrets by name: `SUPABASE_SERVICE_ROLE_KEY`, `SMTP_USER`, `SMTP_APP_PASSWORD`,
+  `SUPABASE_DB_PASSWORD`, `HOUSEHOLD_TOKEN_<NAME>` per household (optional `HOUSEHOLDS_TOKEN`, `TEMPLATE_TOKEN`). Variables:
+  `HOUSEHOLDS`, `SUPABASE_PROJECT_REF`, `BACKUP_AGE_PUBLIC_KEY`, optional `TEMPLATE_REPO`.
+- **Vercel environment variables (names):** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+  `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_PASSWORD`, `SMTP_USER`, `SMTP_APP_PASSWORD`. No `CRON_SECRET`, so Vercel's own cron
+  calls are refused at once (they are a fallback only). Never set `SERVER_ACTIONS_ALLOWED_ORIGINS` on Vercel (Codespaces only).
+- **Template and households:** `main` → the `template` branch (Template sync, privacy-checked) → each household's own
+  repository, only through the **Update a household** button (`CLAUDE.md`, `docs/runbooks/template.md`, `DEPLOY.md` in the
+  template). At the last check (27 Nov) no household was set up yet (`HOUSEHOLDS` was empty); the variable cannot be read from a
+  Claude session, so ask the user.
+
+## 5. What was done recently (27 Nov to 7 Dec 2026)
+
+1. **The template and households** (27 Nov): the `template` branch rebuilt on every push, `empty-database.sql`, the one-way flow,
+   the **Update a household** button with a token per household in its own account, the in-app **Deployment guide**; database
+   updates on every production deploy; 45 retired workflows removed. **Technical overview** page (29 Nov, `6e1d746`).
+2. **Less server work on Vercel** (2 Dec, `833686c`, `eaadadd`), after the pause: links no longer prefetch
+   (`apps/web/components/Link.tsx`, with a lint rule, and a progress bar, `NavProgress`); the bank-mail job reads envelopes first
+   and downloads only new mail (`apps/web/lib/jobs/inbox-seen.ts`); unread statements are retried once a day or on *Check bank
+   mail now*; the fund follow-ups run only after something new came in; smaller per-request costs. **Not yet on Vercel** (2.1).
+3. **The fallback and the viewer** (2 to 4 Dec): *Jobs while the site is down* (`24cde08`, kept permanently at `6bdbd4e`, 45-minute
+   limit for slow Gmail days at `187b21a`); the Codespaces viewer (`f8b8d69`, sign-in through Codespaces tested locally).
+4. **The Google Sheet from GitHub** (4 Dec): the app's own sync runs from GitHub (`5d4aa16`; the figures are built by
+   `apps/web/lib/sheet-sync-build.ts`, shared with the app's button), with **find** to locate a holding (`663ba1c`, `919bb4a`).
+   The sync used to write its notes in column N, but in this household's sheet **Notes is column M** (a column was taken out): it
+   now finds the column headed *Notes*, and clears notes it had written in N in its own wording (`61edfab`; the log counts cells
+   by column, `62569ac`). The Dec 2026 tab was corrected: 2 notes updated in M, 22 stray notes cleared in N.
+
+## 6. Rules the user has set (with `CLAUDE.md`)
+
+- Answers formal and structured; practical; complete working code; tests and validation with every change.
+- **Privacy:** never commit the workbook, keys, passwords, PANs or real data; identifiers by their last four digits (deposit numbers
+  in full); logs and diagnostics carry counts, dates and totals only; never print a secret; the user's e-mail address is private.
+- Never ask the user to paste a password, token or key in the chat, or to upload a file; use GitHub's or Vercel's own settings, or
+  the session's secure credential form.
+- Stop a process by its exact process number; never `pkill -f`.
+- Destructive or live database changes need the user's approval first.
+- Work on `main` and push; after every push to `main` check Template sync (and CI).
+- In the app: no hard-coded numbers (Settings hold them), rupees with Indian digit grouping, works at 390 px wide and in dark mode.
+- Never push to a household's repository unless the user asks for that household; never give a household access to this one.
+- No model names in commits or pull requests.
+- The user does not want to depend on Claude for routine work: prefer buttons and automatic jobs, and say how to do things
+  without Claude.
+
+## 7. If this repository moves to another account
+
+- Vercel: reconnect the project to the new repository (Project → Settings → Git) and push once.
+- GitHub: recreate the secrets and variables of section 4 in the new repository if they did not come along.
+- The fallback workflow names the site's address and the Supabase project in its `env:`; the Deployment guide falls back to
+  `rpsj2230/family-wealth-os` when Vercel does not tell it the repository; `TEMPLATE_REPO` and the households' tokens are per
+  repository; codespaces belong to the GitHub account that opens them.

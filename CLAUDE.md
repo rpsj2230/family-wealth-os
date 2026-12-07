@@ -1,5 +1,8 @@
 # Notes for Claude sessions on this repository
 
+**Start with `docs/HANDOVER.md`:** where things stand, what is pending (including what to do when Vercel is back, expected
+31 Dec 2026) and how to check the state. Keep it up to date when something changes.
+
 ## The template branch must follow main
 
 The `template` branch is the clean copy of the app for other households: the code, `supabase/empty-database.sql` and
