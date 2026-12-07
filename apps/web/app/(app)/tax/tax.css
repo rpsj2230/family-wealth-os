@@ -419,6 +419,17 @@
 .tn-table tfoot th {
   text-align: left;
 }
+.tbl.tn-table thead th,
+.tbl.tn-table thead th.num {
+  white-space: normal;
+  vertical-align: bottom;
+}
+@media (min-width: 1000px) {
+  .tn-table td:first-child,
+  .tn-table tfoot th {
+    min-width: 200px;
+  }
+}
 .tn-exempt td {
   color: var(--muted);
 }
@@ -468,6 +479,35 @@
 }
 .tn-form {
   margin-top: 10px;
+}
+.tn-ask {
+  margin-top: 12px;
+}
+.tn-ask p {
+  margin: 0 0 8px;
+}
+.tn-ask .row {
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.tn-back {
+  margin: 0 0 10px;
+}
+.tn-checks {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.tn-checks .check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 0.86rem;
+}
+.tn-checks .check input {
+  margin-top: 3px;
+  flex: none;
 }
 .tn-bar {
   display: flex;

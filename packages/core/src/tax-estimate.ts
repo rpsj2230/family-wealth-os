@@ -10,6 +10,9 @@
  *    by its date, interest by the child's age at the end of the period. From the 18th birthday the child is a taxpayer.
  *  - A non-resident's NRE and FCNR interest is not taxed in India; everything else is. An account whose type is not recorded is
  *    counted as taxable and flagged.
+ *  - Whether a person is a non-resident is their own answer for the year ("Your details"); without one, the answer of the latest
+ *    earlier year, and failing that the "Tax residency" box in People (empty counts as non-resident). A non-resident may name the
+ *    country they live in to use its treaty with India.
  *
  * Pure: no I/O.
  */
@@ -33,7 +36,7 @@ import {
   type TaxResult,
   type TdsRates,
 } from './income-tax';
-import type { PersonTaxSettings } from './config';
+import type { PersonTaxFor, PersonTaxSettings, TaxTreaty } from './config';
 import { isLongTerm, type EquityRule, type TaxRuleSet } from './tax';
 
 export interface TaxPersonInput {
@@ -81,7 +84,9 @@ export interface TaxEstimateInput {
   people: TaxPersonInput[];
   sales: TaxSaleInput[];
   interest: TaxInterestInput[];
-  settings: (ownerId: string) => PersonTaxSettings & { entered: boolean };
+  settings: (ownerId: string) => PersonTaxFor;
+  /** treaties by country code (Settings) */
+  treaties?: Record<string, TaxTreaty>;
   tdsRates: TdsRates;
   advanceFloor: number;
   /** from the harvest planner, per person: long-term equity gains not yet booked, and losses standing on funds */
@@ -110,7 +115,13 @@ export interface PersonTax {
   ownerId: string;
   name: string;
   residency: Residency;
-  settings: PersonTaxSettings & { entered: boolean };
+  /** where the residency comes from: the person's answer for this year, an earlier year's answer, or the People page */
+  residencyFrom: 'answer' | 'earlier' | 'people';
+  /** the treaty in use (a non-resident who named the country they live in), and whether the banks deduct at its rate */
+  treaty: { code: string; name: string; interestRate: number; tdsAtTreaty: boolean } | null;
+  /** tax at source on the whole year's interest at the usual rate less the same at the treaty's rate (0 without a treaty) */
+  treatyTdsCut: number;
+  settings: PersonTaxFor;
   soFar: TaxResult;
   year: TaxResult;
   /** the whole year under the other regime, for the comparison */
@@ -214,6 +225,9 @@ export function buildTaxEstimate(i: TaxEstimateInput): TaxEstimate {
   /** who is taxed on something of this person's on that day */
   const taxedWith = (ownerId: string, day: string) =>
     minorOn(ownerId, day) ? parentOf(ownerId) : ownerId;
+  /** a person's residency for the year: their own answer first, then the People page */
+  const resOf = (id: string): Residency =>
+    i.settings(id).residency ?? residencyOf(byId.get(id)?.residency ?? null);
 
   // fund sales, each to the person taxed on it
   const sales = new Map<string, TaxSale[]>();
@@ -246,7 +260,7 @@ export function buildTaxEstimate(i: TaxEstimateInput): TaxEstimate {
     if (!(x.soFar > 0 || x.year > 0)) continue;
     const payer = taxedWith(x.ownerId, cutoff);
     if (!payer) continue;
-    const res = residencyOf(byId.get(x.ownerId)?.residency ?? null);
+    const res = resOf(x.ownerId);
     const kind = x.accountKind ?? '';
     const treatment: TaxInterestLine['treatment'] =
       res === 'resident'
@@ -287,6 +301,7 @@ export function buildTaxEstimate(i: TaxEstimateInput): TaxEstimate {
     span: 'soFar' | 'year',
     residency: Residency,
     set: PersonTaxSettings,
+    treatyRate: number | null,
   ): TaxPaid => {
     const byBank: Record<string, number> = {};
     let sav = 0;
@@ -305,6 +320,7 @@ export function buildTaxEstimate(i: TaxEstimateInput): TaxEstimate {
         },
         i.tdsRates,
         rule.cess,
+        treatyRate,
       ),
       advance: set.advancePaid,
       tdsActual: set.tdsActual,
@@ -313,12 +329,30 @@ export function buildTaxEstimate(i: TaxEstimateInput): TaxEstimate {
 
   const drafts = adults.map((p) => {
     const set = i.settings(p.id);
-    const residency = residencyOf(p.residency);
+    const residency = resOf(p.id);
+    const found = residency === 'nri' && set.treaty ? i.treaties?.[set.treaty] : undefined;
+    const treaty = found
+      ? {
+          code: set.treaty,
+          name: found.name,
+          interestRate: found.interestRate,
+          tdsAtTreaty: set.treatyTds,
+        }
+      : null;
+    const tdsRate = treaty?.tdsAtTreaty ? treaty.interestRate : null;
     const payer = {
       residency,
       regime: set.regime,
       deductions: set.deductions,
       carry: { stcl: set.carryStcl, ltcl: set.carryLtcl },
+      treaty: found
+        ? {
+            name: found.name,
+            interestRate: found.interestRate,
+            fundGainsAbroad: found.fundGainsAbroad,
+            gainsExempt: found.fundGainsAbroad && set.treatyGains,
+          }
+        : null,
     };
     const kids = [
       ...new Set(
@@ -335,9 +369,19 @@ export function buildTaxEstimate(i: TaxEstimateInput): TaxEstimate {
       withOther(incomeOf(p.id, 'soFar')),
       payer,
       rule,
-      paidOf(p.id, 'soFar', residency, set),
+      paidOf(p.id, 'soFar', residency, set, tdsRate),
     )!;
-    const yearPaid = paidOf(p.id, 'year', residency, set);
+    const yearPaid = paidOf(p.id, 'year', residency, set, tdsRate);
+    // what the banks would hold back less on this year's interest at the treaty's rate
+    const interestTds = (paid: TaxPaid) =>
+      (paid.tds.fd_interest ?? 0) + (paid.tds.savings_interest ?? 0);
+    const treatyTdsCut = treaty
+      ? Math.max(
+          0,
+          interestTds(paidOf(p.id, 'year', residency, set, null)) -
+            interestTds(paidOf(p.id, 'year', residency, set, treaty.interestRate)),
+        )
+      : 0;
     const year = computeIncomeTax(yearIncome, payer, rule, yearPaid)!;
     const otherRegime = computeIncomeTax(
       yearIncome,
@@ -361,6 +405,8 @@ export function buildTaxEstimate(i: TaxEstimateInput): TaxEstimate {
       payer,
       set,
       residency,
+      treaty,
+      treatyTdsCut,
       soFar,
       year,
       otherRegime,
@@ -398,6 +444,9 @@ export function buildTaxEstimate(i: TaxEstimateInput): TaxEstimate {
       ownerId: d.p.id,
       name: d.p.name,
       residency: d.residency,
+      residencyFrom: d.set.residencyAsked ? 'answer' : d.set.residency ? 'earlier' : 'people',
+      treaty: d.treaty,
+      treatyTdsCut: d.treatyTdsCut,
       settings: d.set,
       soFar: d.soFar,
       year: d.year,
@@ -423,6 +472,14 @@ export function buildTaxEstimate(i: TaxEstimateInput): TaxEstimate {
         children: minorsNow
           .filter((m) => m.parentId === d.p.id)
           .map((m) => ({ name: m.name, adultOn: m.adultOn })),
+        treaty: d.treaty
+          ? {
+              name: d.treaty.name,
+              rate: d.treaty.interestRate,
+              tdsAtTreaty: d.treaty.tdsAtTreaty,
+              tdsCut: d.treatyTdsCut,
+            }
+          : null,
       }),
       sales: d.mineSales,
       interest: d.mineInterest,

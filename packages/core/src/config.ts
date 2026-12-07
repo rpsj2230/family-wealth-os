@@ -310,6 +310,8 @@ export interface AppConfig {
     years: Record<string, IncomeYearOverride>;
     /** each person's own details for a year, keyed "<financial year>:<person id>" */
     people: Record<string, PersonTaxSettings>;
+    /** tax treaties a non-resident can use, by the two-letter code of the country they live in */
+    treaties: Record<string, TaxTreaty>;
   };
   liquidity: {
     /** kinds of money the "I need money" planner may use, in your order of preference (a kind left out is never used) */
@@ -669,6 +671,9 @@ export const DEFAULT_CONFIG: AppConfig = {
     advanceTaxFloor: 10_000,
     years: {},
     people: {},
+    // India–Singapore: Article 11(2)(b), 15% of the gross interest; Article 13(5), gains on property other than shares and land
+    // are taxed only where the seller lives (fund units are not shares: Mumbai tribunal, 2025; not settled by a higher court)
+    treaties: { SG: { name: 'Singapore', interestRate: 0.15, fundGainsAbroad: true } },
   },
   liquidity: {
     order: [
@@ -1265,6 +1270,7 @@ export function configFromJson(raw: unknown): AppConfig {
       advanceTaxFloor: num(itx.advanceTaxFloor, d.incomeTax.advanceTaxFloor, 0, 1e9),
       years: incomeYearsFrom(itx.years),
       people: peopleTaxFrom(itx.people),
+      treaties: treatiesFrom(itx.treaties, d.incomeTax.treaties),
     },
     liquidity: {
       order: Array.isArray(liq.order)
@@ -1527,7 +1533,49 @@ export interface IncomeYearOverride {
 }
 
 /** One person's details for one financial year. */
+/** What a tax treaty changes for a non-resident who lives in that country. */
+export interface TaxTreaty {
+  name: string;
+  /** the most India may tax interest at, on the gross amount, with no surcharge or cess on top */
+  interestRate: number;
+  /** the treaty's reading that gains on fund units are taxed only where the seller lives (a claim, never applied unasked) */
+  fundGainsAbroad: boolean;
+}
+
+/** The treaties saved in Settings over the built-in ones: a rate typed in replaces the built-in one, country by country. */
+export function treatiesFrom(
+  raw: unknown,
+  builtIn: Record<string, TaxTreaty>,
+): Record<string, TaxTreaty> {
+  const out: Record<string, TaxTreaty> = { ...builtIn };
+  for (const [code, v] of Object.entries(obj(raw))) {
+    if (!/^[A-Z]{2}$/.test(code)) continue;
+    const o = obj(v);
+    const base = builtIn[code];
+    const name =
+      typeof o.name === 'string' && o.name.trim() ? o.name.trim().slice(0, 60) : base?.name;
+    if (!name) continue;
+    out[code] = {
+      name,
+      interestRate: num(o.interestRate, base?.interestRate ?? 0.15, 0, 0.6),
+      fundGainsAbroad:
+        typeof o.fundGainsAbroad === 'boolean'
+          ? o.fundGainsAbroad
+          : (base?.fundGainsAbroad ?? false),
+    };
+  }
+  return out;
+}
+
 export interface PersonTaxSettings {
+  /** the person's answer for this year: a non-resident or a resident; null = not answered (taken from People) */
+  residency: 'nri' | 'resident' | null;
+  /** the country the person lives in, when its treaty with India is used ('' = none) */
+  treaty: string;
+  /** the banks hold the tax residency certificate and the treaty form, so they deduct at the treaty rate */
+  treatyTds: boolean;
+  /** the person claims that gains on fund units are not taxed in India under the treaty */
+  treatyGains: boolean;
   regime: 'new' | 'old';
   /** other taxable income in India in the year (rent, salary, dividends) */
   otherIncome: number;
@@ -1609,6 +1657,10 @@ export function peopleTaxFrom(raw: unknown): Record<string, PersonTaxSettings> {
     if (!/^\d{4}-\d{2}:[0-9a-zA-Z-]{1,64}$/.test(key)) continue;
     const o = obj(v);
     out[key] = {
+      residency: o.residency === 'nri' || o.residency === 'resident' ? o.residency : null,
+      treaty: typeof o.treaty === 'string' && /^[A-Z]{2}$/.test(o.treaty) ? o.treaty : '',
+      treatyTds: o.treatyTds === true,
+      treatyGains: o.treatyGains === true,
       regime: o.regime === 'old' ? 'old' : 'new',
       otherIncome: num(o.otherIncome, 0, 0, 1e12),
       deductions: num(o.deductions, 0, 0, 1e12),
@@ -1624,24 +1676,38 @@ export function peopleTaxFrom(raw: unknown): Record<string, PersonTaxSettings> {
   return out;
 }
 
+/** A person's details as used for a year: `entered` = saved for this year; `residencyAsked` = residency answered for it. */
+export type PersonTaxFor = PersonTaxSettings & { entered: boolean; residencyAsked: boolean };
+
 /**
- * A person's details for a year. Without an entry for that year, the regime, other income and deductions of the latest earlier
- * year are kept (they rarely change), while what was paid and the losses brought forward start at nothing.
+ * A person's details for a year. Without an entry for that year, the regime, other income, deductions, residency and treaty of
+ * the latest earlier year are kept (they rarely change), while what was paid and the losses brought forward start at nothing.
+ * `residencyAsked` says whether the person answered the residency question for this very year.
  */
 export function personTaxFor(
   people: Record<string, PersonTaxSettings>,
   fy: string,
   ownerId: string,
   defaultOtherIncome = 0,
-): PersonTaxSettings & { entered: boolean } {
+): PersonTaxFor {
   const exact = people[`${fy}:${ownerId}`];
-  if (exact) return { ...exact, entered: true };
   const earlier = Object.keys(people)
     .filter((k) => k.endsWith(`:${ownerId}`) && k.slice(0, 7) < fy)
     .sort()
     .pop();
   const base = earlier ? people[earlier]! : null;
+  if (exact)
+    return {
+      ...exact,
+      residency: exact.residency ?? base?.residency ?? null,
+      entered: true,
+      residencyAsked: exact.residency !== null,
+    };
   return {
+    residency: base?.residency ?? null,
+    treaty: base?.treaty ?? '',
+    treatyTds: base?.treatyTds ?? false,
+    treatyGains: base?.treatyGains ?? false,
     regime: base?.regime ?? 'new',
     otherIncome: base?.otherIncome ?? defaultOtherIncome,
     deductions: base?.deductions ?? 0,
@@ -1650,6 +1716,7 @@ export function personTaxFor(
     carryStcl: 0,
     carryLtcl: 0,
     entered: false,
+    residencyAsked: false,
   };
 }
 

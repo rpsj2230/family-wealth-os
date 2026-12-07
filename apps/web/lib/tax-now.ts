@@ -8,6 +8,7 @@ import {
   formatInr,
   shortDate,
   type Advice,
+  type AppConfig,
   type GainBuckets,
   type PersonTax,
   type ReportTable,
@@ -44,8 +45,22 @@ export const LINE_ORDER: TaxLineKey[] = [
   'other_income',
 ];
 
-/** How a line is taxed, in a few words. */
-export function lineHow(l: TaxLine, rule: TaxRuleSet): string {
+/** The treaties in Settings as the choices of the "Your details" form. */
+export const treatyChoices = (treaties: AppConfig['incomeTax']['treaties']) =>
+  Object.entries(treaties)
+    .map(([code, t]) => ({
+      code,
+      name: t.name,
+      interestRate: t.interestRate,
+      fundGainsAbroad: t.fundGainsAbroad,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+/** How a line is taxed, in a few words. `treaty` names the country whose treaty decided the line. */
+export function lineHow(l: TaxLine, rule: TaxRuleSet, treaty: string | null = null): string {
+  const under = treaty ? `${treaty} treaty` : 'tax treaty';
+  if (l.treaty === 'exempt') return `not taxed in India: ${under}, as claimed`;
+  if (l.treaty === 'rate') return `${pct(l.rate ?? 0)} of the gross amount: ${under}`;
   if (l.key === 'equity_ltcg')
     return `${pct(l.rate ?? 0)} above the first ${inr(rule.equity.ltcgExemption)} a year`;
   if (l.rate !== null) return `${pct(l.rate)} flat`;
@@ -139,7 +154,22 @@ export function adviceWords(
     case 'treaty':
       return w(
         'A tax treaty can lower what the bank deducts',
-        `About ${amount} is deducted from NRO interest this year. If the country you live in has a tax treaty with India, giving each bank your tax residency certificate and the treaty form (Form 41, earlier Form 10F) lets it deduct at the treaty rate, so less is held back until the refund.`,
+        `About ${amount} is deducted from NRO interest this year. If the country you live in has a tax treaty with India, the bank can deduct at the treaty’s rate, so less is held back until the refund. Name the country under “Your details” to see what it changes.`,
+      );
+    case 'treaty_tds':
+      return w(
+        `Give your banks the ${a.name} treaty papers: about ${amount} less is held back`,
+        `Your banks deduct tax from NRO interest at the usual non-resident rate. Under the India–${a.name} treaty the most they may deduct is ${pct(a.rate ?? 0)} of the interest, with no cess on top, which is about ${amount} less on this year’s interest. Each bank needs your tax residency certificate from ${a.name} for the year, the treaty form (Form 10F, filed on the income-tax website; it carries a new number under the new Act) and its own declaration. The tax for the year does not change: less is deducted, so less has to come back as a refund. Tick the box under “Your details” once the banks have the papers.`,
+      );
+    case 'treaty_gains':
+      return w(
+        `The ${a.name} treaty may take fund gains out of Indian tax`,
+        `The treaty taxes gains on property other than shares and land only in the country you live in, and units of a mutual fund are not shares. A tribunal accepted this for a Singapore resident in 2025 (Mumbai); a higher court has not ruled and the tax department can still dispute it. Claimed, it would take about ${amount} off this year’s tax; the fund house still deducts tax on each sale, which then comes back as a refund. It needs the tax residency certificate and the treaty form with the return. Ask a tax adviser first; to see the figures that way, tick the claim under “Your details”.`,
+      );
+    case 'treaty_interest':
+      return w(
+        `Interest is taxed at the ${a.name} treaty’s ${pct(a.rate ?? 0)}`,
+        `On ${amount} of interest this year the treaty’s flat rate costs less than the slabs, so the figures use it. In the return the interest is shown as income taxed at a treaty rate, with the country, the article and the tax residency certificate.`,
       );
     case 'form15':
       return w(
@@ -244,7 +274,7 @@ export function taxReturnTables(
   const computation: ReportTable = {
     id: 'computation',
     title: `Computation ${e.fy}`,
-    note: `${p.name}, ${p.residency === 'nri' ? 'non-resident' : 'resident'}, ${r.regime} regime. An estimate from this app's records${e.partialYear ? ', with interest run to 31 March and the sales made so far' : ''}. Check every figure against the bank certificates and Form 26AS before filing.`,
+    note: `${p.name}, ${p.residency === 'nri' ? 'non-resident' : 'resident'}${p.treaty ? ` living in ${p.treaty.name} (treaty with India)` : ''}, ${r.regime} regime. An estimate from this app's records${e.partialYear ? ', with interest run to 31 March and the sales made so far' : ''}. Check every figure against the bank certificates and Form 26AS before filing.`,
     columns: two,
     rows: [
       {
@@ -282,6 +312,35 @@ export function taxReturnTables(
         where: 'Schedule CFL',
         amount: money(r.lossCarried.ltcl),
       },
+      ...(r.treaty?.interestAtTreaty
+        ? [
+            {
+              item: `Interest taxed at the ${r.treaty.name} treaty rate (${pct(r.treaty.interestRate)} of the gross amount)`,
+              where:
+                'Schedule OS: income chargeable at a treaty rate (country, article, rate, tax residency certificate); Schedule SI',
+              amount: money(line('fd_interest').income + line('savings_interest').income),
+            },
+          ]
+        : []),
+      ...(r.treaty?.gainsExempt
+        ? [
+            {
+              item: `Fund gains claimed as not taxable in India under the ${r.treaty.name} treaty`,
+              where:
+                'Schedule CG: the rows for gains not chargeable to tax in India under a treaty (with the tax residency certificate)',
+              amount: money(BUCKETS.reduce((a, b) => a + sumBucket(b).gain, 0)),
+            },
+          ]
+        : []),
+      ...(r.treaty
+        ? [
+            {
+              item: `Tax the ${r.treaty.name} treaty takes off this year`,
+              where: 'For information (tax under the Act alone, less the tax above)',
+              amount: money(r.treaty.saving),
+            },
+          ]
+        : []),
       { item: 'Income taxed at slab rates', where: 'Part B-TI', amount: money(r.slabIncome) },
       { item: 'Total income', where: 'Part B-TI', amount: money(r.totalIncome) },
       { item: 'Rebate', where: 'Part B-TTI', amount: money(r.rebate) },
@@ -408,16 +467,25 @@ export function taxReturnTables(
       { key: 'head', label: 'Head of income', kind: 'text' },
       { key: 'income', label: 'Income (₹)', kind: 'money' },
       { key: 'tds', label: 'Tax deducted, estimate (₹)', kind: 'money' },
+      { key: 'tax', label: 'Tax due on it (₹)', kind: 'money' },
+      { key: 'back', label: 'Comes back; a minus is still to pay (₹)', kind: 'money' },
     ],
     rows: r.lines
-      .filter((l) => l.tds >= 0.5)
+      .filter((l) => l.tds >= 0.5 || l.tax >= 0.5)
       .map((l) => ({
         from: LINE_LABEL[l.key].label,
         head: l.key.endsWith('interest') ? 'Other sources' : 'Capital gains',
         income: money(l.income),
         tds: money(l.tds),
+        tax: money(l.tax),
+        back: money(l.tds - l.tax),
       })),
-    total: { from: 'Total used in the computation', tds: money(r.tds) },
+    total: {
+      from: 'Total used in the computation',
+      tds: money(r.tds),
+      tax: money(r.tax),
+      back: money(r.tds + r.advance - r.tax),
+    },
   };
 
   const sales: ReportTable = {

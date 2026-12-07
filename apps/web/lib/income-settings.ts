@@ -35,5 +35,8 @@ export function tdsValues(config: AppConfig): TdsValues {
     residentInterestTds: pc(itx.residentInterestTds),
     residentInterestTdsFloor: itx.residentInterestTdsFloor,
     advanceTaxFloor: itx.advanceTaxFloor,
+    treaties: Object.entries(itx.treaties)
+      .map(([code, t]) => ({ code, name: t.name, interestRate: pc(t.interestRate) }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
   };
 }

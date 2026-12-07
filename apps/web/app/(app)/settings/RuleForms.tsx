@@ -497,6 +497,8 @@ export interface TdsValues {
   residentInterestTds: number;
   residentInterestTdsFloor: number;
   advanceTaxFloor: number;
+  /** tax treaties: the most India may tax a non-resident's interest at, by the country they live in (per cent) */
+  treaties: { code: string; name: string; interestRate: number }[];
 }
 
 /** The usual rates of tax deducted at source: used to estimate what has already been paid until Form 26AS says so. */
@@ -544,6 +546,21 @@ export function TdsForm({ v, ratesHref }: { v: TdsValues; ratesHref: string }) {
         >
           <input name="advanceTaxFloor" inputMode="numeric" defaultValue={v.advanceTaxFloor} />
         </Field>
+        {v.treaties.map((t) => (
+          <Field
+            key={t.code}
+            label={`Treaty with ${t.name}: interest`}
+            unit="%"
+            hint="Of the gross interest, no cess on top. Used for a non-resident who names this country on the Tax page."
+          >
+            <input
+              name={`treaty_${t.code}`}
+              inputMode="decimal"
+              defaultValue={t.interestRate}
+              aria-label={`Treaty with ${t.name}: rate on interest`}
+            />
+          </Field>
+        ))}
       </div>
       <SaveRow label="Save" pending={pending} res={res} />
     </form>

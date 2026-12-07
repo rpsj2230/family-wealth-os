@@ -41,7 +41,8 @@ const money = (f: FormData, k: string): number | null | 'bad' => {
 };
 
 /**
- * One person's tax details for one financial year (regime, other income, deductions, tax already paid, losses brought forward).
+ * One person's tax details for one financial year (non-resident or resident, the treaty used, regime, other income, deductions,
+ * tax already paid, losses brought forward).
  * They live in the household's settings, beside the other numbers, and change that person's figures only.
  */
 export async function savePersonTax(
@@ -63,7 +64,14 @@ export async function savePersonTax(
     if (x === 'bad') return { ok: false, message: 'Amounts are plain numbers, zero or more.' };
     v[n] = x;
   }
+  const residency = f.get('residency');
+  const treaty = String(f.get('treaty') ?? '');
   const entry = {
+    // the yearly answer: a non-resident or a resident; left out of the form = not answered
+    residency: residency === 'nri' || residency === 'resident' ? residency : null,
+    treaty: /^[A-Z]{2}$/.test(treaty) ? treaty : '',
+    treatyTds: f.get('treatyTds') === 'on',
+    treatyGains: f.get('treatyGains') === 'on',
     regime: f.get('regime') === 'old' ? 'old' : 'new',
     otherIncome: v.otherIncome ?? 0,
     deductions: v.deductions ?? 0,

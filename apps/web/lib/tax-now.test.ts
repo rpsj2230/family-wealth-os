@@ -16,10 +16,25 @@ import {
   longTermLines,
   shownLines,
   taxReturnTables,
+  treatyChoices,
 } from './tax-now';
 
 const rule = RULES.find((r) => r.fy === '2026-27')!;
-const estimate = () =>
+const details = (o: Record<string, unknown>) => ({
+  residency: 'nri' as const,
+  treaty: 'SG',
+  treatyTds: false,
+  treatyGains: false,
+  regime: 'new' as const,
+  otherIncome: 0,
+  deductions: 0,
+  advancePaid: 0,
+  tdsActual: null,
+  carryStcl: 0,
+  carryLtcl: 0,
+  ...o,
+});
+const estimate = (own: Record<string, unknown> | null = null) =>
   buildTaxEstimate({
     fy: '2026-27',
     today: '2026-12-07',
@@ -108,7 +123,9 @@ const estimate = () =>
         year: 13_000,
       },
     ],
-    settings: (id) => personTaxFor({}, '2026-27', id),
+    settings: (id) =>
+      personTaxFor(own ? ({ '2026-27:a': details(own) } as never) : {}, '2026-27', id),
+    treaties: DEFAULT_CONFIG.incomeTax.treaties,
     tdsRates: {
       nriInterest: DEFAULT_CONFIG.rates.nroTaxRate,
       nriStcg: DEFAULT_CONFIG.incomeTax.nriStcgTds,
@@ -255,5 +272,65 @@ describe('the sheets for the return', () => {
     expect(out.csv.trim().split('\r\n')[1]).toBe(
       'AE,INNOTREQUIRD,CONSOLIDATED,0,0,280000,180000,180000,0,0,0,0,180000,100000',
     );
+  });
+});
+
+describe('the Singapore treaty in words and in the working paper', () => {
+  const ctx = { rule, fyEnd: '2027-03-31', nri: true };
+  it('names the treaty where it decides a line, and offers the choices from Settings', () => {
+    const p = estimate({ treatyGains: true }).people[0]!;
+    const of = (k: string) => p.soFar.lines.find((l) => l.key === k)!;
+    expect(lineHow(of('equity_stcg'), rule, 'Singapore')).toBe(
+      'not taxed in India: Singapore treaty, as claimed',
+    );
+    expect(lineHow({ ...of('fd_interest'), treaty: 'rate', rate: 0.15 }, rule, 'Singapore')).toBe(
+      '15% of the gross amount: Singapore treaty',
+    );
+    expect(treatyChoices(DEFAULT_CONFIG.incomeTax.treaties)).toEqual([
+      { code: 'SG', name: 'Singapore', interestRate: 0.15, fundGainsAbroad: true },
+    ]);
+  });
+  it('says what the papers at the bank and the claim on fund gains are worth', () => {
+    const p = estimate({}).people[0]!;
+    const tds = adviceWords(
+      p.advice.find((a) => a.key === 'treaty_tds')!,
+      ctx,
+    );
+    expect(tds.title).toMatch(/^Give your banks the Singapore treaty papers: about ₹[\d,]+ less/);
+    expect(tds.text).toContain('15%');
+    expect(tds.text).toContain('tax residency certificate');
+    expect(tds.saving).toBeNull();
+    const gains = adviceWords(
+      p.advice.find((a) => a.key === 'treaty_gains')!,
+      ctx,
+    );
+    expect(gains.title).toBe('The Singapore treaty may take fund gains out of Indian tax');
+    expect(gains.text).toContain('Ask a tax adviser first');
+    expect(gains.saving).toMatch(/^about ₹/);
+    // with no country named, the general line points at "Your details"
+    const none = estimate().people[0]!;
+    expect(
+      adviceWords(
+        none.advice.find((a) => a.key === 'treaty')!,
+        ctx,
+      ).text,
+    ).toContain('Your details');
+  });
+  it('puts the claim, and what comes back source by source, into the working paper', () => {
+    const e = estimate({ treatyGains: true, treatyTds: true });
+    const p = e.people[0]!;
+    const tables = taxReturnTables(p, e, rule, { a: 'A', c: 'C' });
+    const comp = tables.find((t) => t.id === 'computation')!;
+    expect(comp.note).toContain('living in Singapore');
+    expect(
+      comp.rows.find((r) => String(r.item).startsWith('Fund gains claimed as not taxable')),
+    ).toBeDefined();
+    const tds = tables.find((t) => t.id === 'tds')!;
+    expect(tds.columns.map((c) => c.key)).toEqual(['from', 'head', 'income', 'tds', 'tax', 'back']);
+    // gains are not taxed, so everything the fund houses deducted comes back
+    const st = tds.rows.find((r) => String(r.from).startsWith('Equity funds sold within'))!;
+    expect(st.tax).toBe(0);
+    expect(st.back).toBe(st.tds);
+    expect(Number(tds.total!.back)).toBeCloseTo(p.year.tds - p.year.tax, 0);
   });
 });

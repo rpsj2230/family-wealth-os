@@ -253,6 +253,7 @@ test.describe('Settings (public sample)', () => {
     // the income-tax slabs of the year sit under its fund rules, with what is deducted at source
     await expect(page.getByRole('heading', { name: 'Income-tax slabs, 2026-27' })).toBeVisible();
     await expect(page.getByText('Built-in slabs').first()).toBeVisible();
+    await expect(page.getByLabel('Treaty with Singapore: rate on interest')).toHaveValue('15');
     await page.getByText('Other years (1)').click();
     await expect(page.getByRole('heading', { name: 'Financial year 2025-26' })).toBeVisible();
     await expect(page.getByText('Entered by you and checked')).toBeVisible();
