@@ -28,7 +28,10 @@ export function fakeDb(
     private conflict: { cols: string[]; ignore: boolean } | null = null;
     private payload: unknown;
     constructor(private readonly table: string) {}
+    /** after an insert, update or delete: return the rows it wrote (as `.select()` does there) */
+    private returning = false;
     select() {
+      if (this.op !== 'select') this.returning = true;
       return this;
     }
     insert(v: Row | Row[]) {
@@ -90,7 +93,10 @@ export function fakeDb(
       this.filters.push((r) => (r[col] ?? null) === val);
       return this;
     }
-    order() {
+    private sorts: { col: string; asc: boolean }[] = [];
+    /** sorted as the database sorts (several calls: the first decides, the next break ties) */
+    order(col: string, o: { ascending?: boolean } = {}) {
+      this.sorts.push({ col, asc: o.ascending !== false });
       return this;
     }
     limit(n: number) {
@@ -128,16 +134,25 @@ export function fakeDb(
         return { data: made, error: null };
       }
       if (this.op === 'update') {
-        for (const r of hit()) Object.assign(r, this.payload as Row);
-        return { data: null, error: null };
+        const changed = hit();
+        for (const r of changed) Object.assign(r, this.payload as Row);
+        return { data: this.returning ? changed.map((r) => ({ ...r })) : null, error: null };
       }
       if (this.op === 'delete') {
         const gone = new Set(hit());
         tables[this.table] = t.filter((r) => !gone.has(r));
         return { data: [...gone], error: null };
       }
+      const cmp = (a: Row, b: Row) => {
+        for (const s of this.sorts) {
+          const x = a[s.col] as string | number;
+          const y = b[s.col] as string | number;
+          if (x !== y) return (x < y ? -1 : 1) * (s.asc ? 1 : -1);
+        }
+        return 0;
+      };
       return {
-        data: hit()
+        data: (this.sorts.length ? hit().sort(cmp) : hit())
           .slice(this.skip, this.skip + this.cap)
           .map((r) => ({ ...r })),
         error: null,

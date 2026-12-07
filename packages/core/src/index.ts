@@ -149,3 +149,4 @@ export * from './fund-change-words';
 export * from './collections';
 export * from './sale-money';
 export * from './folio-holdings';
+export * from './fund-purchase';
