@@ -8,6 +8,7 @@ import {
   MANUAL_TXN_NOTE,
   PENDING_PRICE_PREFIX,
   pendingPriceDay,
+  pendingPriceNote,
   pricedPurchase,
 } from '@fwos/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -111,6 +112,82 @@ async function priceThatSets(
   return on ? { nav: Number(on.nav), date: on.nav_date } : null;
 }
 
+/**
+ * The price a purchase typed in is recorded at, when neither its units nor its price were given. `priceDay` is the day whose price the
+ * fund house allots at: the payment day, or a later one the person names. When that price is on file (or the next one after a
+ * holiday), it is final. While it is not out yet, the purchase is recorded at the latest price on file and `pendingFor` names the day
+ * it waits for: the morning price job then sets its units (pricePendingPurchases). Null when the fund has no code or no price at all.
+ */
+export async function purchasePrice(
+  db: SupabaseClient,
+  assetId: string,
+  priceDay: string,
+  gapDays: number,
+  today: string,
+): Promise<{ nav: number; date: string; pendingFor: string | null } | null> {
+  if (!DATE.test(priceDay) || !DATE.test(today)) return null;
+  const pos = await db
+    .from('mf_positions')
+    .select('amfi_code')
+    .eq('asset_id', assetId)
+    .maybeSingle();
+  const code = (pos.data as { amfi_code?: string | null } | null)?.amfi_code;
+  if (!code) return null;
+  const set = await priceThatSets(db, code, priceDay, gapDays, today);
+  if (set) return { ...set, pendingFor: null };
+  if (today > shift(priceDay, gapDays)) return null;
+  const latest = await latestPrice(db, code, today);
+  return latest ? { ...latest, pendingFor: priceDay } : null;
+}
+
+/**
+ * Whether the app must say what a fund holds before its first line is typed in: the fund has no unit count and no statement or
+ * hand-entered line, so its units are the ones rebuilt from its plan, which only the app knows (the database function takes them as
+ * `held` and keeps them as the line's opening balance).
+ */
+export async function needsHeldUnits(db: SupabaseClient, assetId: string): Promise<boolean> {
+  const pos = await db.from('mf_positions').select('units').eq('asset_id', assetId).maybeSingle();
+  const units = (pos.data as { units?: number | string | null } | null)?.units;
+  if (!pos.data || (units !== null && units !== undefined)) return false;
+  const lines = await db
+    .from('mf_transactions')
+    .select('id, source')
+    .eq('asset_id', assetId)
+    .is('superseded_on', null);
+  return !((lines.data ?? []) as { source: string }[]).some(
+    (l) => l.source !== 'estimate' && l.source !== 'bank',
+  );
+}
+
+/**
+ * Marks the purchase just typed in as waiting for the price of `priceDay`, for a database whose add_fund_transaction does not take the
+ * price day yet (it answers with no line id): the newest line entered by hand for that fund, day and amount. True when a line was marked.
+ */
+export async function markPendingPurchase(
+  db: SupabaseClient,
+  line: { assetId: string; date: string; amount: number; priceDay: string },
+): Promise<boolean> {
+  const found = await db
+    .from('mf_transactions')
+    .select('id, created_at')
+    .eq('asset_id', line.assetId)
+    .eq('txn_on', line.date)
+    .eq('source', 'manual')
+    .eq('description', MANUAL_TXN_NOTE)
+    .eq('amount', line.amount)
+    .is('superseded_on', null)
+    .order('created_at', { ascending: false })
+    .limit(1);
+  const id = ((found.data ?? []) as { id: string }[])[0]?.id;
+  if (!id) return false;
+  const up = await db
+    .from('mf_transactions')
+    .update({ description: pendingPriceNote(line.priceDay) })
+    .eq('id', id)
+    .select('id');
+  return !up.error && (up.data ?? []).length > 0;
+}
+
 export interface PendingPriceReport {
   /** purchases waiting for their day's price before this run */
   waiting: number;
@@ -126,6 +203,8 @@ interface Waiting {
   kind: string;
   amount: number | string;
   units: number | string;
+  /** the units held after the line, on a fund's first line (it carries what was held before it) */
+  balance_units: number | string | null;
   description: string;
 }
 
@@ -140,7 +219,7 @@ export async function pricePendingPurchases(
 ): Promise<PendingPriceReport> {
   let q = db
     .from('mf_transactions')
-    .select('id, household_id, asset_id, txn_on, kind, amount, units, description')
+    .select('id, household_id, asset_id, txn_on, kind, amount, units, balance_units, description')
     .eq('source', 'manual')
     .is('superseded_on', null)
     .like('description', `${PENDING_PRICE_PREFIX}%`);
@@ -195,7 +274,19 @@ export async function pricePendingPurchases(
     // only while the line still waits (the mark is part of the match), so a second run never prices it twice
     const up = await db
       .from('mf_transactions')
-      .update({ units: plan.units, nav: price.nav, description: MANUAL_TXN_NOTE })
+      .update({
+        units: plan.units,
+        nav: price.nav,
+        description: MANUAL_TXN_NOTE,
+        // a first line keeps the units held before it: its balance moves with its own units
+        ...(l.balance_units === null || l.balance_units === undefined
+          ? {}
+          : {
+              balance_units:
+                Math.round((Number(l.balance_units) + plan.units - Number(l.units)) * 10_000) /
+                10_000,
+            }),
+      })
       .eq('id', l.id)
       .eq('description', l.description)
       .select('id');

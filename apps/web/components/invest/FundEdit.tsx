@@ -12,7 +12,7 @@ import {
   useTransition,
   type ReactNode,
 } from 'react';
-import { formatInr, type PersonStyle } from '@fwos/core';
+import { BUY_KINDS, formatInr, type PersonStyle } from '@fwos/core';
 import {
   buildAddFund,
   buildFundSave,
@@ -22,6 +22,7 @@ import {
   savedMessage,
   SELL_KINDS,
   TXN_KINDS,
+  txnToSend,
   typed,
   type AddFundDraft,
   type AddFundPayload,
@@ -1225,6 +1226,14 @@ function TxnPanel({
     amountNow !== null && navNow !== null && d.units === ''
       ? Math.round((amountNow / navNow) * 10_000) / 10_000
       : null;
+  // a purchase at a price the panel filled in from an earlier day than its price day: recorded now, priced when that day's is out
+  const waits =
+    BUY_KINDS.has(d.kind) &&
+    d.units === '' &&
+    !!live?.navDate &&
+    live.nav !== null &&
+    d.nav === String(live.nav) &&
+    live.navDate < (d.priceOn || d.date);
   const submit = () =>
     run(async () => {
       if (!r.values) return;
@@ -1232,7 +1241,7 @@ function TxnPanel({
         setResult({ ok: true, message: 'This is a sample: nothing is saved.' });
         return;
       }
-      const res = await add(r.values);
+      const res = await add(txnToSend(r.values, navTyped.current));
       setResult(res);
       if (res.ok) {
         navTyped.current = false;
@@ -1290,6 +1299,17 @@ function TxnPanel({
                 ))}
               </select>
             </label>
+            {BUY_KINDS.has(d.kind) && (
+              <label className="qe-f qe-wide" data-testid="txn-priceon">
+                <span>Price day, if later (a payment after the cut-off)</span>
+                <input
+                  type="date"
+                  min={d.date}
+                  value={d.priceOn ?? ''}
+                  onChange={(e) => set({ priceOn: e.target.value })}
+                />
+              </label>
+            )}
             <label className="qe-f">
               <span>Amount (₹)</span>
               <input
@@ -1319,6 +1339,8 @@ function TxnPanel({
                     : ''}
                 {worked !== null &&
                   ` At this price ₹${amountNow!.toLocaleString('en-IN')} buys about ${worked.toLocaleString('en-IN', { maximumFractionDigits: 4 })} units.`}
+                {waits &&
+                  ` A purchase takes the price of ${d.priceOn || d.date}, or the next one after a weekend or holiday. If it is not out yet, the purchase is recorded now at this price and its units are corrected by themselves once it is published.`}
               </p>
             )}
             <label className="qe-f qe-wide">

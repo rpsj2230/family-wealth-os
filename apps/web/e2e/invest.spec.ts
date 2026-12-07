@@ -450,7 +450,19 @@ test.describe('Investments (public sample)', () => {
     // a Sunday has no price: the last day before it is used, and the note says so
     await txn.getByLabel('Date').fill('2026-10-25');
     await expect(txn.getByTestId('txn-navnote')).toContainText('last day on or before 2026-10-25');
+    // a purchase whose day has no price yet is recorded now and priced when it is out; so is one that names a later price day
+    await expect(txn.getByTestId('txn-navnote')).toContainText('If it is not out yet');
+    await txn.getByLabel('Date').fill('2026-10-26');
+    await expect(txn.getByTestId('txn-navnote')).not.toContainText('If it is not out yet');
+    await txn.getByLabel(/Price day/).fill('2026-10-27');
+    await expect(txn.getByTestId('txn-navnote')).toContainText(
+      'A purchase takes the price of 2026-10-27',
+    );
+    // a sale has no price day
+    await txn.getByLabel('Type').selectOption('redeem');
+    await expect(txn.getByLabel(/Price day/)).toHaveCount(0);
     await txn.getByLabel('Type').selectOption('sip');
+    await txn.getByLabel('Date').fill('2026-10-25');
     await txn
       .getByLabel(/Amount/)
       .first()

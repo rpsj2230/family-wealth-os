@@ -1,4 +1,4 @@
-import type { SipSeen } from '@fwos/core';
+import { BUY_KINDS, type SipSeen } from '@fwos/core';
 import {
   checkGoalShares,
   goalDrafts,
@@ -361,6 +361,8 @@ export interface TxnDraft {
   nav: string;
   /** a sale of every unit held on the date: the fund is closed and its SIP stopped from that day */
   all?: boolean;
+  /** a purchase only: the day whose price the fund house allots at, when it is later than the date (empty = the date itself) */
+  priceOn?: string;
 }
 
 /** Kinds that take units out of a fund. */
@@ -394,6 +396,10 @@ export function buildTxn(
   const nav = typed(d.nav);
   if (Number.isNaN(units) || (units !== null && units <= 0)) problems.push('units');
   if (Number.isNaN(nav) || (nav !== null && nav <= 0)) problems.push('the price per unit');
+  // a price day is for a purchase whose price is that of a later day than the payment (after the cut-off, before a holiday)
+  const priceOn = BUY_KINDS.has(d.kind) ? (d.priceOn ?? '').trim() : '';
+  if (priceOn !== '' && (!ISO.test(priceOn) || priceOn < d.date))
+    problems.push('the price day (the date or a later day)');
   // neither units nor a price: the fund's published price for the day is used (the server looks it up)
   if (problems.length > 0) return { problems, values: null };
   return {
@@ -406,6 +412,20 @@ export function buildTxn(
       units: units === null ? '' : String(units),
       nav: nav === null ? '' : String(nav),
       ...(all ? { all: '1' } : {}),
+      ...(priceOn !== '' ? { price_on: priceOn } : {}),
     },
   };
+}
+
+/**
+ * What the panel sends. A price the panel filled in for a purchase (not typed by the person) is left out, with no units typed either:
+ * the server then takes the price of the purchase's price day, or, while that one is not out, records the purchase at the latest price
+ * and lets the morning job set its units. A price or units the person typed are their own and are sent as they are.
+ */
+export function txnToSend(
+  values: Record<string, string>,
+  priceTyped: boolean,
+): Record<string, string> {
+  const auto = !priceTyped && BUY_KINDS.has(values.kind ?? '') && (values.units ?? '') === '';
+  return auto ? { ...values, nav: '' } : values;
 }

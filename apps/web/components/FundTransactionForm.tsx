@@ -3,7 +3,10 @@
 import { useActionState } from 'react';
 import { addFundTransaction } from '@/app/(app)/investments/update/actions';
 
-/** A single buy, SIP instalment, switch or sale. Units can be left out when the price is given. */
+/**
+ * A single buy, SIP instalment, switch or sale. With the price and the units left empty, the fund's published price is used; a purchase
+ * whose price is not out yet is recorded at once and corrected when it is published (the price day names a later day's price).
+ */
 export function FundTransactionForm({
   funds,
   today,
@@ -21,6 +24,12 @@ export function FundTransactionForm({
       <p className="muted small">
         For a purchase, SIP instalment, switch or sale between monthly updates. Units and the amount
         invested are updated for you. Sales take out the same share of both.
+      </p>
+      <p className="muted small">
+        Leave the price and the units empty to use the fund’s published price. A purchase whose
+        price is not out yet is recorded now with estimated units, and corrected by itself once the
+        price is published. When the fund house gives a later day’s price (a payment after the
+        cut-off), enter that day as the price day.
       </p>
       <div className="row" style={{ flexWrap: 'wrap', gap: 10, alignItems: 'end' }}>
         <label>
@@ -50,6 +59,10 @@ export function FundTransactionForm({
         <label>
           Date
           <input type="date" name="date" defaultValue={today} max={today} required />
+        </label>
+        <label>
+          Price day (purchase, if later)
+          <input type="date" name="price_on" />
         </label>
         <label>
           Amount (₹)
