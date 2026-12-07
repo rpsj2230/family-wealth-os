@@ -18,7 +18,7 @@ This file is for this app only: it is not in the template's `INCLUDE`, so no hou
 | **The app for the user** | The **Codespaces viewer** (`.devcontainer`, `.devcontainer/README.md`): the user opens the app in their own GitHub Codespace while the site is down. |
 | **Google Sheet** | The tab **Dec 2026** was created and filled on 4 Dec from GitHub, and its notes corrected (see 5.4). A preview afterwards showed all 91 rows matching the app. |
 | **GitHub Actions** | Working (the repository is private and billing is in order). CI, Template sync and the nightly backup pass. |
-| **Database** | Supabase (free plan), up to date with every migration on `main` except the newest: **one migration is waiting** for the next deploy, `20261207000100_fund_entry_keeps_estimates` (78 on `main`; see 2.1 and 5.9). Until then the database runs the earlier `add_fund_transaction`, and the app copes with it. |
+| **Database** | Supabase (free plan), up to date with every migration on `main` (78, newest `20261207000100_fund_entry_keeps_estimates`, applied on 7 Dec from GitHub; see 5.9); no migration is waiting. |
 
 ## 2. To do
 
@@ -54,8 +54,7 @@ from any session on this repository.
 2. **Deploy `main`:** push a commit to `main` (for example removing the "Pending since 2 Dec 2026" paragraph from `CLAUDE.md` and
    updating this file). That push deploys everything since `833686c`.
 3. **Check:** the Vercel deployment of that commit is READY; its build log's `Database update:` line says the database is up to
-   date after applying **one** migration, `20261207000100_fund_entry_keeps_estimates` (if it says `Database update: off`, give
-   the user the SQL as `CLAUDE.md` says); the health check answers `200`; CI and Template sync pass (`CLAUDE.md`: run
+   date (no new migrations are expected; if it says `Database update: off`, see `CLAUDE.md`); the health check answers `200`; CI and Template sync pass (`CLAUDE.md`: run
    `scripts/template/sync.sh` by hand if Template sync did not run). The fallback's next run should log that the site is up and
    do nothing.
 4. **Tell the user:** the site is back with the 2 Dec changes; **sign in once on the real site**, so the inactivity alert's 30-day
@@ -196,11 +195,12 @@ from any session on this repository.
      file plus the lines since; a fund's first line carries the units held before it (`balance_units`), so a fund with no
      statement yet is not valued on that line alone; a correction or deletion counts a line once, whether it is dated before or
      after the unit count. Tested in `supabase/tests/99_fund_entry.test.sql`.
-   - *Not on the database yet.* The migration is applied by the next Vercel deploy (2.1). Until then the Codespaces viewer talks
-     to the earlier function: the app then marks a waiting purchase itself (`markPendingPurchase`), so "record now, price later"
-     already works; the earlier function still drops the assumed instalments up to a typed line. To apply the migration sooner,
-     the user can run it in the Supabase SQL Editor (`CLAUDE.md`, "When a deploy does not update the database", gives the way to
-     wrap it so it is safe to run twice).
+   - *Applied to the database on 7 Dec.* With Vercel paused, the user asked for it at once: the site's own database update
+     (`apps/web/scripts/db-update.mjs`, `DB_UPDATE=on`) was run from a one-off GitHub job with the database password GitHub holds
+     for the nightly backup. Its log: `1 of 78 changes to apply`, then `up to date (78 changes)`. The job was removed afterwards
+     (restore `.github/workflows/db-update-once.yml` from `dec4a2c` if a migration must be applied again while the site is down).
+     The app still copes with a database that has the earlier function (`markPendingPurchase`), which a household's own database
+     has until its next deploy.
    - *The SQL tests now fail the build when one fails.* `supabase/tests/run.sh` reported success unless the last test file
      failed; it now runs every file and fails if any does.
 

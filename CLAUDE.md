@@ -67,7 +67,7 @@ also runs the Google Sheet sync (preview or write; `workers/src/sheet-sync.ts`, 
 
 **Pending since 2 Dec 2026:** the lower-server-work changes (833686c onwards) were pushed while Vercel had paused the site and reach
 Vercel with the first deploy after it is back (expected 31 Dec 2026): push to main, check the deploy is READY and its
-`Database update:` line (one migration waits, `20261207000100_fund_entry_keeps_estimates`), then CI and Template sync. Then remind the user to sign in once on the real site, so the inactivity
+`Database update:` line, then CI and Template sync. Then remind the user to sign in once on the real site, so the inactivity
 alert's clock restarts, and remove this note.
 
 ## The Codespaces viewer
