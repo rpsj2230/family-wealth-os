@@ -29,4 +29,5 @@ jobs:
       - name: Apply what the database does not have yet
         run: node apps/web/scripts/db-update.mjs
       - name: Check it is up to date now
-        run: node apps/web/scripts/db-update.mjs | tee /dev/stderr | grep -q "Database update: up to date"
+        run: |
+          node apps/web/scripts/db-update.mjs | tee /dev/stderr | grep -q "Database update: up to date"
