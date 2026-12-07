@@ -141,8 +141,11 @@ from any session on this repository.
    2 Dec 2024, matured 2 Dec 2026, number ending …7162) is recorded as matured, with its payout on 2 Dec 2026 into that account as
    a confirmed movement (the app's own answer: kind `fd_proceeds`, key `proceeds:<deposit>`). The account's estimated balance
    includes it until the bank's next balance replaces the estimate. Done with the one-off `workers/src/deposit-matured.ts`; its
-   temporary workflow was removed afterwards (restore it from `acb5ef5` to do another while the site is down; with the site up, use
-   Reconcile → where the proceeds went, or Confirm matured). The user had already taken the line out of the Dec 2026 tab.
+   temporary workflow was removed afterwards (restore it from `7720593`, which also takes several deposits by their terms and rate,
+   or only marks them matured when where the money went is not given; with the site up, use Reconcile → where the proceeds went,
+   or Confirm matured). The user had already taken the line out of the Dec 2026 tab. The same day the user asked to close the two
+   deposits of 16 Nov 2024 to 16 Nov 2026 (₹8,00,000 each): both were already matured in the app, so nothing changed; the user took
+   their lines out of the Dec 2026 tab.
 
 ## 6. Rules the user has set (with `CLAUDE.md`)
 
