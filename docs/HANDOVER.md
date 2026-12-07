@@ -137,6 +137,13 @@ from any session on this repository.
    same again while the site is down, restore that workflow from the git history (`5454321`), run it, and remove it again; with
    the site up, use Accounts → Edit in the app.
 
+6. **A deposit matured and paid out** (7 Dec): at the user's request, the Jana Bank NRO deposit linked to the account …1454 (booked
+   2 Dec 2024, matured 2 Dec 2026, number ending …7162) is recorded as matured, with its payout on 2 Dec 2026 into that account as
+   a confirmed movement (the app's own answer: kind `fd_proceeds`, key `proceeds:<deposit>`). The account's estimated balance
+   includes it until the bank's next balance replaces the estimate. Done with the one-off `workers/src/deposit-matured.ts`; its
+   temporary workflow was removed afterwards (restore it from `acb5ef5` to do another while the site is down; with the site up, use
+   Reconcile → where the proceeds went, or Confirm matured). The user had already taken the line out of the Dec 2026 tab.
+
 ## 6. Rules the user has set (with `CLAUDE.md`)
 
 - Answers formal and structured; practical; complete working code; tests and validation with every change.
