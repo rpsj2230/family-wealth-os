@@ -92,6 +92,8 @@ interface Plan {
   pos: Position;
   /** units held on the day before the purchase is added (the count plus the lines after it, or the plan's units today) */
   held: number;
+  /** the fund has no statement or hand-entered line yet: the first line written carries `held` as its opening balance */
+  first: boolean;
   /** the count's new date: the purchase day, or today for a fund whose units came from its plan (they are today's) */
   countOn: string;
   /** assumed SIP instalments up to the day, kept with the count (relabelled as the bank sale relabels them) */
@@ -263,6 +265,17 @@ async function plan(
     if (lines.error) throw new Error(`lines: ${lines.error.message}`);
     const since = (lines.data ?? []) as Line[];
     const estimates = since.filter((l) => l.source === 'estimate');
+    // a fund with no statement or hand-entered line yet: its first line carries the units held before it (as the app's own entry
+    // does), and the instalments assumed up to it are inside that opening balance, not kept beside it
+    const every = await db
+      .from('mf_transactions')
+      .select('id, source')
+      .eq('asset_id', a.id)
+      .is('superseded_on', null);
+    if (every.error) throw new Error(`the fund's lines: ${every.error.message}`);
+    const hasReal = ((every.data ?? []) as { source: string }[]).some(
+      (l) => l.source !== 'estimate' && l.source !== 'bank',
+    );
 
     let heldUnits: number;
     let countOn: string;
@@ -296,7 +309,8 @@ async function plan(
       pos,
       held: heldUnits,
       countOn,
-      keep: estimates.map((l) => l.id),
+      keep: hasReal ? estimates.map((l) => l.id) : [],
+      first: !hasReal,
       toWrite,
       price,
     });
@@ -384,7 +398,7 @@ async function main(): Promise<number> {
         if (k.error) throw new Error(`keeping the assumed instalments: ${k.error.message}`);
         u.kept = ((k.data ?? []) as { id: string }[]).map((r) => r.id);
       }
-      const rows = p.toWrite.map((amount) => ({
+      const rows = p.toWrite.map((amount, i) => ({
         household_id: hh,
         asset_id: p.assetId,
         txn_on: date,
@@ -392,6 +406,8 @@ async function main(): Promise<number> {
         amount: round(amount, 2),
         units: unitsBought(amount, p.price!.nav, stamp),
         nav: p.price!.nav,
+        balance_units:
+          p.first && i === 0 ? round(p.held + unitsBought(amount, p.price!.nav, stamp), 4) : null,
         description: p.price!.from === 'latest' ? pendingPriceNote(priceOn) : MANUAL_TXN_NOTE,
         source: 'manual',
         source_ref: `manual:${randomUUID()}`,

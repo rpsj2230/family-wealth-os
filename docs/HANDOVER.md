@@ -18,24 +18,26 @@ This file is for this app only: it is not in the template's `INCLUDE`, so no hou
 | **The app for the user** | The **Codespaces viewer** (`.devcontainer`, `.devcontainer/README.md`): the user opens the app in their own GitHub Codespace while the site is down. |
 | **Google Sheet** | The tab **Dec 2026** was created and filled on 4 Dec from GitHub, and its notes corrected (see 5.4). A preview afterwards showed all 91 rows matching the app. |
 | **GitHub Actions** | Working (the repository is private and billing is in order). CI, Template sync and the nightly backup pass. |
-| **Database** | Supabase (free plan), up to date with every migration on `main` (77, newest `20261122000200`); no migration is waiting. |
+| **Database** | Supabase (free plan), up to date with every migration on `main` except the newest: **one migration is waiting** for the next deploy, `20261207000100_fund_entry_keeps_estimates` (78 on `main`; see 2.1 and 5.9). Until then the database runs the earlier `add_fund_transaction`, and the app copes with it. |
 
 ## 2. To do
 
-### 2.0 Due 9 Dec 2026: record the lump-sum fund purchases of 8 Dec
+### 2.0 Due 9 Dec 2026: check that the three purchases of 7 Dec got the price of 8 Dec
 
-On 7 Dec the user reported three one-off purchases in the *Motilal Oswal Nifty Midcap 150 Index Fund (Direct, Growth)*, allotted
-at the price of **8 Dec 2026**: two for one holder and one for another, each paid from that holder's IDFC account. The names and
-amounts are in that session's chat, not here; if that session is gone, ask the user. The bank debits come in with the bank e-mails.
+The three one-off purchases the user reported on 7 Dec (see 5.8) are **recorded**, with units estimated at the price of 4 Dec; each
+line reads "Entered by hand; units estimated until the price of 2026-12-08 is out". The morning job of 9 Dec (*Jobs while the site
+is down*, the morning run; `apps/web/lib/jobs/market.ts`) loads the 8 Dec price and sets the units.
 
-1. Run **One-off - lump-sum fund purchases** (`.github/workflows/fund-purchase.yml`, `workers/src/fund-purchase.ts`) with fund
-   `midcap 150`, date `2026-12-08`, orders `Name: amount + amount; Name: amount`, apply unticked. The preview must find exactly one
-   person and one held fund per order, and say the 8 Dec price is on file (the morning job loads it) or available from the public
-   history.
-2. Run it again with apply. It must end with *value check passed* for each order; otherwise it undoes what it wrote.
-3. Remove the workflow (a one-off; `CLAUDE.md`), note the result in section 5, and offer the user a Google Sheet sync.
+1. In that run's log, find `Purchases waiting for their day's price: 3 of 3 priced now`. If the line says fewer, or the run did not
+   happen, start the morning job by hand
+   (`gh api -X POST repos/rpsj2230/family-wealth-os/actions/workflows/while-site-down.yml/dispatches -f ref=main -f 'inputs[job]=morning prices and summary e-mail'`;
+   it sends the summary e-mail again) and read its log. A purchase keeps waiting until the price is on file; after the gap in
+   Settings > Funds with no price, it takes the last price before the day.
+2. One IDFC debit alert of 7 Dec waits in the app under **Inbox → To review** (no single account matched its last four digits):
+   the user chooses the account there. Remind them.
+3. Offer the user a Google Sheet sync, then remove this section.
 
-A scheduled reminder in the 7 Dec session fires on 9 Dec, 10:30 Singapore time.
+A scheduled reminder in the 7 Dec session fires on 9 Dec, 10:30 Singapore time (`trig_01T3DBWU4wNgLSLzYbyPapSG`).
 
 ### 2.1 When Vercel is back (expected 31 Dec 2026): deploy the waiting changes
 
@@ -52,7 +54,8 @@ from any session on this repository.
 2. **Deploy `main`:** push a commit to `main` (for example removing the "Pending since 2 Dec 2026" paragraph from `CLAUDE.md` and
    updating this file). That push deploys everything since `833686c`.
 3. **Check:** the Vercel deployment of that commit is READY; its build log's `Database update:` line says the database is up to
-   date (no new migrations are expected); the health check answers `200`; CI and Template sync pass (`CLAUDE.md`: run
+   date after applying **one** migration, `20261207000100_fund_entry_keeps_estimates` (if it says `Database update: off`, give
+   the user the SQL as `CLAUDE.md` says); the health check answers `200`; CI and Template sync pass (`CLAUDE.md`: run
    `scripts/template/sync.sh` by hand if Template sync did not run). The fallback's next run should log that the site is up and
    do nothing.
 4. **Tell the user:** the site is back with the 2 Dec changes; **sign in once on the real site**, so the inactivity alert's 30-day
@@ -84,12 +87,6 @@ from any session on this repository.
 - **The daily summary's own check** logs `net worth agrees with the summary's own reading: NO`: the e-mail uses the Home page's
   figures, and an older calculation in the summary disagrees with them. Not caused by the December work; look into it only if
   asked.
-- **Add a transaction can drop assumed SIP instalments** (found 7 Dec; not fixed). The database function behind it
-  (`add_fund_transaction`, migration `20261029000300`) sets the fund's unit count to the old count plus the new line and moves the
-  count's date to that day. The SIP instalments the app assumed between the old count and that day are then lost: the real line
-  removes the assumed ones (trigger `drop_estimates_on_real`), and a fund with no count yet stops being rebuilt from its plan. The
-  estimated bank sale (`record_fund_bank_sale`, `20261103000500`) already does this properly, and `workers/src/fund-purchase.ts`
-  follows it. Fixing the form needs a migration in the same way, and the user's go-ahead.
 
 ## 3. How to check the state
 
@@ -170,8 +167,42 @@ from any session on this repository.
 
 7. **Add a transaction's price** (7 Dec): with only a date and an amount, the form always answered "No published price is on file":
    it looked for the fund's AMFI code on the holding (`assets`), but the code is on its position (`mf_positions`). The lookup and
-   the units after stamp duty are now in `apps/web/lib/fund-price.ts` (tested), used by the form and by the one-off job in 2.0.
-   It works in a Codespaces viewer started from this commit, and on Vercel from the next deploy.
+   the units after stamp duty are now in `packages/data/src/fund-price.ts` and `packages/core/src/fund-purchase.ts` (tested),
+   used by the form and by the by-hand job in 8. It works in a Codespaces viewer started from this commit, and on Vercel from the
+   next deploy.
+
+8. **Three lump-sum fund purchases recorded before their price was out** (7 Dec): the user reported two purchases for one holder
+   and one for another in the same index fund, paid on 7 Dec from each holder's IDFC account and allotted at the price of 8 Dec,
+   and asked that such purchases be written at once and corrected when the price comes. They were recorded the same day with
+   `workers/src/fund-purchase.ts` (a by-hand job: fund, payment day, price day, `Name: amount + amount; Name: amount`, preview
+   then apply; it checks that the holding's value rose by exactly the units bought, else it undoes what it wrote). Both orders
+   passed that check; one assumed SIP instalment was kept on each fund; the units are counted on 7 Dec. The names and amounts are
+   in that session's chat, not here. Its temporary workflow was removed afterwards (restore it from `1d1beca` if such a job is
+   needed while the site is down; with the site up, use Investments → Add a transaction). The bank e-mails were taken in by hand
+   the same morning: 4 of 5 IDFC alerts applied; see 2.0 for the one waiting.
+
+9. **Purchases are recorded now and priced later, by default; Add a transaction keeps what the fund held** (7 Dec, at the user's
+   request and with their go-ahead for the database change).
+   - *Record now, price later.* A purchase typed in with no units and no price takes the price of its **price day** (the payment
+     day, or a later day named on the form). While that price is not out, the line is written at the latest price on file and
+     marked "Entered by hand; units estimated until the price of <day> is out" (`pendingPriceNote`); `purchasePrice` in
+     `packages/data/src/fund-price.ts` decides. Each morning, after the prices are loaded, `pricePendingPurchases` (called from
+     `apps/web/lib/jobs/market.ts`, so by the site and by the GitHub fallback alike) sets the units at that price, clears the
+     mark and moves the fund's unit count by the difference. The log line is
+     `Purchases waiting for their day's price: N of M priced now`.
+   - *The database function.* Migration `20261207000100_fund_entry_keeps_estimates` replaces `add_fund_transaction`,
+     `edit_fund_transaction` and `delete_fund_transaction`. A line typed in no longer drops the SIP instalments assumed up to
+     its date (they are kept, source `bank`, as the estimated bank sale keeps them); the units held on the day are the count on
+     file plus the lines since; a fund's first line carries the units held before it (`balance_units`), so a fund with no
+     statement yet is not valued on that line alone; a correction or deletion counts a line once, whether it is dated before or
+     after the unit count. Tested in `supabase/tests/99_fund_entry.test.sql`.
+   - *Not on the database yet.* The migration is applied by the next Vercel deploy (2.1). Until then the Codespaces viewer talks
+     to the earlier function: the app then marks a waiting purchase itself (`markPendingPurchase`), so "record now, price later"
+     already works; the earlier function still drops the assumed instalments up to a typed line. To apply the migration sooner,
+     the user can run it in the Supabase SQL Editor (`CLAUDE.md`, "When a deploy does not update the database", gives the way to
+     wrap it so it is safe to run twice).
+   - *The SQL tests now fail the build when one fails.* `supabase/tests/run.sh` reported success unless the last test file
+     failed; it now runs every file and fails if any does.
 
 ## 6. Rules the user has set (with `CLAUDE.md`)
 

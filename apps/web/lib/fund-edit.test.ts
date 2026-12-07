@@ -3,6 +3,7 @@ import {
   buildAddFund,
   buildFundSave,
   buildTxn,
+  txnToSend,
   draftOf,
   EMPTY_FUND,
   savedMessage,
@@ -308,6 +309,34 @@ describe('buildTxn', () => {
       'the date (today or earlier)',
     );
     expect(buildTxn({ ...ok, kind: 'gift' }, TODAY).problems).toContain('the type');
+  });
+  it('takes a price day for a purchase, on or after the date; other kinds ignore it', () => {
+    const buy = { ...ok, kind: 'purchase', date: '2026-10-01' };
+    expect(buildTxn({ ...buy, priceOn: '2026-10-05' }, TODAY).values).toMatchObject({
+      price_on: '2026-10-05',
+    });
+    expect(buildTxn({ ...buy, priceOn: '2026-09-30' }, TODAY).problems).toContain(
+      'the price day (the date or a later day)',
+    );
+    expect(buildTxn(buy, TODAY).values).not.toHaveProperty('price_on');
+    const sale = buildTxn({ ...ok, kind: 'redeem', priceOn: '2026-10-05' }, TODAY);
+    expect(sale.problems).toEqual([]);
+    expect(sale.values).not.toHaveProperty('price_on');
+  });
+  it('leaves out a price the panel filled in for a purchase, so the server takes the price of its day', () => {
+    const v = {
+      asset: 'a',
+      date: '2026-10-01',
+      kind: 'purchase',
+      amount: '5000',
+      units: '',
+      nav: '125.5',
+    };
+    expect(txnToSend(v, false).nav).toBe('');
+    // typed by the person, typed units, or a sale: sent as they are
+    expect(txnToSend(v, true).nav).toBe('125.5');
+    expect(txnToSend({ ...v, units: '39.8' }, false).nav).toBe('125.5');
+    expect(txnToSend({ ...v, kind: 'redeem' }, false).nav).toBe('125.5');
   });
   it('a sale of every unit needs only the amount received: the units are what is held on the date', () => {
     const r = buildTxn({ ...ok, kind: 'redeem', nav: '', units: '12', all: true }, TODAY);

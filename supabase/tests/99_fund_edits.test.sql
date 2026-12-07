@@ -16,7 +16,7 @@ insert into public.mf_positions (asset_id, household_id, fund_name, invested, un
 -- a line from a statement, and an estimate the daily job keeps
 insert into public.mf_transactions (household_id, asset_id, txn_on, kind, amount, units, nav, source, source_ref)
   select h, (select a from ea), current_date - 300, 'purchase', 10000, 100, 100, 'cas', 'cas:1' from ectx;
-update public.mf_positions set units = 100, invested = 10000;
+update public.mf_positions set units = 100, invested = 10000, units_as_of = current_date - 300;
 
 select t.as_user('00000000-0000-0000-0000-0000000000c7');
 
