@@ -40,15 +40,20 @@ function describe(v: SyncView, applied: boolean): string {
     ? `tab "${v.target.title}" (its data ${applied ? 'was' : 'would be'} replaced; safety copy "${v.backup?.title ?? '-'}")`
     : `new tab "${v.target.title}" (${applied ? 'copied' : 'to be copied'} from "${v.target.copiedFrom ?? '-'}")`;
   // which columns the cells are in (letters and counts only)
-  const byCol = new Map<string, number>();
+  const byCol = new Map<string, number[]>();
   for (const r of v.rows)
     for (const ch of r.changes) {
       const col = ch.cell.replace(/\d+/g, '');
-      byCol.set(col, (byCol.get(col) ?? 0) + 1);
+      byCol.set(col, [...(byCol.get(col) ?? []), Number(ch.cell.replace(/\D+/g, ''))]);
     }
+  // a column with a few cells also names their rows, so they can be looked at in the sheet
   const cols = [...byCol]
     .sort(([a], [b]) => a.length - b.length || a.localeCompare(b))
-    .map(([col, n]) => `${col} ${n}`)
+    .map(([col, rows]) =>
+      rows.length <= 5
+        ? `${col} ${rows.length} (rows ${rows.join(', ')})`
+        : `${col} ${rows.length}`,
+    )
     .join(', ');
   return [
     where,
