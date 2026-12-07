@@ -13,6 +13,7 @@ import { PageHead } from '@/components/PageHead';
 import { PersonFilter } from '@/components/Person';
 import { Tabs } from '@/components/Tabs';
 import { HouseholdTax, PersonTaxCard } from '@/app/(app)/tax/TaxNow';
+import { treatyChoices } from '@/lib/tax-now';
 
 export const metadata: Metadata = {
   title: 'Sample tax so far',
@@ -133,7 +134,28 @@ function sample() {
           year: 3_000,
         }),
       ],
-      settings: (id) => personTaxFor({}, FY, id),
+      // Asha has answered this year's question and named the country she lives in; Ravi has not been asked yet
+      settings: (id) =>
+        personTaxFor(
+          {
+            [`${FY}:p1`]: {
+              residency: 'nri',
+              treaty: 'SG',
+              treatyTds: false,
+              treatyGains: false,
+              regime: 'new',
+              otherIncome: 0,
+              deductions: 0,
+              advancePaid: 0,
+              tdsActual: null,
+              carryStcl: 0,
+              carryLtcl: 0,
+            },
+          },
+          FY,
+          id,
+        ),
+      treaties: DEFAULT_CONFIG.incomeTax.treaties,
       tdsRates: {
         nriInterest: DEFAULT_CONFIG.rates.nroTaxRate,
         nriStcg: DEFAULT_CONFIG.incomeTax.nriStcgTds,
@@ -200,6 +222,7 @@ export default async function TaxNowDemo({
             names={names}
             save={sampleSave}
             csvHref={null}
+            treaties={treatyChoices(DEFAULT_CONFIG.incomeTax.treaties)}
           />
         ))}
     </DemoShell>

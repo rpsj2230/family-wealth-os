@@ -8,6 +8,9 @@
  *  - One person at a time. Allowances and losses never move between people; a minor's income is added to the parent's before
  *    this module is called (`clubMinor`).
  *  - A non-resident gets the slabs but not the rebate, and the nil band cannot be used against gains taxed at special rates.
+ *  - A non-resident who lives in a treaty country may be taxed by the treaty or by the Act, whichever costs less: interest is
+ *    worked out both ways (the Act's slabs against the treaty's flat rate on the gross amount, with no surcharge or cess) and
+ *    the cheaper is used. The treaty's reading that fund gains are taxed only abroad is applied only when the person claims it.
  *  - Capital losses are set against gains only (a short-term loss against any gain, a long-term loss against long-term gains),
  *    never against interest. What is left is carried forward.
  *  - This is an estimate for planning, not a tax return. The assumptions are returned with the figures.
@@ -51,6 +54,34 @@ export interface TaxPayer {
   deductions: number;
   /** losses brought forward from earlier years, as positive numbers */
   carry: { stcl: number; ltcl: number };
+  /** the treaty of the country a non-resident lives in, when they use one */
+  treaty?: PayerTreaty | null;
+}
+
+export interface PayerTreaty {
+  name: string;
+  /** the treaty's flat rate on gross interest */
+  interestRate: number;
+  /** the treaty can be read as taxing gains on fund units only abroad */
+  fundGainsAbroad: boolean;
+  /** the person claims that reading */
+  gainsExempt: boolean;
+}
+
+/** What the treaty did to the year's tax. */
+export interface TreatyEffect {
+  name: string;
+  interestRate: number;
+  /** the tax under the Act alone, with no treaty */
+  taxWithout: number;
+  /** interest is taxed at the treaty's rate (it came out cheaper than the slabs) */
+  interestAtTreaty: boolean;
+  /** fund gains are left out of Indian tax, as claimed */
+  gainsExempt: boolean;
+  /** tax the treaty takes off this year: `taxWithout` less the tax charged */
+  saving: number;
+  /** tax that claiming the treaty on fund gains would take off, when it is not claimed (0 otherwise) */
+  gainsPotential: number;
 }
 
 export type TaxLineKey =
@@ -82,6 +113,8 @@ export interface TaxLine {
   tax: number;
   /** tax already deducted from this line (an estimate unless a Form 26AS figure was typed in) */
   tds: number;
+  /** the treaty decided this line: its flat rate, or not taxed in India at all */
+  treaty?: 'rate' | 'exempt';
 }
 
 export interface TaxResult {
@@ -115,6 +148,8 @@ export interface TaxResult {
   marginalRate: number;
   /** losses left over, to carry to next year */
   lossCarried: { stcl: number; ltcl: number };
+  /** the treaty's effect, for a non-resident who uses one */
+  treaty: TreatyEffect | null;
   assumptions: string[];
 }
 
@@ -193,13 +228,18 @@ function settle(
   return { g: out, lossOut: { stcl: stNow + stOld, ltcl: ltNow + ltOld } };
 }
 
+type Computed = Omit<
+  TaxResult,
+  'tds' | 'tdsEstimated' | 'advance' | 'net' | 'assumptions' | 'treaty'
+>;
+
 function compute(
   income: TaxIncome,
   payer: TaxPayer,
   rule: TaxRuleSet,
   inc: IncomeRule,
   stOrder: ('stEquity' | 'stSlab')[],
-): Omit<TaxResult, 'tds' | 'tdsEstimated' | 'advance' | 'net' | 'assumptions'> {
+): Computed {
   const r = inc[payer.regime];
   const { g, lossOut } = settle(income.gains, payer.carry, stOrder);
   const minorOut = Math.min(
@@ -348,9 +388,82 @@ export function computeIncomeTax(
   const inc = rule?.income;
   if (!rule || !inc) return null;
   // a short-term loss may go against either kind of short-term gain first: the cheaper way is taken
-  const a = compute(income, payer, rule, inc, ['stEquity', 'stSlab']);
-  const b = compute(income, payer, rule, inc, ['stSlab', 'stEquity']);
-  const best = b.tax < a.tax ? b : a;
+  const pick = (x: TaxIncome): Computed => {
+    const a = compute(x, payer, rule, inc, ['stEquity', 'stSlab']);
+    const b = compute(x, payer, rule, inc, ['stSlab', 'stEquity']);
+    return b.tax < a.tax ? b : a;
+  };
+  const treatyOf = payer.residency === 'nri' ? (payer.treaty ?? null) : null;
+  const noGains: GainBuckets = { stEquity: 0, stSlab: 0, ltEquity: 0, ltOther: 0 };
+  /** the year with the treaty applied as asked: fund gains left out when claimed, interest the cheaper of the two ways */
+  const withTreaty = (t: PayerTreaty, gainsOut: boolean): { r: Computed; atRate: boolean } => {
+    const base = gainsOut ? { ...income, gains: noGains } : income;
+    let r = pick(base);
+    let atRate = false;
+    const interest = pos(base.fdInterest) + pos(base.savingsInterest);
+    if (interest > 0) {
+      const rest = pick({ ...base, fdInterest: 0, savingsInterest: 0 });
+      const flat = interest * t.interestRate;
+      if (rest.tax + flat < r.tax - 0.5) {
+        atRate = true;
+        const flatLine = (l: TaxLine, amount: number): TaxLine => ({
+          ...l,
+          income: amount,
+          taxable: pos(amount),
+          rate: t.interestRate,
+          tax: pos(amount) * t.interestRate,
+          treaty: 'rate',
+        });
+        r = {
+          ...rest,
+          lines: rest.lines.map((l) =>
+            l.key === 'fd_interest'
+              ? flatLine(l, base.fdInterest)
+              : l.key === 'savings_interest'
+                ? flatLine(l, base.savingsInterest)
+                : l,
+          ),
+          totalIncome: rest.totalIncome + interest,
+          baseTax: rest.baseTax + flat,
+          tax: rest.tax + flat,
+        };
+      }
+    }
+    if (gainsOut) {
+      const shown: Partial<Record<TaxLineKey, number>> = {
+        equity_stcg: income.gains.stEquity,
+        equity_ltcg: income.gains.ltEquity,
+        other_ltcg: income.gains.ltOther,
+        slab_gains: income.gains.stSlab,
+      };
+      r = {
+        ...r,
+        lines: r.lines.map((l) =>
+          l.key in shown
+            ? { ...l, income: shown[l.key] ?? 0, taxable: 0, tax: 0, treaty: 'exempt' as const }
+            : l,
+        ),
+      };
+    }
+    return { r, atRate };
+  };
+  const plain = pick(income);
+  let best = plain;
+  let treaty: TreatyEffect | null = null;
+  if (treatyOf) {
+    const used = withTreaty(treatyOf, treatyOf.gainsExempt);
+    best = used.r;
+    const couldClaim = treatyOf.fundGainsAbroad && !treatyOf.gainsExempt;
+    treaty = {
+      name: treatyOf.name,
+      interestRate: treatyOf.interestRate,
+      taxWithout: plain.tax,
+      interestAtTreaty: used.atRate,
+      gainsExempt: treatyOf.gainsExempt,
+      saving: pos(plain.tax - best.tax),
+      gainsPotential: couldClaim ? pos(best.tax - withTreaty(treatyOf, true).r.tax) : 0,
+    };
+  }
   const lines = best.lines.map((l) => ({ ...l, tds: pos(paid.tds[l.key] ?? 0) }));
   const estimate = lines.reduce((s, l) => s + l.tds, 0);
   const tds = paid.tdsActual ?? estimate;
@@ -363,6 +476,18 @@ export function computeIncomeTax(
       ? 'New tax regime: no deductions are counted.'
       : 'Old tax regime: the deductions typed in Settings are counted; the higher nil bands for people aged 60 and over are not.',
     'Losses on funds are set against gains only, never against interest. What is left over is carried forward if the return is filed on time.',
+    ...(treaty
+      ? [
+          treaty.interestAtTreaty
+            ? `Interest is taxed at the ${treaty.name} treaty’s rate on the gross amount, with no surcharge or cess, because that costs less than the slabs this year. A treaty needs a tax residency certificate for the year and the treaty form filed with the return.`
+            : `The ${treaty.name} treaty is not used for interest in the return: the slabs cost less this year. It still lowers what a bank deducts once the bank has the tax residency certificate and the treaty form.`,
+          ...(treaty.gainsExempt
+            ? [
+                `Gains on fund units are left out of Indian tax under the ${treaty.name} treaty, as claimed in “Your details”. A tribunal has accepted this reading; the tax department can still dispute it, so confirm it with a tax adviser before filing.`,
+              ]
+            : []),
+        ]
+      : []),
     ...(surchargeRate(best.totalIncome, r) > 0
       ? [
           'Surcharge is added; the marginal relief just above each surcharge limit is not worked out.',
@@ -375,6 +500,7 @@ export function computeIncomeTax(
   return {
     ...best,
     lines,
+    treaty,
     tds,
     tdsEstimated: paid.tdsActual === null,
     advance: pos(paid.advance),
@@ -406,8 +532,16 @@ export interface TdsInput {
   savingsInterest: number;
 }
 
-/** The tax a bank and a fund house are expected to have deducted, by line. */
-export function estimateTds(i: TdsInput, rates: TdsRates, cess: number): TaxPaid['tds'] {
+/**
+ * The tax a bank and a fund house are expected to have deducted, by line. With `treatyInterestRate`, a non-resident's banks
+ * deduct at the treaty's rate on interest (no cess on top) instead of the usual one.
+ */
+export function estimateTds(
+  i: TdsInput,
+  rates: TdsRates,
+  cess: number,
+  treatyInterestRate: number | null = null,
+): TaxPaid['tds'] {
   if (i.residency === 'resident') {
     const fd = Object.values(i.fdInterestByBank)
       .filter((v) => v > rates.residentInterestFloor)
@@ -415,6 +549,7 @@ export function estimateTds(i: TdsInput, rates: TdsRates, cess: number): TaxPaid
     return { fd_interest: fd };
   }
   const up = 1 + cess;
+  const onInterest = treatyInterestRate ?? rates.nriInterest * up;
   const by = (bucket: keyof GainBuckets, rate: number) =>
     i.sales
       .filter((s) => s.bucket === bucket && s.gain > 0)
@@ -424,9 +559,8 @@ export function estimateTds(i: TdsInput, rates: TdsRates, cess: number): TaxPaid
     equity_ltcg: by('ltEquity', rates.nriLtcg),
     other_ltcg: by('ltOther', rates.nriLtcg),
     slab_gains: by('stSlab', rates.nriOtherGains),
-    fd_interest:
-      Object.values(i.fdInterestByBank).reduce((a, v) => a + pos(v), 0) * rates.nriInterest * up,
-    savings_interest: pos(i.savingsInterest) * rates.nriInterest * up,
+    fd_interest: Object.values(i.fdInterestByBank).reduce((a, v) => a + pos(v), 0) * onInterest,
+    savings_interest: pos(i.savingsInterest) * onInterest,
   };
 }
 
@@ -551,6 +685,9 @@ export type AdviceKey =
   | 'spread'
   | 'minor'
   | 'treaty'
+  | 'treaty_tds'
+  | 'treaty_gains'
+  | 'treaty_interest'
   | 'short_term'
   | 'carry'
   | 'form15';
@@ -582,6 +719,11 @@ export interface AdviceInput {
   partner: { name: string; nilBandLeft: number; marginalRate: number } | null;
   /** children whose income is taxed with this person, and the day each turns 18 (null when unknown) */
   children: { name: string; adultOn: string | null }[];
+  /**
+   * The treaty the person uses, whether the banks already deduct at its rate, and how much less they would deduct from this
+   * year's interest at that rate than at the usual one.
+   */
+  treaty?: { name: string; rate: number; tdsAtTreaty: boolean; tdsCut: number } | null;
 }
 
 /**
@@ -644,13 +786,33 @@ export function taxAdvice(i: AdviceInput): Advice[] {
   if (y.nilBandLeft > 0 && y.nilBandLeft !== Infinity)
     out.push({ key: 'nil_band', amount: y.nilBandLeft, saving: null });
   // 9. tax deducted on a non-resident's interest: a treaty rate
-  if (
-    i.payer.residency === 'nri' &&
-    (line('fd_interest').tds > 0 || line('savings_interest').tds > 0)
-  )
+  const interestTds = line('fd_interest').tds + line('savings_interest').tds;
+  if (i.payer.residency === 'nri' && !i.treaty && interestTds > 0)
+    out.push({ key: 'treaty', amount: interestTds, saving: null });
+  // 9a. the treaty is chosen but the banks still deduct at the usual rate
+  if (i.treaty && !i.treaty.tdsAtTreaty && i.treaty.tdsCut > 1)
     out.push({
-      key: 'treaty',
-      amount: line('fd_interest').tds + line('savings_interest').tds,
+      key: 'treaty_tds',
+      name: i.treaty.name,
+      amount: i.treaty.tdsCut,
+      rate: i.treaty.rate,
+      saving: null,
+    });
+  // 9b. the treaty's reading on fund gains, not claimed
+  if (y.treaty && y.treaty.gainsPotential > 1)
+    out.push({
+      key: 'treaty_gains',
+      name: y.treaty.name,
+      amount: y.treaty.gainsPotential,
+      saving: y.treaty.gainsPotential,
+    });
+  // 9c. interest taxed at the treaty's rate because it costs less than the slabs
+  if (y.treaty?.interestAtTreaty)
+    out.push({
+      key: 'treaty_interest',
+      name: y.treaty.name,
+      rate: y.treaty.interestRate,
+      amount: interest,
       saving: null,
     });
   // 10. a resident with no tax to pay but tax deducted on interest

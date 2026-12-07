@@ -503,6 +503,58 @@ describe('settings', () => {
       otherIncome: 7,
     });
   });
+  it('reads the residency answer and the treaty, and carries them to the next year unanswered', () => {
+    const cfg = configFromJson({
+      incomeTax: {
+        people: {
+          '2025-26:p1': { residency: 'nri', treaty: 'SG', treatyTds: true, treatyGains: true },
+          '2025-26:p2': { residency: 'elsewhere', treaty: 'singapore' },
+        },
+        treaties: { SG: { interestRate: 0.1 }, zz: { name: 'Nowhere' }, AE: { name: 'UAE' } },
+      },
+    });
+    expect(cfg.incomeTax.people['2025-26:p2']).toMatchObject({ residency: null, treaty: '' });
+    expect(cfg.incomeTax.treaties.SG).toEqual({
+      name: 'Singapore',
+      interestRate: 0.1,
+      fundGainsAbroad: true,
+    });
+    expect(cfg.incomeTax.treaties.AE).toMatchObject({ name: 'UAE', fundGainsAbroad: false });
+    expect(Object.keys(cfg.incomeTax.treaties).sort()).toEqual(['AE', 'SG']);
+    expect(configFromJson({}).incomeTax.treaties.SG!.interestRate).toBe(0.15);
+    expect(personTaxFor(cfg.incomeTax.people, '2025-26', 'p1')).toMatchObject({
+      residency: 'nri',
+      residencyAsked: true,
+    });
+    expect(personTaxFor(cfg.incomeTax.people, '2026-27', 'p1')).toMatchObject({
+      residency: 'nri',
+      treaty: 'SG',
+      treatyTds: true,
+      treatyGains: true,
+      residencyAsked: false,
+    });
+  });
+  it('deducts a non-resident’s interest at the treaty rate, with no cess, when the banks have the papers', () => {
+    const args = {
+      residency: 'nri' as const,
+      sales: [],
+      fdInterestByBank: { one: 100_000 },
+      savingsInterest: 10_000,
+    };
+    const rates = {
+      nriInterest: 0.3,
+      nriStcg: 0.2,
+      nriLtcg: 0.125,
+      nriOtherGains: 0.3,
+      residentInterest: 0.1,
+      residentInterestFloor: 50_000,
+    };
+    expect(estimateTds(args, rates, 0.04).fd_interest).toBeCloseTo(31_200, 6);
+    expect(estimateTds(args, rates, 0.04, 0.15)).toMatchObject({
+      fd_interest: 15_000,
+      savings_interest: 1_500,
+    });
+  });
   it('returns nothing, not zero, when the year has no income rule', () => {
     const { income: _left, ...bare } = rule;
     void _left;

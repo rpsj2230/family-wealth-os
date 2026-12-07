@@ -33,6 +33,25 @@ test.describe('Tax so far (public sample)', () => {
     await expect(first).toContainText(/cess/i);
     await first.getByText(/Every sale and account behind these figures/).click();
     await expect(first.locator('details[open] tbody tr').first()).toContainText(/₹[\d,]+/);
+    // tax deducted at source against the tax due: what comes back, source by source
+    const tds = first.getByTestId('tn-tds');
+    await expect(tds.getByTestId('tn-refund')).toHaveText(/^₹[\d,]+ comes back$/);
+    await expect(tds).toContainText('By 31 March, as things stand');
+    await expect(tds.getByTestId('tn-back-fd_interest')).toContainText(/₹[\d,]+/);
+    // a non-resident living in Singapore: the treaty is named, with what its papers and its claim are worth
+    await expect(first.getByTestId('tn-residency')).toHaveText('Non-resident (NRI)');
+    await expect(first).toContainText('Singapore treaty');
+    await expect(first.getByTestId('tn-advice-treaty_tds')).toContainText('15%');
+    await expect(first.getByTestId('tn-advice-treaty_gains')).toContainText(
+      'Ask a tax adviser first',
+    );
+    // she has answered this year's question; the other adult is still asked
+    await expect(first.getByTestId('tn-ask')).toHaveCount(0);
+    const second = people.nth(1);
+    const ask = second.getByTestId('tn-ask');
+    await expect(ask).toContainText('For 2026-27, are you a non-resident (NRI)?');
+    await ask.getByRole('button', { name: 'No, resident in India' }).click();
+    await expect(ask.getByRole('status')).toContainText('nothing is saved');
     // advice, the largest saving first
     await expect(first.getByRole('heading', { name: 'What you can do to pay less' })).toBeVisible();
     await expect(first.getByTestId('tn-advice-refund')).toContainText(/worth about ₹[\d,]+/);
@@ -43,6 +62,9 @@ test.describe('Tax so far (public sample)', () => {
     await expect(first.getByTestId('tn-advice-minor')).toBeVisible();
     // the person's own details
     await first.getByText(/^Your details for/).click();
+    await expect(first.getByLabel(/are you a non-resident/)).toHaveValue('nri');
+    await expect(first.getByLabel(/Country you live in/)).toHaveValue('SG');
+    await first.getByLabel(/Claim that gains on mutual fund units/).check();
     await first.getByLabel(/Other income/).fill('250000');
     await first.getByRole('button', { name: /Save/ }).click();
     await expect(first.getByRole('status')).toContainText('nothing is saved');

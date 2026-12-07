@@ -139,6 +139,7 @@ export async function loadTaxEstimate(
     interest,
     settings: (ownerId) =>
       personTaxFor(config.incomeTax.people, fy, ownerId, config.refunds.otherIncome),
+    treaties: config.incomeTax.treaties,
     tdsRates: {
       nriInterest: config.rates.nroTaxRate,
       nriStcg: config.incomeTax.nriStcgTds,

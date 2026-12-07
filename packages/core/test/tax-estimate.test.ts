@@ -239,6 +239,10 @@ describe('the household', () => {
           personTaxFor(
             {
               '2026-27:a': {
+                residency: null,
+                treaty: '',
+                treatyTds: false,
+                treatyGains: false,
                 regime: 'new',
                 otherIncome: 100_000,
                 deductions: 0,
@@ -280,5 +284,124 @@ describe('savings interest by account', () => {
         '2026-04-01',
       ),
     ).toEqual({});
+  });
+});
+
+describe('the residency answer and the treaty', () => {
+  const SG = { SG: { name: 'Singapore', interestRate: 0.15, fundGainsAbroad: true } };
+  const details = (o: Record<string, unknown> = {}) => ({
+    residency: null,
+    treaty: '',
+    treatyTds: false,
+    treatyGains: false,
+    regime: 'new' as const,
+    otherIncome: 0,
+    deductions: 0,
+    advancePaid: 0,
+    tdsActual: null,
+    carryStcl: 0,
+    carryLtcl: 0,
+    ...o,
+  });
+  const withDetails = (rec: Record<string, ReturnType<typeof details>>, o = {}) =>
+    buildTaxEstimate(
+      input({
+        interest: [interest({ soFar: 300_000, year: 500_000 })],
+        settings: (id) => personTaxFor(rec as never, '2026-27', id),
+        treaties: SG,
+        ...o,
+      }),
+    );
+
+  it('takes the person’s own answer for the year over the People page, and says where it came from', () => {
+    const none = withDetails({});
+    expect(none.people[0]).toMatchObject({ residency: 'nri', residencyFrom: 'people' });
+    const asked = withDetails({ '2026-27:a': details({ residency: 'resident' }) });
+    expect(asked.people[0]).toMatchObject({ residency: 'resident', residencyFrom: 'answer' });
+    // a resident's NRO interest: 10% above the bank's floor, not the non-resident rate
+    expect(asked.people[0]!.year.tds).toBeCloseTo(50_000, 6);
+    const earlier = withDetails({ '2025-26:a': details({ residency: 'resident' }) });
+    expect(earlier.people[0]).toMatchObject({ residency: 'resident', residencyFrom: 'earlier' });
+    expect(earlier.people[0]!.settings.residencyAsked).toBe(false);
+  });
+
+  it('keeps the slabs for the return when they cost less, and lowers the tax at source once the banks have the papers', () => {
+    const chosen = withDetails({ '2026-27:a': details({ residency: 'nri', treaty: 'SG' }) });
+    const a = chosen.people[0]!;
+    expect(a.treaty).toMatchObject({ code: 'SG', name: 'Singapore', tdsAtTreaty: false });
+    // ₹5,00,000 at slabs: 5% of ₹1,00,000 and cess = ₹5,200, far below 15% flat
+    expect(a.year.treaty).toMatchObject({ interestAtTreaty: false, saving: 0 });
+    expect(a.year.tax).toBeCloseTo(5_200, 6);
+    // still deducted at 30% and cess: ₹1,56,000; the treaty rate would hold back ₹75,000
+    expect(a.year.tds).toBeCloseTo(156_000, 6);
+    expect(a.treatyTdsCut).toBeCloseTo(81_000, 6);
+    expect(a.advice.find((x) => x.key === 'treaty_tds')).toMatchObject({ amount: 81_000 });
+    expect(a.advice.find((x) => x.key === 'treaty')).toBeUndefined();
+
+    const papers = withDetails({
+      '2026-27:a': details({ residency: 'nri', treaty: 'SG', treatyTds: true }),
+    });
+    expect(papers.people[0]!.year.tds).toBeCloseTo(75_000, 6);
+    expect(papers.people[0]!.soFar.tds).toBeCloseTo(45_000, 6);
+    expect(papers.people[0]!.advice.find((x) => x.key === 'treaty_tds')).toBeUndefined();
+    // the refund is what was deducted over the tax due
+    expect(papers.people[0]!.year.net).toBeCloseTo(5_200 - 75_000, 6);
+  });
+
+  it('uses the treaty rate in the return when the slabs would cost more', () => {
+    const big = withDetails(
+      { '2026-27:a': details({ residency: 'nri', treaty: 'SG' }) },
+      { interest: [interest({ soFar: 3_000_000, year: 5_000_000 })] },
+    );
+    const y = big.people[0]!.year;
+    expect(y.treaty!.interestAtTreaty).toBe(true);
+    expect(y.tax).toBeCloseTo(750_000, 6);
+    expect(y.treaty!.saving).toBeGreaterThan(300_000);
+    expect(y.lines.find((l) => l.key === 'fd_interest')).toMatchObject({
+      treaty: 'rate',
+      rate: 0.15,
+      tax: 750_000,
+    });
+    expect(big.people[0]!.advice.find((x) => x.key === 'treaty_interest')).toBeDefined();
+  });
+
+  it('leaves fund gains out only when the person claims the treaty on them, and says what a claim is worth', () => {
+    const sales = [sale({ acquiredOn: '2026-06-01', proceeds: 300_000, cost: 200_000 })];
+    const open = withDetails(
+      { '2026-27:a': details({ residency: 'nri', treaty: 'SG' }) },
+      { sales, interest: [] },
+    );
+    const a = open.people[0]!;
+    // ₹1,00,000 short-term at 20% and cess
+    expect(a.year.tax).toBeCloseTo(20_800, 6);
+    expect(a.year.treaty!.gainsPotential).toBeCloseTo(20_800, 6);
+    expect(a.advice.find((x) => x.key === 'treaty_gains')).toMatchObject({ saving: 20_800 });
+
+    const claimed = withDetails(
+      { '2026-27:a': details({ residency: 'nri', treaty: 'SG', treatyGains: true }) },
+      { sales, interest: [] },
+    );
+    const c = claimed.people[0]!;
+    expect(c.year.tax).toBe(0);
+    expect(c.year.lines.find((l) => l.key === 'equity_stcg')).toMatchObject({
+      income: 100_000,
+      taxable: 0,
+      tax: 0,
+      treaty: 'exempt',
+    });
+    // the fund house still deducts, so all of it comes back
+    expect(c.year.tds).toBeCloseTo(20_800, 6);
+    expect(c.year.net).toBeCloseTo(-20_800, 6);
+    expect(c.advice.find((x) => x.key === 'treaty_gains')).toBeUndefined();
+  });
+
+  it('ignores a treaty for a resident and for a country that is not in Settings', () => {
+    const resident = withDetails({
+      '2026-27:a': details({ residency: 'resident', treaty: 'SG', treatyTds: true }),
+    });
+    expect(resident.people[0]!.treaty).toBeNull();
+    expect(resident.people[0]!.year.treaty).toBeNull();
+    const unknown = withDetails({ '2026-27:a': details({ residency: 'nri', treaty: 'ZZ' }) });
+    expect(unknown.people[0]!.treaty).toBeNull();
   });
 });

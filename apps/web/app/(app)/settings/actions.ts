@@ -795,7 +795,31 @@ export async function saveIncomeTds(_p: FormResult | null, f: FormData): Promise
     return { ok: false, message: 'Check the numbers: every box needs a number of zero or more.' };
   if ([v.nriStcgTds, v.nriLtcgTds, v.nriOtherGainsTds, v.residentInterestTds].some((x) => x! > 0.6))
     return { ok: false, message: 'A rate of tax at source is at most 60%.' };
-  const ok = await patchIncomeTax(supabase, householdId, (itx) => ({ ...itx, ...v }));
+  // a treaty's rate on interest, one box per country: treaty_SG
+  const treatyRates: Record<string, number> = {};
+  for (const key of f.keys()) {
+    const m = /^treaty_([A-Z]{2})$/.exec(key);
+    if (!m) continue;
+    const r = pct(f, key);
+    if (r === null || r < 0 || r > 0.6)
+      return { ok: false, message: 'A treaty rate is a number between 0 and 60%.' };
+    treatyRates[m[1]!] = r;
+  }
+  const ok = await patchIncomeTax(supabase, householdId, (itx) => {
+    const saved =
+      itx.treaties && typeof itx.treaties === 'object' && !Array.isArray(itx.treaties)
+        ? (itx.treaties as Record<string, unknown>)
+        : {};
+    const treaties: Record<string, unknown> = { ...saved };
+    for (const [code, interestRate] of Object.entries(treatyRates)) {
+      const old = saved[code];
+      treaties[code] = {
+        ...(old && typeof old === 'object' && !Array.isArray(old) ? old : {}),
+        interestRate,
+      };
+    }
+    return { ...itx, ...v, treaties };
+  });
   if (!ok) return { ok: false, message: 'That could not be saved.' };
   revalidatePath('/', 'layout');
   return { ok: true, message: 'Saved. The Tax page uses these rates now.' };

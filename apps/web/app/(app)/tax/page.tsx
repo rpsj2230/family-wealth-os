@@ -28,6 +28,7 @@ import { WhyHead } from '@/components/Why';
 import { loadContext } from '@/lib/data';
 import { taxExplain } from '@/lib/explain-tax';
 import { loadPortfolio } from '@/lib/portfolio-data';
+import { treatyChoices } from '@/lib/tax-now';
 import { savePersonTax, updateRefund } from './actions';
 import { HarvestPlanTable } from './HarvestPlanTable';
 import { Checklist, CostsNote, niceDate, PersonHarvest } from './Parts';
@@ -256,6 +257,7 @@ export default async function TaxPage({
                     names={Object.fromEntries(ownerName)}
                     save={savePersonTax}
                     csvHref={`/tax/now/csv?fy=${fy}&owner=${p.ownerId}`}
+                    treaties={treatyChoices(settings.config.incomeTax.treaties)}
                   />
                 ))}
               {taxNow.estimate.people.length === 0 && (
@@ -430,9 +432,25 @@ export default async function TaxPage({
                 surcharge and advance-tax dates of each year are in Settings → Tax rules too.
               </li>
               <li>
-                Not counted: salary and business income unless typed in as other income, the
-                interest deductions for residents (80TTA and 80TTB) unless typed in as deductions,
-                and tax-treaty rates. These are estimates for planning, not a tax return.
+                Non-resident or resident is each person’s own answer for the year (the card asks
+                once a year; until then last year’s answer or the People page is used). A
+                non-resident keeps the slabs but gets no rebate, and banks and fund houses deduct
+                tax at flat rates whatever the person’s own tax is; “Tax deducted at source and what
+                comes back” sets the two side by side, source by source.
+              </li>
+              <li>
+                A non-resident who names the country they live in (Your details) uses its treaty
+                with India. Interest is worked out both ways, the slabs and the treaty’s flat rate
+                on the gross amount, and the cheaper is used, as the law allows. With the papers at
+                the bank, tax at source on interest is taken at the treaty rate. The treaty’s
+                reading that gains on fund units are taxed only abroad is applied only when you tick
+                that claim; it rests on a tribunal ruling and should be confirmed with a tax
+                adviser. The treaty rates are in Settings → Tax rules.
+              </li>
+              <li>
+                Not counted: salary and business income unless typed in as other income, and the
+                interest deductions for residents (80TTA and 80TTB) unless typed in as deductions.
+                These are estimates for planning, not a tax return.
               </li>
             </ul>
           </section>

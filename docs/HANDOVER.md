@@ -231,10 +231,21 @@ from any session on this repository.
      (non-resident): units bought before 1 Feb 2018 are itemised with the 31 Jan 2018 price, later units are one consolidated
      row from 2025-26 (`schedule112aCsv` in `packages/core/src/capital-gains.ts`). The website cannot merge a part-filled
      return file, so there is no full-return export.
+   - *Refund, residency and the Singapore treaty* (added later on 7 Dec at the user's request). Each card has **Tax deducted at
+     source (TDS) and what comes back**: deducted, tax due and the difference per source, so far and for the whole year. A
+     person answers **non-resident or resident** once per financial year (a question at the top of the card until answered;
+     before that, last year's answer, then the People page, where an empty box counts as non-resident). A non-resident can
+     name **Singapore** under *Your details*: interest is taxed the cheaper of the slabs and the treaty's 15% of gross
+     (`computeIncomeTax`, `TaxResult.treaty`); with "my banks have the papers" ticked, tax at source on interest is estimated
+     at the treaty rate; the reading that gains on fund units are taxed only in Singapore (Article 13, Mumbai tribunal 2025)
+     is applied **only** when the person ticks that claim, and the advice tells them to confirm it with a tax adviser. The
+     treaty is data: `config.incomeTax.treaties` (built in: `SG`), its rate editable in Settings → Tax rules; the person's
+     answers are in `config.incomeTax.people["<fy>:<owner id>"]` (`residency`, `treaty`, `treatyTds`, `treatyGains`).
    - *Not verified, tell the user if asked.* The return forms and the utility for tax year 2026-27 are not published yet (the
      template may change; the column list is the 2025-26 one, checked against an open-source reader of the same template, not
      against the live site, which this environment could not open). Budget 2026 left the rates unchanged as far as could be
-     researched; the user should confirm the slabs in Settings once the year's forms are out. Treaty rates are not applied.
+     researched; the user should confirm the slabs in Settings once the year's forms are out. The treaty's form number under
+     the new Act could not be confirmed (sources differ), so the app says "Form 10F" with a note that the number changed.
 
 11. **The server-time guard** (7 Dec, the user's proposal; migration `20261207000200_server_time_guard`, **not applied yet**):
    - *Why.* Vercel paused the site in December when the account's monthly processor time (4 hours on the free plan) ran out.

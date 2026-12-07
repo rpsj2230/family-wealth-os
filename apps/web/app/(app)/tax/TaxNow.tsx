@@ -12,7 +12,12 @@ import {
 import { XlsxButton } from '@/components/CentreTools';
 import { PersonBadge } from '@/components/Person';
 import { adviceWords, LINE_LABEL, lineHow, shownLines, taxReturnTables } from '@/lib/tax-now';
-import { PersonTaxForm, type PersonTaxSave } from './PersonTaxForm';
+import {
+  PersonTaxForm,
+  ResidencyAsk,
+  type PersonTaxSave,
+  type TreatyChoice,
+} from './PersonTaxForm';
 import './tax.css';
 
 const inr = (n: number) => formatInr(Math.round(n));
@@ -99,7 +104,7 @@ function Breakdown({ p, rule, partial }: { p: PersonTax; rule: TaxRuleSet; parti
                 {inr(s.taxable)}
               </td>
               <td data-label="How it is taxed" className="small">
-                {lineHow(s, rule)}
+                {lineHow(s, rule, p.treaty?.name ?? null)}
               </td>
               <td className="num" data-label="Tax so far">
                 <b>{inr(s.tax)}</b>
@@ -205,6 +210,135 @@ function Working({ r, rule }: { r: TaxResult; rule: TaxRuleSet }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+/**
+ * Tax deducted at source against the tax due, source by source: what comes back with the return. A non-resident's bank and fund
+ * house deduct at flat rates whatever the person's own tax is, so most of it is usually refunded.
+ */
+function TdsBack({ p, partial }: { p: PersonTax; partial: boolean }) {
+  const s = p.soFar;
+  const y = p.year;
+  const back = (r: TaxResult) => r.tds + r.advance - r.tax;
+  const amount = (n: number) => (n >= -0.5 ? inr(Math.max(0, n)) : `(${inr(-n)})`);
+  if (s.tds < 0.5 && y.tds < 0.5 && s.advance < 0.5)
+    return (
+      <p className="muted small" data-testid="tn-tds-none">
+        No tax has been deducted at source this year, so nothing is waiting to come back.
+      </p>
+    );
+  const keys = shownLines(s, y).filter((k) => {
+    const a = s.lines.find((l) => l.key === k)!;
+    const b = y.lines.find((l) => l.key === k)!;
+    return a.tds >= 0.5 || a.tax >= 0.5 || b.tds >= 0.5 || b.tax >= 0.5;
+  });
+  const of = (r: TaxResult, k: TaxLineKey) => r.lines.find((l) => l.key === k)!;
+  const paidWords = (r: TaxResult) =>
+    `${inr(r.tds)} deducted at source${r.advance > 0.5 ? ` and ${inr(r.advance)} advance tax` : ''}`;
+  return (
+    <div data-testid="tn-tds">
+      <p className="tn-back">
+        {back(s) >= 0.5 ? (
+          <>
+            So far {paidWords(s)}, against {inr(s.tax)} of tax due:{' '}
+            <b className="gain" data-testid="tn-refund">
+              {inr(back(s))} comes back
+            </b>{' '}
+            when you file the return.
+          </>
+        ) : (
+          <>
+            So far {paidWords(s)}, against {inr(s.tax)} of tax due:{' '}
+            <b className="tn-due">{inr(-back(s))} is still to pay</b>, so nothing comes back yet.
+          </>
+        )}
+        {partial && (
+          <>
+            {' '}
+            By 31 March, as things stand: {paidWords(y)}, {inr(y.tax)} of tax,{' '}
+            <b>
+              {back(y) >= 0.5 ? `${inr(back(y))} to come back` : `${inr(-back(y))} still to pay`}
+            </b>
+            .
+          </>
+        )}
+      </p>
+      <table className="tbl lines responsive tn-table">
+        <thead>
+          <tr>
+            <th>Deducted from</th>
+            <th className="num">So far: deducted</th>
+            <th className="num">So far: tax due on it</th>
+            <th className="num">So far: comes back (to pay)</th>
+            {partial && <th className="num">Whole year: deducted</th>}
+            {partial && <th className="num">Whole year: comes back (to pay)</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {keys.map((k) => {
+            const a = of(s, k);
+            const b = of(y, k);
+            return (
+              <tr key={k} data-testid={`tn-back-${k}`}>
+                <td data-label="Deducted from">{LINE_LABEL[k].label}</td>
+                <td className="num" data-label="Deducted so far">
+                  {inr(a.tds)}
+                </td>
+                <td className="num" data-label="Tax due on it">
+                  {inr(a.tax)}
+                </td>
+                <td className="num" data-label="Comes back (to pay)">
+                  <b>{amount(a.tds - a.tax)}</b>
+                </td>
+                {partial && (
+                  <td className="num" data-label="Whole year: deducted">
+                    {inr(b.tds)}
+                  </td>
+                )}
+                {partial && (
+                  <td className="num" data-label="Whole year: comes back (to pay)">
+                    {amount(b.tds - b.tax)}
+                  </td>
+                )}
+              </tr>
+            );
+          })}
+        </tbody>
+        <tfoot>
+          <tr className="sum">
+            <th scope="row">Total{s.advance > 0.5 ? ', with advance tax paid' : ''}</th>
+            <td className="num" data-label="Deducted so far">
+              {inr(s.tds + s.advance)}
+            </td>
+            <td className="num" data-label="Tax due on it">
+              {inr(s.tax)}
+            </td>
+            <td className="num" data-label="Comes back (to pay)">
+              <b>{amount(back(s))}</b>
+            </td>
+            {partial && (
+              <td className="num" data-label="Whole year: deducted">
+                {inr(y.tds + y.advance)}
+              </td>
+            )}
+            {partial && (
+              <td className="num" data-label="Whole year: comes back (to pay)">
+                <b>{amount(back(y))}</b>
+              </td>
+            )}
+          </tr>
+        </tfoot>
+      </table>
+      <p className="muted small">
+        {s.tdsEstimated
+          ? 'What was deducted is estimated from the usual rates'
+          : 'The total is the Form 26AS figure you typed in; the split by source is the estimate from the usual rates'}
+        {p.treaty?.tdsAtTreaty ? ` (interest at the ${p.treaty.name} treaty rate)` : ''}. The refund
+        is claimed in the return and is paid into your bank account after the return is processed;
+        the Refunds tab keeps track of it.
+      </p>
+    </div>
   );
 }
 
@@ -383,6 +517,7 @@ export function PersonTaxCard({
   names,
   save,
   csvHref,
+  treaties,
 }: {
   p: PersonTax;
   e: TaxEstimate;
@@ -393,6 +528,8 @@ export function PersonTaxCard({
   save: PersonTaxSave | null;
   /** address of the long-term gains file for the income-tax utility; null on the sample page */
   csvHref: string | null;
+  /** the treaties a non-resident can pick (Settings) */
+  treaties: TreatyChoice[];
 }) {
   const longSales = p.sales.filter((s) => s.bucket === 'ltEquity').length;
   return (
@@ -402,10 +539,23 @@ export function PersonTaxCard({
           <PersonBadge p={style} size={22} /> {p.name}
         </h2>
         <span className="tn-tags">
-          <span className="pill info">{p.residency === 'nri' ? 'Non-resident' : 'Resident'}</span>
+          <span className="pill info" data-testid="tn-residency">
+            {p.residency === 'nri' ? 'Non-resident (NRI)' : 'Resident'}
+          </span>
+          {p.treaty && <span className="pill info">{p.treaty.name} treaty</span>}
           <span className="pill">{p.year.regime === 'new' ? 'New regime' : 'Old regime'}</span>
         </span>
       </header>
+      {save && p.residencyFrom !== 'answer' && (
+        <ResidencyAsk
+          fy={e.fy}
+          ownerId={p.ownerId}
+          v={p.settings}
+          assumed={p.residency}
+          from={p.residencyFrom}
+          save={save}
+        />
+      )}
       <Tiles soFar={p.soFar} year={p.year} partial={e.partialYear} />
 
       {p.children.length > 0 && (
@@ -461,6 +611,9 @@ export function PersonTaxCard({
         </details>
       )}
 
+      <h3 className="tn-h">Tax deducted at source (TDS) and what comes back</h3>
+      <TdsBack p={p} partial={e.partialYear} />
+
       <h3 className="tn-h">What you can do to pay less</h3>
       <AdviceList p={p} rule={rule} fyEnd={e.to} />
 
@@ -504,7 +657,14 @@ export function PersonTaxCard({
               ? ''
               : ' (not entered yet: the new regime and no other income are assumed)'}
           </summary>
-          <PersonTaxForm fy={e.fy} ownerId={p.ownerId} v={p.settings} save={save} />
+          <PersonTaxForm
+            fy={e.fy}
+            ownerId={p.ownerId}
+            v={p.settings}
+            residency={p.residency}
+            treaties={treaties}
+            save={save}
+          />
         </details>
       )}
     </section>
