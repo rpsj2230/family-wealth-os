@@ -14,7 +14,7 @@ This file is for this app only: it is not in the template's `INCLUDE`, so no hou
 |---|---|
 | **The site on Vercel** | **Paused by Vercel** since about 1 Dec 2026: the free Hobby plan's monthly allowance was used up (the account's three projects, `family-wealth-os`, `career-agent` and `creator-engine`, share it). The site's health check answers `402`. The user expects it back when the allowance resets, **31 Dec 2026**. |
 | **What Vercel runs** | The deploy of `6e1d746` (29 Nov). Everything pushed since (from `833686c`, 2 Dec) has **not** reached Vercel: pushes made while the site is paused never build. See 2.1. |
-| **Scheduled jobs** | Running on GitHub through the fallback **Jobs while the site is down** (`.github/workflows/while-site-down.yml`): bank e-mails and fund statements every 4 hours, fund prices and the daily summary e-mail each morning. Every run since 3 Dec succeeded; GitHub's own timer often starts them hours late (the morning summary arrived up to about 6 hours late). |
+| **Scheduled jobs** | Running on GitHub through the fallback **Jobs while the site is down** (`.github/workflows/while-site-down.yml`): bank e-mails and fund statements every 4 hours, fund prices and the daily summary e-mail each morning. Every run since 3 Dec succeeded; GitHub's own timer often starts them hours late (the morning job of 8 Dec started almost 11 hours late, and on 9 Dec it had not started 6½ hours after its time and was started by hand; see "A punctual fallback" in 2.2). |
 | **The app for the user** | The **Codespaces viewer** (`.devcontainer`, `.devcontainer/README.md`): the user opens the app in their own GitHub Codespace while the site is down. |
 | **Google Sheet** | The tab **Dec 2026** was created and filled on 4 Dec from GitHub, and its notes corrected (see 5.4). A preview afterwards showed all 91 rows matching the app. |
 | **GitHub Actions** | Working (the repository is private and billing is in order). CI, Template sync and the nightly backup pass. |
@@ -22,22 +22,11 @@ This file is for this app only: it is not in the template's `INCLUDE`, so no hou
 
 ## 2. To do
 
-### 2.0 Due 9 Dec 2026: check that the three purchases of 7 Dec got the price of 8 Dec
+### 2.0 Waiting for the user: one IDFC alert in Inbox → To review
 
-The three one-off purchases the user reported on 7 Dec (see 5.8) are **recorded**, with units estimated at the price of 4 Dec; each
-line reads "Entered by hand; units estimated until the price of 2026-12-08 is out". The morning job of 9 Dec (*Jobs while the site
-is down*, the morning run; `apps/web/lib/jobs/market.ts`) loads the 8 Dec price and sets the units.
-
-1. In that run's log, find `Purchases waiting for their day's price: 3 of 3 priced now`. If the line says fewer, or the run did not
-   happen, start the morning job by hand
-   (`gh api -X POST repos/rpsj2230/family-wealth-os/actions/workflows/while-site-down.yml/dispatches -f ref=main -f 'inputs[job]=morning prices and summary e-mail'`;
-   it sends the summary e-mail again) and read its log. A purchase keeps waiting until the price is on file; after the gap in
-   Settings > Funds with no price, it takes the last price before the day.
-2. One IDFC debit alert of 7 Dec waits in the app under **Inbox → To review** (no single account matched its last four digits):
-   the user chooses the account there. Remind them.
-3. Offer the user a Google Sheet sync, then remove this section.
-
-A scheduled reminder in the 7 Dec session fires on 9 Dec, 10:30 Singapore time (`trig_01T3DBWU4wNgLSLzYbyPapSG`).
+One IDFC debit alert of 7 Dec waits in the app under **Inbox → To review** (no single account matched its last four digits): the
+user chooses the account there. Each bank-mail run reads it again and reports `to review 1` until then; that is expected, not an
+error. Remove this section once the run's line says `to review 0`.
 
 ### 2.1 When Vercel is back (expected 31 Dec 2026): deploy the waiting changes
 
@@ -183,6 +172,8 @@ from any session on this repository.
    in that session's chat, not here. Its temporary workflow was removed afterwards (restore it from `1d1beca` if such a job is
    needed while the site is down; with the site up, use Investments → Add a transaction). The bank e-mails were taken in by hand
    the same morning: 4 of 5 IDFC alerts applied; see 2.0 for the one waiting.
+   **Priced on 9 Dec:** the morning job, started by hand because GitHub's timer had not run it yet, logged
+   `Purchases waiting for their day's price: 3 of 3 priced now`; the three lines now carry the units at the price of 8 Dec.
 
 9. **Purchases are recorded now and priced later, by default; Add a transaction keeps what the fund held** (7 Dec, at the user's
    request and with their go-ahead for the database change).
