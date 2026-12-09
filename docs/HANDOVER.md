@@ -175,9 +175,8 @@ from any session on this repository.
    **Priced on 9 Dec:** the morning job, started by hand because GitHub's timer had not run it yet, logged
    `Purchases waiting for their day's price: 3 of 3 priced now`; the three lines now carry the units at the price of 8 Dec.
    The user then sent the fund house's own figures, and a read-only check on GitHub showed the three lines carry the same price and
-   the same units to three decimals. That check ran on a temporary branch, `claude/priced-check-1796812592`; the session could not
-   delete it (branch deletion is not allowed from there), so it was emptied to hold exactly what `main` holds. It can be deleted
-   on GitHub (Branches) at any time.
+   the same units to three decimals. That check ran on a temporary branch, which the user deleted on GitHub afterwards (a session
+   cannot delete a branch; the user does it under Branches).
 
 9. **Purchases are recorded now and priced later, by default; Add a transaction keeps what the fund held** (7 Dec, at the user's
    request and with their go-ahead for the database change).
