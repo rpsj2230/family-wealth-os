@@ -66,11 +66,6 @@ when the site does not answer it runs the bank e-mails, the fund statements and 
 also runs the Google Sheet sync (preview or write; `workers/src/sheet-sync.ts`, the same figures as the app via
 `apps/web/lib/sheet-sync-build.ts`).
 
-**Pending since 2 Dec 2026:** the lower-server-work changes (833686c onwards) were pushed while Vercel had paused the site and reach
-Vercel with the first deploy after it is back (expected 31 Dec 2026): push to main, check the deploy is READY and its
-`Database update:` line (one change to apply, the server-time guard), then CI and Template sync. Then remind the user to sign in once on the real site, so the inactivity
-alert's clock restarts, and remove this note.
-
 ## The server-time guard
 
 The site counts the processor time it uses on Vercel and holds its own background work back at three levels (alert, slow, stop;

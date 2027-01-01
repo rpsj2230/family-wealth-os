@@ -1,6 +1,6 @@
 # Handover: Family Wealth OS
 
-**Last updated: 7 December 2026.** For any new Claude session on this repository: read this file first, then `CLAUDE.md` (the
+**Last updated: 1 January 2027.** For any new Claude session on this repository: read this file first, then `CLAUDE.md` (the
 standing rules). Check the current state with the commands in section 3 before acting, do the pending work in section 2, and
 update this file (date, state, pending list) whenever something changes, so the next session can continue from here.
 
@@ -8,7 +8,12 @@ This file is for this app only: it is not in the template's `INCLUDE`, so no hou
 
 ---
 
-## 1. Where things stand (7 Dec 2026)
+## 1. Where things stand
+
+**1 Jan 2027: Vercel has restored the site** (the fallback's runs of 31 Dec 16:31 UTC and later log "The site is up"). The commit that
+adds this note is the push that deploys everything waiting since `833686c`, with the database change
+`20261207000200_server_time_guard`. Until the checks in 2.1 step 3 are confirmed, the table below describes the state before it.
+
 
 | Area | State |
 |---|---|
@@ -17,7 +22,7 @@ This file is for this app only: it is not in the template's `INCLUDE`, so no hou
 | **Scheduled jobs** | Running on GitHub through the fallback **Jobs while the site is down** (`.github/workflows/while-site-down.yml`): bank e-mails and fund statements every 4 hours, fund prices and the daily summary e-mail each morning. Every run since 3 Dec succeeded; GitHub's own timer often starts them hours late (the morning job of 8 Dec started almost 11 hours late, and on 9 Dec it had not started 6½ hours after its time and was started by hand; see "A punctual fallback" in 2.2). |
 | **The app for the user** | The **Codespaces viewer** (`.devcontainer`, `.devcontainer/README.md`): the user opens the app in their own GitHub Codespace while the site is down. |
 | **Google Sheet** | The tab **Dec 2026** was created and filled on 4 Dec from GitHub, and its notes corrected (see 5.4). A preview afterwards showed all 91 rows matching the app. |
-| **GitHub Actions** | Working (the repository is private and billing is in order). CI, Template sync and the nightly backup pass. |
+| **GitHub Actions** | Working. The repository is **public** (the user's decision of 31 Dec 2026), so nothing personal may go into a commit, a log or a pull request. The jobs were refused from 23 to 25 Dec 2026 (billing) and have run since. The weekly CI run fails since 14 Dec: `pnpm audit` (`unzipper`, `domutils`), and two tablet tests in `tax-now.spec.ts`. |
 | **Database** | Supabase (free plan), up to date with every migration on `main` (78, newest `20261207000100_fund_entry_keeps_estimates`, applied on 7 Dec from GitHub; see 5.9). **One migration is waiting:** `20261207000200_server_time_guard` (the 79th, see 5.11) reaches the database with the first deploy after Vercel is back (2.1). |
 
 ## 2. To do
