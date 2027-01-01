@@ -1,6 +1,6 @@
 # Handover: Family Wealth OS
 
-**Last updated: 1 January 2027.** For any new Claude session on this repository: read this file first, then `CLAUDE.md` (the
+**Last updated: 2 January 2027.** For any new Claude session on this repository: read this file first, then `CLAUDE.md` (the
 standing rules). Check the current state with the commands in section 3 before acting, do the pending work in section 2, and
 update this file (date, state, pending list) whenever something changes, so the next session can continue from here.
 
@@ -8,22 +8,17 @@ This file is for this app only: it is not in the template's `INCLUDE`, so no hou
 
 ---
 
-## 1. Where things stand
-
-**1 Jan 2027: Vercel has restored the site** (the fallback's runs of 31 Dec 16:31 UTC and later log "The site is up"). The commit that
-adds this note is the push that deploys everything waiting since `833686c`, with the database change
-`20261207000200_server_time_guard`. Until the checks in 2.1 step 3 are confirmed, the table below describes the state before it.
-
+## 1. Where things stand (2 Jan 2027)
 
 | Area | State |
 |---|---|
-| **The site on Vercel** | **Paused by Vercel** since about 1 Dec 2026: the free Hobby plan's monthly allowance was used up (the account's three projects, `family-wealth-os`, `career-agent` and `creator-engine`, share it). The site's health check answers `402`. The user expects it back when the allowance resets, **31 Dec 2026**. |
-| **What Vercel runs** | The deploy of `6e1d746` (29 Nov). Everything pushed since (from `833686c`, 2 Dec) has **not** reached Vercel: pushes made while the site is paused never build. See 2.1. |
-| **Scheduled jobs** | Running on GitHub through the fallback **Jobs while the site is down** (`.github/workflows/while-site-down.yml`): bank e-mails and fund statements every 4 hours, fund prices and the daily summary e-mail each morning. Every run since 3 Dec succeeded; GitHub's own timer often starts them hours late (the morning job of 8 Dec started almost 11 hours late, and on 9 Dec it had not started 6½ hours after its time and was started by hand; see "A punctual fallback" in 2.2). |
+| **The site on Vercel** | **Up** since 31 Dec 2026, after the pause of December (the free plan's monthly allowance was used up; the account's three projects share it). |
+| **What Vercel runs** | `main`. The changes waiting since `833686c` went live on 1 Jan 2027 with `ca8fc84`. |
+| **Scheduled jobs** | On the site again. The fallback **Jobs while the site is down** (`.github/workflows/while-site-down.yml`) asks the health check and does nothing while the site answers; GitHub's timer often starts it hours late (see "A punctual fallback" in 2.2). |
 | **The app for the user** | The **Codespaces viewer** (`.devcontainer`, `.devcontainer/README.md`): the user opens the app in their own GitHub Codespace while the site is down. |
 | **Google Sheet** | The tab **Dec 2026** was created and filled on 4 Dec from GitHub, and its notes corrected (see 5.4). A preview afterwards showed all 91 rows matching the app. |
-| **GitHub Actions** | Working. The repository is **public** (the user's decision of 31 Dec 2026), so nothing personal may go into a commit, a log or a pull request. The jobs were refused from 23 to 25 Dec 2026 (billing) and have run since. The weekly CI run fails since 14 Dec: `pnpm audit` (`unzipper`, `domutils`), and two tablet tests in `tax-now.spec.ts`. |
-| **Database** | Supabase (free plan), up to date with every migration on `main` (78, newest `20261207000100_fund_entry_keeps_estimates`, applied on 7 Dec from GitHub; see 5.9). **One migration is waiting:** `20261207000200_server_time_guard` (the 79th, see 5.11) reaches the database with the first deploy after Vercel is back (2.1). |
+| **GitHub Actions** | Working. The repository is **public** (the user's decision of 31 Dec 2026), so nothing personal may go into a commit, a log or a pull request. The jobs were refused from 23 to 25 Dec 2026 (billing) and have run since. |
+| **Database** | Supabase (free plan), up to date with every migration on `main` (79, newest `20261207000200_server_time_guard`; its tables were seen in the live database on 2 Jan 2027). |
 
 ## 2. To do
 
@@ -33,31 +28,11 @@ One IDFC debit alert of 7 Dec waits in the app under **Inbox → To review** (no
 user chooses the account there. Each bank-mail run reads it again and reports `to review 1` until then; that is expected, not an
 error. Remove this section once the run's line says `to review 0`.
 
-### 2.1 When Vercel is back (expected 31 Dec 2026): deploy the waiting changes
+### 2.1 After the site came back: for the user
 
-The user asked for this to happen as soon as the site is back. A reminder was scheduled for **31 Dec 2026, 10:00 Singapore time**
-in the session where this was built (scheduled task `trig_018eDWeFw2FvDZMNST3A5aBA`); if that session no longer exists, do it
-from any session on this repository.
-
-1. **Is the site back?** Read the latest run of *Jobs while the site is down*
-   (`gh run list --repo rpsj2230/family-wealth-os --workflow while-site-down.yml`; its first step logs the health check's
-   answer: `200` = up, `402` = still paused), or the Vercel MCP `get_project` / `list_deployments` for the project below.
-   - Still paused although the allowance has reset: resume it with the Vercel MCP `unpause_project` (project
-     `prj_uAixHqUVvPSKmR45PNAbYL76lAuP`, team `team_iFcsqo1kw2Wgc7471vi3ZQHJ`, slug `rupash`); the user expects it back. If
-     Vercel refuses, tell the user (the choices are Vercel Pro, about US$20 a month, or waiting) and check again the next day.
-2. **Deploy `main`:** push a commit to `main` (for example removing the "Pending since 2 Dec 2026" paragraph from `CLAUDE.md` and
-   updating this file). That push deploys everything since `833686c`.
-3. **Check:** the Vercel deployment of that commit is READY; its build log's `Database update:` line says the database is up to
-   date after applying **one** change, `20261207000200_server_time_guard` (79 in all; if it says `Database update: off`, see `CLAUDE.md`); the health check answers `200`; CI and Template sync pass (`CLAUDE.md`: run
-   `scripts/template/sync.sh` by hand if Template sync did not run). The fallback's next run should log that the site is up and
-   do nothing.
-4. **The server-time guard** (5.11) starts counting with this deploy. Ask the user to open **Settings → Connections → Server
-   time** once and set **This site's part of it** (the account's 4 hours a month are shared by three projects, so 100% is too
-   much; 50% is a sensible start), and to type in the figure from Vercel's Usage page when they look at it. Check that the
-   health check now answers `"background":"on"`.
-5. **Tell the user:** the site is back with the 2 Dec changes; **sign in once on the real site**, so the inactivity alert's 30-day
-   clock restarts (nobody could sign in while it was paused); the GitHub fallback and the Codespaces viewer stay as backups; the
-   codespace itself can be deleted at github.com/codespaces.
+- **Settings → Connections → Server time:** set **This site's part of it** (50% is a sensible start, because three projects share the
+  allowance) and type in the figure from Vercel's Usage page when looking at it.
+- **Sign in once on the real site**, so the inactivity alert's 30-day clock restarts.
 
 **Do not remove** `while-site-down.yml` or `.devcontainer`: the user wants both kept permanently as the fallback.
 
@@ -87,7 +62,7 @@ from any session on this repository.
 
 ## 3. How to check the state
 
-- **Site and deploys:** the Vercel MCP (`get_project`, `list_deployments`, `get_deployment`, build events) with the IDs in 2.1.
+- **Site and deploys:** the Vercel MCP (`get_project`, `list_deployments`, `get_deployment`, build events) (project `prj_uAixHqUVvPSKmR45PNAbYL76lAuP`, team `team_iFcsqo1kw2Wgc7471vi3ZQHJ`).
   On the Hobby plan the usage figures are not available through the API: the user sees them on Vercel's **Usage** page.
   `vercel.com` itself is not reachable from a Claude cloud session; Vercel's documentation is reachable through the Vercel MCP.
 - **Jobs and their results:** `gh run list --repo rpsj2230/family-wealth-os` and `gh run view <id> --log`. The jobs log counts,
@@ -128,7 +103,7 @@ from any session on this repository.
   template). At the last check (27 Nov) no household was set up yet (`HOUSEHOLDS` was empty); the variable cannot be read from a
   Claude session, so ask the user.
 
-## 5. What was done recently (27 Nov to 7 Dec 2026)
+## 5. What was done recently (27 Nov 2026 to 2 Jan 2027)
 
 1. **The template and households** (27 Nov): the `template` branch rebuilt on every push, `empty-database.sql`, the one-way flow,
    the **Update a household** button with a token per household in its own account, the in-app **Deployment guide**; database
@@ -136,7 +111,7 @@ from any session on this repository.
 2. **Less server work on Vercel** (2 Dec, `833686c`, `eaadadd`), after the pause: links no longer prefetch
    (`apps/web/components/Link.tsx`, with a lint rule, and a progress bar, `NavProgress`); the bank-mail job reads envelopes first
    and downloads only new mail (`apps/web/lib/jobs/inbox-seen.ts`); unread statements are retried once a day or on *Check bank
-   mail now*; the fund follow-ups run only after something new came in; smaller per-request costs. **Not yet on Vercel** (2.1).
+   mail now*; the fund follow-ups run only after something new came in; smaller per-request costs. On Vercel since 1 Jan 2027.
 3. **The fallback and the viewer** (2 to 4 Dec): *Jobs while the site is down* (`24cde08`, kept permanently at `6bdbd4e`, 45-minute
    limit for slow Gmail days at `187b21a`); the Codespaces viewer (`f8b8d69`, sign-in through Codespaces tested locally).
 4. **The Google Sheet from GitHub** (4 Dec): the app's own sync runs from GitHub (`5d4aa16`; the figures are built by
@@ -246,7 +221,7 @@ from any session on this repository.
      researched; the user should confirm the slabs in Settings once the year's forms are out. The treaty's form number under
      the new Act could not be confirmed (sources differ), so the app says "Form 10F" with a note that the number changed.
 
-11. **The server-time guard** (7 Dec, the user's proposal; migration `20261207000200_server_time_guard`, **not applied yet**):
+11. **The server-time guard** (7 Dec, the user's proposal; migration `20261207000200_server_time_guard`, applied with the deploy of 1 Jan 2027):
    - *Why.* Vercel paused the site in December when the account's monthly processor time (4 hours on the free plan) ran out.
      The site now counts the processor time it really uses and holds its own background work back before that happens.
    - *How it counts.* On Vercel only, the site adds `process.cpuUsage()` since its last report to a monthly total in the
@@ -270,6 +245,11 @@ from any session on this repository.
      the account share one allowance while each site can only count itself: the guard makes a pause unlikely, not impossible.
      Page views and button presses are never blocked, and the site's own count can sit a little below Vercel's.
    - *Until the migration is applied* the card says "Not counting yet" and nothing is held back.
+
+12. **The weekly checks pass again** (2 Jan 2027; they had failed since 14 Dec). `mailparser` is at 3.15.17 (it carries the fixed
+   `domutils`), and the root `package.json` makes `exceljs` use `unzipper` 0.12.5 or later: remove that override once `exceljs` asks
+   for it itself. On a tablet, a long label in the cards of **Tax so far** could not wrap and made the page wider than the screen
+   (`apps/web/app/(app)/tax/tax.css`); `tax-now.spec.ts` now checks the page's width on all three screens.
 
 ## 6. Rules the user has set (with `CLAUDE.md`)
 

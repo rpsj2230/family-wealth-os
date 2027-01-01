@@ -80,6 +80,12 @@ test.describe('Tax so far (public sample)', () => {
     expect(file.suggestedFilename()).toMatch(/\.xlsx$/);
   });
 
+  test('fits the screen it is on', async ({ page }) => {
+    await page.goto('/demo/tax-now');
+    await expect(page.getByTestId('tn-person').first()).toBeVisible();
+    await noSideways(page);
+  });
+
   for (const scheme of ['light', 'dark'] as const) {
     test(`fits a phone, ${scheme}`, async ({ browser }) => {
       const ctx = await browser.newContext({

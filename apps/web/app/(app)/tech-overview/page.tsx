@@ -424,7 +424,7 @@ export default async function TechOverview() {
             ['decimal.js', '10.6', 'Exact money arithmetic in the calculations'],
             ['exceljs', '4.4', 'Reading Excel statements and sheets'],
             ['unpdf', '1.9', 'Reading PDF statements, password-protected ones included'],
-            ['imapflow, mailparser', '2.9 · 3.12', 'Reading e-mails from Gmail'],
+            ['imapflow, mailparser', '2.9 · 3.15', 'Reading e-mails from Gmail'],
             ['nodemailer', '10.2', 'Sending the summary and the alerts'],
             ['pg', '8.23', 'The database update during each deploy'],
             ['lucide-react', '1.61', 'Icons'],

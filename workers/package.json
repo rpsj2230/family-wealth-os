@@ -54,7 +54,7 @@
     "@fwos/ingest": "workspace:*",
     "@supabase/supabase-js": "^2.45.0",
     "imapflow": "^2.9.1",
-    "mailparser": "^3.12.4",
+    "mailparser": "^3.15.17",
     "nodemailer": "^10.2.1",
     "unpdf": "^1.9.1"
   },
