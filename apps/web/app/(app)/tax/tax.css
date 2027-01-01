@@ -543,6 +543,7 @@
   table.responsive.tn-table tfoot th {
     display: block;
     width: auto;
+    min-width: 0;
     border: 0;
     padding: 6px 0;
     text-align: left;
@@ -554,6 +555,8 @@
   table.responsive.tn-table td::before {
     content: attr(data-label);
     display: block;
+    /* a long label wraps in its column: figures do not, and would push the page wider than a tablet */
+    white-space: normal;
     font-size: 0.72rem;
     color: var(--muted);
   }

@@ -22,5 +22,10 @@
     "prettier": "^3.9.10",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.72.0"
+  },
+  "pnpm": {
+    "overrides": {
+      "exceljs>unzipper": "^0.12.5"
+    }
   }
 }
